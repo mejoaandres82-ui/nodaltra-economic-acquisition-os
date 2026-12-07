@@ -58,3 +58,13 @@ All API routes except health require `Authorization: Bearer <ADMIN_TOKEN>`.
 5. Website enrichment, deduplication and matching.
 6. Consent-aware demo, affiliation and follow-up workflows.
 7. Campaign analytics and controlled expansion beyond Querétaro.
+
+
+## NODALTRA Commerce OS (separate domain module)
+The commerce supplier and product validation workflow is maintained under commerce/. It has its own supplier prospect register, product candidate register, supplier outreach template, product scoring, settled-funds order release gate and domain tests.
+
+Run the domain tests with Node.js 22+:
+
+    node --test test/commerce.test.mjs
+
+The commerce module is intentionally separate from restaurant/supplier lead acquisition. No supplier in the prospect register is approved until documentary checks and an operational test are complete.

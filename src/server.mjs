@@ -8,6 +8,7 @@ import { businessDiscovery } from "./providers/instagram.mjs";
 import { screenBusiness } from "./providers/gemini.mjs";
 import { validateOrganization, normalizeScreening, SEGMENTS } from "./screening.mjs";
 import { listLeads, createLead, saveScreening, addActivity, listTasks, updateTask } from "./repository.mjs";
+import { handleCommerceApi } from "./commerce/http.mjs";
 import { readFile } from "node:fs/promises";
 
 const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".svg":"image/svg+xml" };
@@ -28,6 +29,7 @@ async function handler(req, res) {
   if (req.method === "GET" && url.pathname === "/api/health") return send(res, 200, { status:"ok", readiness:readiness() });
   if (url.pathname.startsWith("/api/") && !authorized(req)) return send(res, 401, { error:"Unauthorized. Configure ADMIN_TOKEN and send a Bearer token." });
   try {
+    if (await handleCommerceApi({ req, res, url, readBody:body, send })) return;
     if (req.method === "GET" && url.pathname === "/api/config") return send(res, 200, { campaign:{ name:"Querétaro Market Discovery", target:1000, segments:SEGMENTS }, readiness:readiness() });
     if (req.method === "GET" && url.pathname === "/api/tasks") return send(res, 200, { tasks:await listTasks() });
     const taskMatch = url.pathname.startsWith("/api/tasks/") ? url.pathname.split("/")[3] : null;

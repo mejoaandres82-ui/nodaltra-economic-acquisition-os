@@ -10,7 +10,8 @@
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
     "db:migrate": "node src/migrate.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "commerce:import-prospects": "node src/commerce/import-prospects.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1",
