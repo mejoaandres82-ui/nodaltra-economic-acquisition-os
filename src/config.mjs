@@ -8,7 +8,7 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY || "",
   geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
   metaAccessToken: process.env.META_ACCESS_TOKEN || "",
-  metaGraphVersion: process.env.META_GRAPH_VERSION || "v22.0",
+  metaGraphVersion: process.env.META_GRAPH_VERSION || "v27.0",
   instagramBusinessAccountId: process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || "",
   maxPlacesResults: Math.min(20, Math.max(1, Number(process.env.MAX_PLACES_RESULTS_PER_QUERY || 20))),
   maxDiscoveryQueries: Math.min(10, Math.max(1, Number(process.env.MAX_DISCOVERY_QUERIES_PER_RUN || 10)))
