@@ -82,11 +82,24 @@ The initial prospect list is in commerce/data/supplier-prospects.csv. Every reco
 Use commerce/data/product-candidates.csv. Empty values mean unknown, not zero. Never fill missing supplier costs, stock, shipping, delivery or return terms with estimates presented as facts.
 
 ## Local operation
-This repository currently uses Node.js native ESM and Node's built-in test runner. Run the commerce domain tests from the repository root:
+This repository currently uses Node.js native ESM and Node's built-in test runner. Apply the database schema and import the sourced prospect register:
 
-    node --test test/commerce.test.mjs
+    npm run db:migrate
+    npm run commerce:import-prospects
 
-No new dependencies, paid SaaS, API credentials or external integrations are required for this first module.
+Run the test suite from the repository root:
+
+    npm test
+
+The authenticated API routes are:
+- GET/POST /api/commerce/suppliers
+- PATCH /api/commerce/suppliers/:id
+- POST /api/commerce/suppliers/:id/qualification
+- POST /api/commerce/suppliers/:id/test-order
+- GET/POST /api/commerce/products
+- POST /api/commerce/products/:id/score
+
+All commerce API routes use the existing ADMIN_TOKEN Bearer authentication. No new dependencies, paid SaaS, API credentials or external integrations are required for this first module.
 
 ## Required secrets and integrations later
 Do not commit secrets. Future integrations may require:
