@@ -1,0 +1,53 @@
+const token = localStorage.getItem("nodaltra_admin_token") || "";
+const $ = (id) => document.getElementById(id);
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { "Content-Type":"application/json", ...(token ? { Authorization:`Bearer ${token}` } : {}), ...(options.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+function esc(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+async function loadStatus() {
+  try {
+    const data = await fetch("/api/health").then(r=>r.json());
+    const r = data.readiness;
+    $("provider-status").textContent = [r.googlePlaces&&"Places",r.gemini&&"Gemini",r.database&&"DB"].filter(Boolean).length + "/3";
+    $("provider-detail").textContent = "Configured connectors";
+  } catch { $("provider-status").textContent = "Offline"; }
+}
+async function loadLeads() {
+  try {
+    const { leads } = await api("/api/leads");
+    $("lead-count").textContent = leads.length;
+    $("lead-rows").innerHTML = leads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><br><small>${esc(l.city)}</small></td><td>${esc(l.segment)}</td><td>${esc(l.verification_status)}</td><td>${esc(l.relationship_status)}</td><td>${l.score ?? "—"}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">No CRM organizations yet. Search and manually add verified businesses.</td></tr>';
+  } catch (e) { $("lead-rows").innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message)} — add ADMIN_TOKEN in browser local storage as nodaltra_admin_token.</td></tr>`; }
+}
+$("search-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("search-state").textContent = "Calling Google Places API…";
+  $("search-results").innerHTML = "";
+  try {
+    const query = $("search-query").value.trim();
+    const segment = $("search-segment").value;
+    const data = await api("/api/discovery/places", { method:"POST", body:JSON.stringify({ query, segment, pageSize:10 }) });
+    $("search-state").textContent = `${data.results.length} live results. Google attribution applies. Results are transient; independently verify before CRM entry.`;
+    $("search-results").innerHTML = data.results.map((p,i)=>`<div class="result"><div><strong>${esc(p.displayName || "Unnamed place")}</strong><small>${esc(p.primaryType || "Type not supplied")} · Place ID: ${esc(p.placeId)}</small>${p.mapsUrl ? `<small><a target="_blank" rel="noopener" href="${esc(p.mapsUrl)}">Open in Google Maps</a></small>` : ""}</div><button data-index="${i}">Review / add</button></div>`).join("");
+    $("search-results").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>addFromResult(data.results[Number(btn.dataset.index)],segment)));
+  } catch (e) { $("search-state").textContent = e.message; }
+});
+async function addFromResult(place, segment) {
+  const confirmed = confirm(`Add "${place.displayName}" as an unverified CRM record? Verify contact details independently first.`);
+  if (!confirmed) return;
+  try {
+    const name = place.displayName || prompt("Enter verified business name:");
+    if (!name) return;
+    await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"google_places_place_id", notes:`Place ID: ${place.placeId}. Name is pending independent verification.` }) });
+    await loadLeads();
+    $("search-state").textContent = "CRM record created as needs_review. Only the Place ID and operator-entered note are retained.";
+  } catch(e) { $("search-state").textContent = e.message; }
+}
+$("refresh").addEventListener("click", loadLeads);
+loadStatus(); loadLeads();
