@@ -19,7 +19,7 @@
       <div class="sidebar-foot"><span class="pulse"></span> Querétaro campaign<br><small>1,000 organizations target</small></div>
     </aside>
     <main>
-      <header><div><div class="eyebrow">MARKET INTELLIGENCE / MEXICO</div><h1>Economic Acquisition</h1><p>Discover the businesses that can strengthen the regional supply network.</p></div><div class="header-tag">QRO / MX <span>●</span></div></header>
+      <header><div><div class="eyebrow">MARKET INTELLIGENCE / MEXICO</div><h1>Economic Acquisition</h1><p>Discover the businesses that can strengthen the regional supply network.</p></div><div class="header-tag">QRO / MX <span>●</span></div><button class="secondary" id="connect-admin">Connect admin</button></header>
       <section class="metrics">
         <article><span>CAMPAIGN TARGET</span><strong>1,000</strong><small>Research objective</small></article>
         <article><span>CRM ORGANIZATIONS</span><strong id="lead-count">—</strong><small>Verified CRM records</small></article>
@@ -31,6 +31,10 @@
         <form id="search-form" class="search-row"><input id="search-query" required value="restaurantes en Querétaro, Querétaro, México" aria-label="Search query"><select id="search-segment"><option value="restaurants">Restaurants</option><option value="producers">Producers</option><option value="suppliers">Suppliers</option><option value="allies">Allies</option></select><button>Search market <span>↗</span></button></form>
         <div id="search-state" class="notice">Google Places connector requires GOOGLE_MAPS_API_KEY and billing-enabled Places API (New).</div>
         <div id="search-results" class="results"></div>
+        <div class="eyebrow" style="margin-top:24px">INSTAGRAM / META GRAPH API</div>
+        <form id="instagram-form" class="search-row" style="margin-top:10px"><input id="instagram-username" placeholder="Public professional username (without @)" aria-label="Instagram username"><button class="secondary">Research Instagram ↗</button></form>
+        <div id="instagram-state" class="notice">Requires an eligible connected professional account, Meta permissions and access token. No scraping.</div>
+        <pre id="instagram-result" class="notice"></pre>
       </section>
       <section class="panel" id="leads">
         <div class="panel-head"><div><div class="eyebrow">02 / FIRST-PARTY CRM</div><h2>Organization pipeline</h2><p>Only operator-entered or independently verified organization data is persisted here.</p></div><button class="secondary" id="refresh">Refresh records ↻</button></div>
