@@ -6,7 +6,7 @@ export const config = {
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
   placesUrl: process.env.GOOGLE_PLACES_TEXT_SEARCH_URL || "https://places.googleapis.com/v1/places:searchText",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
   metaAccessToken: process.env.META_ACCESS_TOKEN || "",
   metaGraphVersion: process.env.META_GRAPH_VERSION || "v27.0",
   instagramBusinessAccountId: process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || "",
