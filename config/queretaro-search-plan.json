@@ -1,0 +1,41 @@
+{
+  "campaign": "queretaro-1000",
+  "geography": {
+    "city": "Querétaro",
+    "state": "Querétaro",
+    "country": "MX",
+    "scope": "municipality"
+  },
+  "targetOrganizations": 1000,
+  "note": "Discovery queries are operator-run and rate-limited. Google Places results must remain within Google Maps Platform terms; do not bulk export or persist Maps content.",
+  "segments": {
+    "restaurants": [
+      "restaurantes independientes en Querétaro, Querétaro, México",
+      "cafeterías y cafeterías de especialidad en Querétaro, Querétaro, México",
+      "panaderías y pastelerías en Querétaro, Querétaro, México",
+      "restaurantes de comida mexicana en Querétaro, Querétaro, México",
+      "comedores y servicios de alimentos en Querétaro, Querétaro, México"
+    ],
+    "producers": [
+      "productores agrícolas en municipio de Querétaro, México",
+      "productores de lácteos y quesos en Querétaro, México",
+      "productores de miel y conservas en Querétaro, México",
+      "productores de hortalizas en Querétaro, México",
+      "productores de alimentos artesanales en Querétaro, México"
+    ],
+    "suppliers": [
+      "distribuidores de frutas y verduras para restaurantes en Querétaro, México",
+      "proveedores de carnes y proteínas para restaurantes en Querétaro, México",
+      "distribuidores de lácteos para restaurantes en Querétaro, México",
+      "proveedores de café e insumos para cafeterías en Querétaro, México",
+      "proveedores de empaques y desechables para restaurantes en Querétaro, México"
+    ],
+    "allies": [
+      "cámaras empresariales y asociaciones comerciales en Querétaro, México",
+      "asociaciones de productores y cooperativas en Querétaro, México",
+      "mercados y centrales de abasto en Querétaro, México",
+      "incubadoras y centros de emprendimiento en Querétaro, México",
+      "instituciones de desarrollo económico en Querétaro, México"
+    ]
+  }
+}
