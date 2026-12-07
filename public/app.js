@@ -38,7 +38,7 @@ $("search-form").addEventListener("submit", async e => {
     const query = $("search-query").value.trim();
     const segment = $("search-segment").value;
     const data = await api("/api/discovery/places", { method:"POST", body:JSON.stringify({ query, segment, pageSize:10 }) });
-    $("search-state").textContent = `${data.results.length} live results. Google attribution applies. Results are transient; independently verify before CRM entry.`;
+    $("search-state").textContent = `${data.results.length} live results from Google Maps. Review in Google Maps; do not copy its name or address into CRM. Only Place IDs may be retained.`;
     $("search-results").innerHTML = data.results.map((p,i)=>`<div class="result"><div><strong>${esc(p.displayName || "Unnamed place")}</strong><small>${esc(p.primaryType || "Type not supplied")} · Place ID: ${esc(p.placeId)}</small>${p.mapsUrl ? `<small><a target="_blank" rel="noopener" href="${esc(p.mapsUrl)}">Open in Google Maps</a></small>` : ""}</div><button data-index="${i}">Review / add</button></div>`).join("");
     $("search-results").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>addFromResult(data.results[Number(btn.dataset.index)],segment)));
   } catch (e) { $("search-state").textContent = e.message; }
@@ -52,12 +52,12 @@ async function runScreening(id, button) {
   } catch (error) { alert(error.message); button.disabled = false; button.textContent = "AI screen"; }
 }
 async function addFromResult(place, segment) {
-  const confirmed = confirm(`Add "${place.displayName}" as an unverified CRM record? Verify contact details independently first.`);
+  const confirmed = confirm("Create a CRM record linked to this Place ID? You must enter the organization name from an independent source, not copy it from Google Maps.");
   if (!confirmed) return;
   try {
-    const name = place.displayName || prompt("Enter verified business name:");
+    const name = prompt("Enter the independently verified organization name:");
     if (!name) return;
-    await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"google_places_place_id", placeId:place.placeId, notes:"Name pending independent verification." }) });
+    await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"independent_operator_verification", placeId:place.placeId, notes:"Place ID retained; organization name supplied by operator after independent verification." }) });
     await loadLeads();
     $("search-state").textContent = "CRM record created as needs_review. Only the Place ID and operator-entered note are retained.";
   } catch(e) { $("search-state").textContent = e.message; }
