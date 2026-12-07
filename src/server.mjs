@@ -31,10 +31,10 @@ async function handler(req, res) {
     if (req.method === "GET" && url.pathname === "/api/config") return send(res, 200, { campaign:{ name:"Querétaro Market Discovery", target:1000, segments:SEGMENTS }, readiness:readiness() });
     if (req.method === "GET" && url.pathname === "/api/tasks") return send(res, 200, { tasks:await listTasks() });
     const taskMatch = url.pathname.match(/^\\/api\\/tasks\\/([0-9a-f-]+)$/);
-    if (req.method === "PATCH" && taskMatch) {
+    if (req.method === "PATCH" && taskMatch && /^[0-9a-f-]+$/.test(taskMatch)) {
       const input = await body(req);
       if (!["completed","cancelled"].includes(input.status)) return send(res, 400, { error:"Task status must be completed or cancelled." });
-      const task = await updateTask(taskMatch[1], input.status);
+      const task = await updateTask(taskMatch, input.status);
       if (!task) return send(res, 404, { error:"Task not found." });
       return send(res, 200, { task });
     }
