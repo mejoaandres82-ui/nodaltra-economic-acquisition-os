@@ -127,6 +127,8 @@ export async function scoreCommerceProduct(id) {
     directShip: p.direct_ship_confirmed,
     returnsPolicyVerified: p.returns_policy_verified,
     stockCheckMethodVerified: p.stock_check_verified,
+    deliveryDaysEvidence: p.delivery_days_evidence,
+    evidenceLinks: p.evidence_links,
     contribution,
     demandEvidence: p.demand_evidence,
     supplierReliability: p.supplier_reliability,
