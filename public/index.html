@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a1020">
+  <title>NODALTRA — Economic Acquisition OS</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">N</span><div><strong>NODALTRA</strong><small>ECONOMIC ACQUISITION OS</small></div></div>
+      <div class="nav-label">WORKSPACE</div>
+      <a class="nav active" href="#overview">◈ Overview</a>
+      <a class="nav" href="#discovery">⌕ Discovery</a>
+      <a class="nav" href="#leads">▤ CRM & Leads</a>
+      <a class="nav" href="#screening">◎ AI Screening</a>
+      <div class="sidebar-foot"><span class="pulse"></span> Querétaro campaign<br><small>1,000 organizations target</small></div>
+    </aside>
+    <main>
+      <header><div><div class="eyebrow">MARKET INTELLIGENCE / MEXICO</div><h1>Economic Acquisition</h1><p>Discover the businesses that can strengthen the regional supply network.</p></div><div class="header-tag">QRO / MX <span>●</span></div></header>
+      <section class="metrics">
+        <article><span>CAMPAIGN TARGET</span><strong>1,000</strong><small>Research objective</small></article>
+        <article><span>CRM ORGANIZATIONS</span><strong id="lead-count">—</strong><small>Verified CRM records</small></article>
+        <article><span>PROVIDER STATUS</span><strong id="provider-status">Checking</strong><small id="provider-detail">Connector readiness</small></article>
+        <article><span>SEGMENTS</span><strong>04</strong><small>Restaurants · Producers · Suppliers · Allies</small></article>
+      </section>
+      <section class="panel" id="discovery">
+        <div class="panel-head"><div><div class="eyebrow">01 / DISCOVERY ENGINE</div><h2>Find organizations</h2><p>Run a live Google Places query. Results are transient and must be reviewed before adding independent CRM records.</p></div><span class="live-pill">LIVE CONNECTOR</span></div>
+        <form id="search-form" class="search-row"><input id="search-query" required value="restaurantes en Querétaro, Querétaro, México" aria-label="Search query"><select id="search-segment"><option value="restaurants">Restaurants</option><option value="producers">Producers</option><option value="suppliers">Suppliers</option><option value="allies">Allies</option></select><button>Search market <span>↗</span></button></form>
+        <div id="search-state" class="notice">Google Places connector requires GOOGLE_MAPS_API_KEY and billing-enabled Places API (New).</div>
+        <div id="search-results" class="results"></div>
+      </section>
+      <section class="panel" id="leads">
+        <div class="panel-head"><div><div class="eyebrow">02 / FIRST-PARTY CRM</div><h2>Organization pipeline</h2><p>Only operator-entered or independently verified organization data is persisted here.</p></div><button class="secondary" id="refresh">Refresh records ↻</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Organization</th><th>Segment</th><th>Verification</th><th>Relationship</th><th>AI score</th></tr></thead><tbody id="lead-rows"><tr><td colspan="5" class="empty">Configure the database and admin token to load CRM records.</td></tr></tbody></table></div>
+      </section>
+      <section class="panel" id="screening">
+        <div class="eyebrow">03 / INTELLIGENCE LAYER</div><h2>AI screening policy</h2><p>Gemini evaluates only supplied evidence. Scores prioritize research; they do not represent purchase probability. Every result requires human review.</p>
+        <div class="policy-grid"><div><b>01</b><strong>Commercial fit</strong><small>Segment alignment and network relevance.</small></div><div><b>02</b><strong>Evidence quality</strong><small>Known facts, source and missing data.</small></div><div><b>03</b><strong>Human approval</strong><small>No automatic outreach, affiliation or contract.</small></div></div>
+      </section>
+      <footer>NODALTRA CORE / ACQUISITION INFRASTRUCTURE <span>v0.1.0 · Querétaro, MX</span></footer>
+    </main>
+  </div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
