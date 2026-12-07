@@ -21,8 +21,9 @@ Para evaluar una colaboración, ¿podrían compartirnos lo siguiente?
 9. Condiciones para utilizar fotografías, videos, fichas técnicas y marcas.
 10. Posibilidad de empaque neutro o empaque acordado sin material promocional de terceros.
 11. Requisitos para una prueba inicial de 1 a 3 pedidos.
+12. Posibilidad de muestra de cortesía, muestra en consignación o demostración remota verificable para inspeccionar calidad sin comprar inventario por adelantado.
 
-Nuestro flujo es cobrar primero al cliente y liquidar al proveedor únicamente cuando el pago esté efectivamente disponible. No solicitamos crédito ni exclusividad en esta etapa; buscamos condiciones transparentes y una relación de largo plazo.
+Nuestro flujo es cobrar primero al cliente y liquidar al proveedor únicamente cuando el pago esté efectivamente disponible. No solicitamos crédito ni exclusividad en esta etapa; buscamos condiciones transparentes y una relación de largo plazo. Para reducir el riesgo de la primera venta, también queremos conocer si pueden facilitar una muestra de evaluación o una prueba en consignación.
 
 ¿Con quién podríamos revisar estas condiciones y recibir una cotización?
 
