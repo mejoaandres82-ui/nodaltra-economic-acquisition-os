@@ -45,6 +45,8 @@ test("product candidate is rejected if supplier is not approved even with a good
     directShip: true,
     returnsPolicyVerified: true,
     stockCheckMethodVerified: true,
+    deliveryDaysEvidence: 3,
+    evidenceLinks: ["https://example.com/evidence"],
     contribution: { valid: true, contribution: 400, contributionRate: 40 },
     demandEvidence: 5,
     supplierReliability: 5,
