@@ -20,7 +20,7 @@ Official references:
 3. Optionally set `GEMINI_MODEL`.
 4. Restrict key usage and monitor quota/cost.
 
-The screening prompt requests JSON, evidence, missing information and confidence. Never treat a score as a purchase prediction or send outreach without human approval.
+The screening prompt uses the Interactions API structured-output schema and requests evidence, missing information and confidence. Google recommends Interactions for new builds; generateContent is now considered legacy. Never treat a score as a purchase prediction or send outreach without human approval.
 
 ## Instagram / Meta
 This repository intentionally does not scrape Instagram. To enable official Business Discovery:
