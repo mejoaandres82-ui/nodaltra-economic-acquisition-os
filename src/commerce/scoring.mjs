@@ -48,6 +48,8 @@ export function scoreProductCandidate(candidate) {
   if (candidate.directShip !== true) hardStops.push("direct_shipping_not_confirmed");
   if (candidate.returnsPolicyVerified !== true) hardStops.push("returns_policy_not_verified");
   if (candidate.stockCheckMethodVerified !== true) hardStops.push("stock_verification_missing");
+  if (!Number.isFinite(Number(candidate.deliveryDaysEvidence))) hardStops.push("delivery_days_not_documented");
+  if (!Array.isArray(candidate.evidenceLinks) || candidate.evidenceLinks.length === 0) hardStops.push("evidence_links_missing");
 
   const fields = [
     ["demandEvidence", 20],
