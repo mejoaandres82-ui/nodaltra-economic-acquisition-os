@@ -1,17 +1,20 @@
-const number = (value) => Number.isFinite(Number(value)) ? Number(value) : null;
+const number = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  return Number.isFinite(Number(value)) ? Number(value) : null;
+};
 
 export function calculateContribution({
   salePrice,
   supplierCost,
-  shippingCost = 0,
-  paymentFee = 0,
-  expectedReturnsCost = 0,
-  variableFulfillmentCost = 0
+  shippingCost,
+  paymentFee,
+  expectedReturnsCost,
+  variableFulfillmentCost
 }) {
   const price = number(salePrice);
   const costs = [supplierCost, shippingCost, paymentFee, expectedReturnsCost, variableFulfillmentCost].map(number);
   if (price === null || price <= 0 || costs.some((cost) => cost === null || cost < 0)) {
-    return { valid: false, reason: "Provide a positive sale price and non-negative, known costs." };
+    return { valid: false, reason: "Provide a positive sale price and all non-negative variable costs. Enter zero only when verified to be zero." };
   }
   const totalVariableCost = costs.reduce((sum, cost) => sum + cost, 0);
   const contribution = Number((price - totalVariableCost).toFixed(2));
@@ -26,14 +29,18 @@ export function calculateContribution({
   };
 }
 
-const rating = (value) => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 5
-  ? Number(value)
-  : null;
+const rating = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  return Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 5
+    ? Number(value)
+    : null;
+};
 
 export function scoreProductCandidate(candidate) {
   const hardStops = [];
   const contribution = candidate.contribution ?? calculateContribution(candidate.costs ?? {});
   if (!contribution.valid) hardStops.push("unit_economics_incomplete");
+  else if (!Number.isFinite(Number(contribution.contributionRate))) hardStops.push("contribution_rate_missing");
   else if (contribution.contribution <= 0) hardStops.push("non_positive_contribution");
   else if (contribution.contributionRate < 25) hardStops.push("contribution_below_25_percent");
 
