@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { config, readiness } from "./config.mjs";
 import { query } from "./db.mjs";
 import { searchPlaces } from "./providers/google-places.mjs";
+import { businessDiscovery } from "./providers/instagram.mjs";
 import { screenBusiness } from "./providers/gemini.mjs";
 import { validateOrganization, normalizeScreening, SEGMENTS } from "./screening.mjs";
 import { listLeads, createLead, saveScreening, addActivity } from "./repository.mjs";
@@ -37,6 +38,13 @@ async function handler(req, res) {
       // Provider results are deliberately transient; only place IDs may be retained by this app.
       await query("INSERT INTO discovery_runs (provider,query,segment,status,result_count) VALUES ('google_places_new',$1,$2,'completed',$3)", [input.query, input.segment || "restaurants", result.results.length]);
       return send(res, 200, result);
+    }
+    if (req.method === "POST" && url.pathname === "/api/research/instagram") {
+      const input = await body(req);
+      const username = String(input.username || "").replace(/^@/, "").trim();
+      if (!/^[a-zA-Z0-9._]{1,30}$/.test(username)) return send(res, 400, { error:"Enter a valid public professional-account username." });
+      const result = await businessDiscovery(username);
+      return send(res, 200, { provider:"meta_graph_business_discovery", result, persistence:"transient; create a CRM record only after independent verification" });
     }
     if (req.method === "POST" && url.pathname === "/api/leads") {
       const input = validateOrganization(await body(req));
