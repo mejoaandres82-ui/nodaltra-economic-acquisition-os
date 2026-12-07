@@ -1,4 +1,8 @@
-const token = localStorage.getItem("nodaltra_admin_token") || "";
+let token = sessionStorage.getItem("nodaltra_admin_token") || "";
+$("connect-admin")?.addEventListener("click", () => {
+  const value = prompt("Paste your ADMIN_TOKEN. It is stored only for this browser session.");
+  if (value) { token = value.trim(); sessionStorage.setItem("nodaltra_admin_token", token); loadLeads(); }
+});
 const $ = (id) => document.getElementById(id);
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -23,7 +27,7 @@ async function loadLeads() {
     const { leads } = await api("/api/leads");
     $("lead-count").textContent = leads.length;
     $("lead-rows").innerHTML = leads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><br><small>${esc(l.city)}</small></td><td>${esc(l.segment)}</td><td>${esc(l.verification_status)}</td><td>${esc(l.relationship_status)}</td><td>${l.score ?? "—"}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">No CRM organizations yet. Search and manually add verified businesses.</td></tr>';
-  } catch (e) { $("lead-rows").innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message)} — add ADMIN_TOKEN in browser local storage as nodaltra_admin_token.</td></tr>`; }
+  } catch (e) { $("lead-rows").innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message)} — use Connect admin and enter ADMIN_TOKEN.</td></tr>`; }
 }
 $("search-form").addEventListener("submit", async e => {
   e.preventDefault();
@@ -44,10 +48,22 @@ async function addFromResult(place, segment) {
   try {
     const name = place.displayName || prompt("Enter verified business name:");
     if (!name) return;
-    await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"google_places_place_id", notes:`Place ID: ${place.placeId}. Name is pending independent verification.` }) });
+    await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"google_places_place_id", placeId:place.placeId, notes:"Name pending independent verification." }) });
     await loadLeads();
     $("search-state").textContent = "CRM record created as needs_review. Only the Place ID and operator-entered note are retained.";
   } catch(e) { $("search-state").textContent = e.message; }
 }
 $("refresh").addEventListener("click", loadLeads);
 loadStatus(); loadLeads();
+
+$("instagram-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("instagram-state").textContent = "Calling authorized Meta Graph API…";
+  $("instagram-result").textContent = "";
+  try {
+    const username = $("instagram-username").value.trim();
+    const data = await api("/api/research/instagram", { method:"POST", body:JSON.stringify({ username }) });
+    $("instagram-result").textContent = JSON.stringify(data.result, null, 2);
+    $("instagram-state").textContent = "Research returned. Results are transient; verify independently before CRM entry.";
+  } catch (error) { $("instagram-state").textContent = error.message; }
+});
