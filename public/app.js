@@ -1,9 +1,9 @@
 let token = sessionStorage.getItem("nodaltra_admin_token") || "";
+const $ = (id) => document.getElementById(id);
 $("connect-admin")?.addEventListener("click", () => {
   const value = prompt("Paste your ADMIN_TOKEN. It is stored only for this browser session.");
   if (value) { token = value.trim(); sessionStorage.setItem("nodaltra_admin_token", token); loadLeads(); }
 });
-const $ = (id) => document.getElementById(id);
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
@@ -26,8 +26,9 @@ async function loadLeads() {
   try {
     const { leads } = await api("/api/leads");
     $("lead-count").textContent = leads.length;
-    $("lead-rows").innerHTML = leads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><br><small>${esc(l.city)}</small></td><td>${esc(l.segment)}</td><td>${esc(l.verification_status)}</td><td>${esc(l.relationship_status)}</td><td>${l.score ?? "—"}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">No CRM organizations yet. Search and manually add verified businesses.</td></tr>';
-  } catch (e) { $("lead-rows").innerHTML = `<tr><td colspan="5" class="empty">${esc(e.message)} — use Connect admin and enter ADMIN_TOKEN.</td></tr>`; }
+    $("lead-rows").innerHTML = leads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><br><small>${esc(l.city)}</small></td><td>${esc(l.segment)}</td><td>${esc(l.verification_status)}</td><td>${esc(l.relationship_status)}</td><td>${l.score ?? "—"}</td><td><button class="secondary" data-screen-id="${l.id}">AI screen</button></td></tr>`).join("") || '<tr><td colspan="6" class="empty">No CRM organizations yet. Search and manually add verified businesses.</td></tr>';
+    $("lead-rows").querySelectorAll("[data-screen-id]").forEach(btn=>btn.addEventListener("click",()=>runScreening(btn.dataset.screenId,btn)));
+  } catch (e) { $("lead-rows").innerHTML = `<tr><td colspan="6" class="empty">${esc(e.message)} — use Connect admin and enter ADMIN_TOKEN.</td></tr>`; }
 }
 $("search-form").addEventListener("submit", async e => {
   e.preventDefault();
@@ -42,6 +43,14 @@ $("search-form").addEventListener("submit", async e => {
     $("search-results").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>addFromResult(data.results[Number(btn.dataset.index)],segment)));
   } catch (e) { $("search-state").textContent = e.message; }
 });
+async function runScreening(id, button) {
+  button.disabled = true; button.textContent = "Screening…";
+  try {
+    const data = await api(`/api/leads/${id}/screen`, { method:"POST", body:"{}" });
+    alert(`AI score: ${data.screening.score}/100\\n${data.screening.rationale}\\nNext: ${data.recommendedNextStep}\\nHuman review required.`);
+    await loadLeads();
+  } catch (error) { alert(error.message); button.disabled = false; button.textContent = "AI screen"; }
+}
 async function addFromResult(place, segment) {
   const confirmed = confirm(`Add "${place.displayName}" as an unverified CRM record? Verify contact details independently first.`);
   if (!confirmed) return;
