@@ -7,7 +7,7 @@ import { searchPlaces } from "./providers/google-places.mjs";
 import { businessDiscovery } from "./providers/instagram.mjs";
 import { screenBusiness } from "./providers/gemini.mjs";
 import { validateOrganization, normalizeScreening, SEGMENTS } from "./screening.mjs";
-import { listLeads, createLead, saveScreening, addActivity } from "./repository.mjs";
+import { listLeads, createLead, saveScreening, addActivity, listTasks, updateTask } from "./repository.mjs";
 import { readFile } from "node:fs/promises";
 
 const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".svg":"image/svg+xml" };
@@ -29,6 +29,15 @@ async function handler(req, res) {
   if (url.pathname.startsWith("/api/") && !authorized(req)) return send(res, 401, { error:"Unauthorized. Configure ADMIN_TOKEN and send a Bearer token." });
   try {
     if (req.method === "GET" && url.pathname === "/api/config") return send(res, 200, { campaign:{ name:"Querétaro Market Discovery", target:1000, segments:SEGMENTS }, readiness:readiness() });
+    if (req.method === "GET" && url.pathname === "/api/tasks") return send(res, 200, { tasks:await listTasks() });
+    const taskMatch = url.pathname.match(/^\\/api\\/tasks\\/([0-9a-f-]+)$/);
+    if (req.method === "PATCH" && taskMatch) {
+      const input = await body(req);
+      if (!["completed","cancelled"].includes(input.status)) return send(res, 400, { error:"Task status must be completed or cancelled." });
+      const task = await updateTask(taskMatch[1], input.status);
+      if (!task) return send(res, 404, { error:"Task not found." });
+      return send(res, 200, { task });
+    }
     if (req.method === "GET" && url.pathname === "/api/leads") {
       const leads = await listLeads({ segment:url.searchParams.get("segment") || undefined, status:url.searchParams.get("status") || undefined, limit:url.searchParams.get("limit") || 100 });
       return send(res, 200, { leads });
