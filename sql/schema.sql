@@ -78,3 +78,15 @@ CREATE INDEX IF NOT EXISTS organizations_segment_idx ON organizations(segment);
 CREATE INDEX IF NOT EXISTS organizations_status_idx ON organizations(relationship_status);
 CREATE INDEX IF NOT EXISTS screenings_org_idx ON screenings(organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS activities_org_idx ON activities(organization_id, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  task_type text NOT NULL CHECK (task_type IN ('verify_record','prepare_demo','follow_up','onboarding')),
+  title text NOT NULL,
+  due_at timestamptz NOT NULL DEFAULT now(),
+  status text NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','completed','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  completed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS automation_tasks_due_idx ON automation_tasks(status,due_at);
