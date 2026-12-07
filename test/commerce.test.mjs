@@ -63,6 +63,8 @@ test("supplier release is blocked while payment is merely authorized", () => {
   const result = evaluateSupplierRelease({
     customerPaymentStatus: "authorized",
     availableFunds: false,
+    availableFundsAmount: 0,
+    supplierAmountDue: 600,
     supplierStatus: "approved",
     stockConfirmed: true,
     priceConfirmed: true,
@@ -81,6 +83,8 @@ test("supplier release passes only when settled funds and all operational checks
   const result = evaluateSupplierRelease({
     customerPaymentStatus: "settled",
     availableFunds: true,
+    availableFundsAmount: 700,
+    supplierAmountDue: 600,
     supplierStatus: "approved",
     stockConfirmed: true,
     priceConfirmed: true,
@@ -110,4 +114,29 @@ test("supplier release is blocked for refunds and negative contribution", () => 
   assert.equal(result.releasable, false);
   assert.ok(result.blockers.includes("customer_payment_refunded"));
   assert.ok(result.blockers.includes("non_positive_contribution"));
+});
+
+
+test("supplier release is blocked if settled funds are less than the supplier amount", () => {
+  const result = evaluateSupplierRelease({
+    customerPaymentStatus: "settled",
+    availableFunds: true,
+    availableFundsAmount: 500,
+    supplierAmountDue: 600,
+    supplierStatus: "approved",
+    stockConfirmed: true,
+    priceConfirmed: true,
+    directShipConfirmed: true,
+    customerAddressConfirmed: true,
+    customerTermsAccepted: true,
+    orderCancelled: false,
+    contributionAfterVariableCosts: 300
+  });
+  assert.equal(result.releasable, false);
+  assert.ok(result.blockers.includes("insufficient_available_funds"));
+});
+
+test("unknown shipping or payment costs cannot be silently treated as zero", () => {
+  const result = calculateContribution({ salePrice: 500, supplierCost: 200 });
+  assert.equal(result.valid, false);
 });
