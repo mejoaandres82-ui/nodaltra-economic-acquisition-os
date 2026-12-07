@@ -20,4 +20,4 @@ jobs:
         with:
           node-version: 22
       - name: Run commerce domain tests
-        run: node --test test/commerce.test.mjs
+        run: npm test
