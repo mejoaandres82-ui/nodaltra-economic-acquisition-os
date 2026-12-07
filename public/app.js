@@ -22,6 +22,13 @@ async function loadStatus() {
     $("provider-detail").textContent = "Configured connectors";
   } catch { $("provider-status").textContent = "Offline"; }
 }
+async function loadTasks() {
+  try {
+    const { tasks } = await api("/api/tasks");
+    $("task-list").innerHTML = tasks.map(t=>`<div class="result"><div><strong>${esc(t.title)}</strong><small>${esc(t.organization_name)} · ${esc(t.segment)} · ${esc(t.task_type)}</small></div><button class="secondary" data-task-id="${t.id}">Complete</button></div>`).join("") || '<div class="notice">No pending actions.</div>';
+    $("task-list").querySelectorAll("[data-task-id]").forEach(btn=>btn.addEventListener("click",async()=>{await api(`/api/tasks/${btn.dataset.taskId}`,{method:"PATCH",body:JSON.stringify({status:"completed"})});loadTasks();}));
+  } catch(e) { $("task-list").innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
+}
 async function loadLeads() {
   try {
     const { leads } = await api("/api/leads");
@@ -58,12 +65,13 @@ async function addFromResult(place, segment) {
     const name = prompt("Enter the independently verified organization name:");
     if (!name) return;
     await api("/api/leads", { method:"POST", body:JSON.stringify({ name, segment, source:"independent_operator_verification", placeId:place.placeId, notes:"Place ID retained; organization name supplied by operator after independent verification." }) });
-    await loadLeads();
+    await loadLeads(); await loadTasks();
     $("search-state").textContent = "CRM record created as needs_review. Only the Place ID and operator-entered note are retained.";
   } catch(e) { $("search-state").textContent = e.message; }
 }
 $("refresh").addEventListener("click", loadLeads);
-loadStatus(); loadLeads();
+$("refresh-tasks").addEventListener("click", loadTasks);
+loadStatus(); loadLeads(); loadTasks();
 
 $("instagram-form").addEventListener("submit", async e => {
   e.preventDefault();
