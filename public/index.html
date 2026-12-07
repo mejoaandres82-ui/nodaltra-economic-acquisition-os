@@ -40,8 +40,12 @@
         <div class="panel-head"><div><div class="eyebrow">02 / FIRST-PARTY CRM</div><h2>Organization pipeline</h2><p>Only operator-entered or independently verified organization data is persisted here.</p></div><button class="secondary" id="refresh">Refresh records ↻</button></div>
         <div class="table-wrap"><table><thead><tr><th>Organization</th><th>Segment</th><th>Verification</th><th>Relationship</th><th>AI score</th><th>Action</th></tr></thead><tbody id="lead-rows"><tr><td colspan="6" class="empty">Configure the database and admin token to load CRM records.</td></tr></tbody></table></div>
       </section>
+      <section class="panel" id="tasks">
+        <div class="panel-head"><div><div class="eyebrow">03 / HUMAN-IN-THE-LOOP AUTOMATION</div><h2>Next actions</h2><p>New organizations automatically enter a verification queue. No message is sent without approval.</p></div><button class="secondary" id="refresh-tasks">Refresh tasks ↻</button></div>
+        <div id="task-list" class="results"><div class="notice">Connect admin to load pending actions.</div></div>
+      </section>
       <section class="panel" id="screening">
-        <div class="eyebrow">03 / INTELLIGENCE LAYER</div><h2>AI screening policy</h2><p>Gemini evaluates only supplied evidence. Scores prioritize research; they do not represent purchase probability. Every result requires human review.</p>
+        <div class="eyebrow">04 / INTELLIGENCE LAYER</div><h2>AI screening policy</h2><p>Gemini evaluates only supplied evidence. Scores prioritize research; they do not represent purchase probability. Every result requires human review.</p>
         <div class="policy-grid"><div><b>01</b><strong>Commercial fit</strong><small>Segment alignment and network relevance.</small></div><div><b>02</b><strong>Evidence quality</strong><small>Known facts, source and missing data.</small></div><div><b>03</b><strong>Human approval</strong><small>No automatic outreach, affiliation or contract.</small></div></div>
       </section>
       <footer>NODALTRA CORE / ACQUISITION INFRASTRUCTURE <span>v0.1.0 · Querétaro, MX</span></footer>
