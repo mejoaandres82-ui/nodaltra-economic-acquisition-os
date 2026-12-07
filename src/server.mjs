@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createServer } from "node:http";
 import { URL } from "node:url";
 import { config, readiness } from "./config.mjs";
