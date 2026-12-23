@@ -10,13 +10,6 @@ const forecastLocationKey=location=>[
 export async function getMetNoForecastCached(client,{
   location,contactEmail,fetchImpl=fetch,now=new Date()
 }){
-  if(!String(contactEmail||"").trim()){
-    return {
-      status:"not_configured",
-      provider:"MET_NORWAY_LOCATIONFORECAST_2",
-      reason:"Configura METNO_CONTACT_EMAIL con un correo corporativo monitoreado para habilitar el pronóstico y cumplir los términos del proveedor."
-    };
-  }
   const locationKey=forecastLocationKey(location);
   const cached=await client.query(
     "SELECT payload,fetched_at,expires_at,model_updated_at FROM predictive_weather_forecast_cache "+
@@ -27,9 +20,25 @@ export async function getMetNoForecastCached(client,{
   if(row&&new Date(row.expires_at)>now){
     return {...row.payload,cache:{hit:true,fetchedAt:row.fetched_at,expiresAt:row.expires_at}};
   }
+  const email=String(contactEmail||"").trim();
+  if(!email){
+    if(row){
+      return {...row.payload,cache:{hit:true,stale:true,fetchedAt:row.fetched_at,
+        expiresAt:row.expires_at,refreshError:"METNO_CONTACT_EMAIL is not configured; stale public forecast reused."}};
+    }
+    return {
+      status:"not_configured",
+      provider:"MET_NORWAY_LOCATIONFORECAST_2",
+      reason:"Configura METNO_CONTACT_EMAIL con un correo corporativo monitoreado para habilitar el pronóstico y cumplir los términos del proveedor."
+    };
+  }
   try{
-    const result=await fetchMetNoForecast({location,contactEmail,fetchImpl,now});
-    if(result.status!=="available")return result;
+    const result=await fetchMetNoForecast({location,contactEmail:email,fetchImpl,now});
+    if(result.status!=="available"){
+      if(row)return {...row.payload,cache:{hit:true,stale:true,fetchedAt:row.fetched_at,
+        expiresAt:row.expires_at,refreshError:result.reason||"Provider forecast unavailable."}};
+      return result;
+    }
     const fetchedAt=now.toISOString();
     const {rows}=await client.query(
       "INSERT INTO predictive_weather_forecast_cache(tenant_id,location_key,provider_code,latitude,longitude,elevation_m,model_updated_at,fetched_at,expires_at,payload) "+
