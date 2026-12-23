@@ -1166,7 +1166,7 @@ BEGIN
 
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     IF actor_tenant = OLD.seller_tenant_id THEN
-      allowed := (OLD.status = 'requested' AND NEW.status = 'accepted')
+      allowed := (OLD.status = 'requested' AND NEW.status IN ('accepted','cancelled'))
         OR (OLD.status IN ('accepted','confirmed') AND NEW.status = 'cancelled')
         OR (OLD.status = 'confirmed' AND NEW.status = 'in_transit')
         OR (OLD.status = 'in_transit' AND NEW.status = 'delivered' AND reconcile);
