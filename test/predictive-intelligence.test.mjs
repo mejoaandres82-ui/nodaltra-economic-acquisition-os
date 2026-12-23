@@ -6,7 +6,7 @@ import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandS
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832,coordinateType:"municipal_headquarters"};
 const samplePayload={
-  header:{parameters:{PRECTOTCORR:{units:"mm/day"}}},
+  parameters:{PRECTOTCORR:{units:"mm/day"},ALLSKY_SFC_SW_DWN:{units:"kW-hr/m^2/day"}},
   properties:{parameter:{
     PRECTOTCORR:{"20240101":2.5,"20240102":-999},
     T2M:{"20240101":20,"20240102":19},
@@ -25,8 +25,19 @@ test("NASA POWER parser normalizes daily fields and missing-value sentinels",()=
   assert.equal(rows[0].precipitationMm,2.5);
   assert.equal(rows[1].precipitationMm,null);
   assert.equal(rows[0].temperatureMaxC,28);
-  assert.equal(rows[0].solarRadiationKwhM2Day,18);
+  assert.equal(rows[0].solarRadiationOriginal,18);
+  assert.equal(rows[0].solarRadiationOriginalUnits,"kW-hr/m^2/day");
   assert.equal(rows[0].solarRadiationMjm2,64.8);
+});
+
+test("NASA POWER converts shortwave radiation according to metadata units",()=>{
+  const base=JSON.parse(JSON.stringify(samplePayload));
+  base.parameters.ALLSKY_SFC_SW_DWN.units="MJ/m^2/day";
+  assert.equal(parseNasaPowerDaily(base)[0].solarRadiationMjm2,18);
+  base.parameters.ALLSKY_SFC_SW_DWN.units="W/m^2";
+  assert.equal(parseNasaPowerDaily(base)[0].solarRadiationMjm2,1.5552);
+  base.parameters.ALLSKY_SFC_SW_DWN.units="unknown";
+  assert.equal(parseNasaPowerDaily(base)[0].solarRadiationMjm2,null);
 });
 
 test("NASA POWER parser rejects incomplete payloads",()=>{
@@ -46,6 +57,7 @@ test("NASA POWER connector builds a bounded daily AG request",async()=>{
   assert.equal(requestedUrl.searchParams.get("community"),"AG");
   assert.equal(requestedUrl.searchParams.get("time-standard"),"UTC");
   assert.equal(requestedUrl.searchParams.get("site-elevation"),String(location.elevationM));
+  assert.equal(requestedUrl.searchParams.get("units"),"metric");
   assert.equal(result.recordCount,2);
   assert.equal(result.provider,"NASA_POWER");
 });
