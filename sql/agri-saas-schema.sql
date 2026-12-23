@@ -305,7 +305,7 @@ CREATE TABLE IF NOT EXISTS market_observations (
 
 CREATE TABLE IF NOT EXISTS economic_indicators (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
   source_code text NOT NULL,
   source_url text NOT NULL,
   indicator_code text NOT NULL,
@@ -358,4 +358,14 @@ BEGIN
       t
     );
   END LOOP;
+END $$;
+
+
+DO $$
+BEGIN
+  DROP POLICY IF EXISTS tenant_isolation ON economic_indicators;
+  DROP POLICY IF EXISTS shared_or_tenant ON economic_indicators;
+  CREATE POLICY shared_or_tenant ON economic_indicators
+    USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
+    WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
 END $$;
