@@ -55,22 +55,6 @@ jobs:
         run: npm run test:postgres
       - name: Build Cloudflare Worker bundle
         run: npm run build:worker
-      - name: Publish Cloudflare deployment payload branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/agro-livestock-loss-b2b-logistics-saas'
-        run: |
-          mkdir -p /tmp/nodaltra-network-deploy
-          cp dist/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
-          cp -a public /tmp/nodaltra-network-deploy/public
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --orphan deploy/network-os-worker
-          git rm -rf . || true
-          git clean -fdx
-          cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
-          cp -a /tmp/nodaltra-network-deploy/public ./public
-          git add worker.mjs public
-          git commit -m "build: Network OS Cloudflare deployment payload"
-          git push --force origin HEAD:refs/heads/deploy/network-os-worker
       - name: Upload Cloudflare Worker bundle
         uses: actions/upload-artifact@v4
         with:
@@ -100,3 +84,19 @@ jobs:
           test "$ready" = "1"
           node -e 'const h=require("/tmp/nodaltra-health.json"); if(h.status!=="ok"||!h.databaseConnected||!h.saasConfigured) process.exit(1); console.log("Runtime readiness:",h)'
           curl --silent --fail http://127.0.0.1:3030/ | grep -q "NODALTRA"
+      - name: Publish Cloudflare deployment payload branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/agro-livestock-loss-b2b-logistics-saas'
+        run: |
+          mkdir -p /tmp/nodaltra-network-deploy
+          cp dist/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
+          cp -a public /tmp/nodaltra-network-deploy/public
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan deploy/network-os-worker
+          git rm -rf . || true
+          git clean -fdx
+          cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
+          cp -a /tmp/nodaltra-network-deploy/public ./public
+          git add worker.mjs public
+          git commit -m "build: Network OS Cloudflare deployment payload"
+          git push --force origin HEAD:refs/heads/deploy/network-os-worker
