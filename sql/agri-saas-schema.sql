@@ -372,3 +372,15 @@ BEGIN
     USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
     WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
 END $$;
+
+
+-- Buyer demand reservations are separate from physical stock reservations.
+ALTER TABLE buyer_requirements ADD COLUMN IF NOT EXISTS reserved_quantity numeric(14,3) NOT NULL DEFAULT 0;
+ALTER TABLE buyer_requirements ADD COLUMN IF NOT EXISTS fulfilled_quantity numeric(14,3) NOT NULL DEFAULT 0;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='buyer_requirements_reserved_fulfilled_check') THEN
+    ALTER TABLE buyer_requirements ADD CONSTRAINT buyer_requirements_reserved_fulfilled_check
+      CHECK (reserved_quantity >= 0 AND fulfilled_quantity >= 0 AND reserved_quantity + fulfilled_quantity <= quantity);
+  END IF;
+END $$;
