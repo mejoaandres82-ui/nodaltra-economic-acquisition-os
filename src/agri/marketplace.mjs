@@ -270,41 +270,72 @@ export async function listMarketplaceDemands(client, filters = {}) {
 }
 
 export async function listMarketplaceMatches(client, tenantId) {
-  const [offerResult, demandResult] = await Promise.all([
+  const [offerResult, ownDemandResult, externalDemandResult] = await Promise.all([
     client.query(
       "SELECT p.id,p.tenant_id,p.offer_id,p.production_lot_id,p.producer_display_name,p.commodity,p.production_kind,p.unit," +
       "p.available_quantity,p.quality_grade,p.unit_price_mxn,p.state,p.municipality,p.available_from,p.available_until " +
       "FROM public_marketplace_offers p WHERE p.publication_status='published' AND p.available_quantity>0"
     ),
     client.query(
-      "SELECT d.id AS public_demand_id,d.tenant_id,d.requirement_id,r.id,r.buyer_id,b.display_name AS buyer_name," +
-      "d.commodity,d.production_kind,d.unit,(r.quantity-r.reserved_quantity-r.fulfilled_quantity) AS quantity," +
-      "d.minimum_quality,d.target_price_mxn,d.needed_from,d.needed_until,d.destination_state,d.destination_municipality " +
+      "SELECT d.id AS public_demand_id,d.tenant_id,d.requirement_id,r.id AS internal_requirement_id,r.buyer_id," +
+      "b.display_name AS buyer_name,d.commodity,d.production_kind,d.unit," +
+      "(r.quantity-r.reserved_quantity-r.fulfilled_quantity) AS quantity,d.minimum_quality,d.target_price_mxn," +
+      "d.needed_from,d.needed_until,d.destination_state,d.destination_municipality " +
       "FROM public_marketplace_demands d JOIN buyer_requirements r ON r.id=d.requirement_id AND r.tenant_id=d.tenant_id " +
       "JOIN buyers b ON b.id=r.buyer_id AND b.tenant_id=r.tenant_id " +
       "WHERE d.tenant_id=$1 AND d.publication_status='published' AND r.status='open' " +
       "AND b.verification_status='verified' AND r.quantity-r.reserved_quantity-r.fulfilled_quantity>0",
       [tenantId]
+    ),
+    client.query(
+      "SELECT id AS public_demand_id,tenant_id,buyer_display_name AS buyer_name,commodity,production_kind," +
+      "quantity,unit,minimum_quality,target_price_mxn,needed_from,needed_until,destination_state,destination_municipality " +
+      "FROM public_marketplace_demands WHERE tenant_id<>$1 AND publication_status='published' AND quantity>0",
+      [tenantId]
     )
   ]);
-  const matches = matchSupplyToDemand(offerResult.rows.map(row => ({
-    ...row, id:row.offer_id, offerId:row.offer_id, publicOfferId:row.id,
-    sellerTenantId:row.tenant_id, availableQuantity:Number(row.available_quantity),
-    qualityGrade:row.quality_grade, unitPriceMxn:Number(row.unit_price_mxn),
-    availableFrom:row.available_from, availableUntil:row.available_until
-  })), demandResult.rows.map(row => ({
-    ...row, id:row.id, buyerId:row.buyer_id, buyerName:row.buyer_name,
-    publicDemandId:row.public_demand_id, requirementId:row.requirement_id,
-    destinationState:row.destination_state, neededFrom:row.needed_from, neededUntil:row.needed_until,
-    quantity:Number(row.quantity), targetPriceMxn:row.target_price_mxn===null?null:Number(row.target_price_mxn),
+
+  const offerRows = offerResult.rows.map(row => ({
+    ...row,id:row.offer_id,offerId:row.offer_id,publicOfferId:row.id,sellerTenantId:row.tenant_id,
+    availableQuantity:Number(row.available_quantity),qualityGrade:row.quality_grade,
+    unitPriceMxn:Number(row.unit_price_mxn),availableFrom:row.available_from,availableUntil:row.available_until
+  }));
+  const ownDemandRows = ownDemandResult.rows.map(row => ({
+    ...row,id:row.internal_requirement_id,buyerId:row.buyer_id,buyerName:row.buyer_name,
+    publicDemandId:row.public_demand_id,requirementId:row.requirement_id,
+    destinationState:row.destination_state,neededFrom:row.needed_from,neededUntil:row.needed_until,
+    quantity:Number(row.quantity),targetPriceMxn:row.target_price_mxn===null?null:Number(row.target_price_mxn),
     minimumQuality:row.minimum_quality
-  })));
-  const sellerByOffer = new Map(offerResult.rows.map(row => [row.offer_id,row]));
-  return matches.map(match => {
-    const offer = sellerByOffer.get(match.offerId);
-    return {...match,sellerTenantId:offer?.tenant_id,producerDisplayName:offer?.producer_display_name,
-      municipality:offer?.municipality,state:offer?.state,publicOfferId:offer?.id};
-  });
+  }));
+  const buyerMatches = matchSupplyToDemand(
+    offerRows.filter(row=>row.sellerTenantId!==tenantId),
+    ownDemandRows
+  );
+  const sellerDemandRows = externalDemandResult.rows.map(row=>({
+    ...row,id:row.public_demand_id,buyerId:null,buyerName:row.buyer_name,
+    publicDemandId:row.public_demand_id,requirementId:null,
+    destinationState:row.destination_state,neededFrom:row.needed_from,neededUntil:row.needed_until,
+    quantity:Number(row.quantity),targetPriceMxn:row.target_price_mxn===null?null:Number(row.target_price_mxn),
+    minimumQuality:row.minimum_quality
+  }));
+  const ownOffers = offerRows.filter(row=>row.sellerTenantId===tenantId);
+  const sellerMatches = matchSupplyToDemand(ownOffers,sellerDemandRows);
+  const offerById = new Map(offerResult.rows.map(row=>[row.offer_id,row]));
+  const demandById = new Map(externalDemandResult.rows.map(row=>[row.public_demand_id,row]));
+
+  return {
+    buyerSide:buyerMatches.map(match=>{
+      const offer=offerById.get(match.offerId);
+      return {...match,sellerTenantId:offer?.tenant_id,producerDisplayName:offer?.producer_display_name,
+        municipality:offer?.municipality,state:offer?.state,publicOfferId:offer?.id};
+    }),
+    sellerSide:sellerMatches.map(match=>{
+      const demand=demandById.get(match.publicDemandId);
+      const offer=offerById.get(match.offerId);
+      return {...match,buyerName:demand?.buyer_name,sellerTenantId:offer?.tenant_id,
+        producerDisplayName:offer?.producer_display_name,publicOfferId:offer?.id};
+    })
+  };
 }
 
 export async function createMarketplaceOrder(client, input, buyerTenantId, userId, role) {
