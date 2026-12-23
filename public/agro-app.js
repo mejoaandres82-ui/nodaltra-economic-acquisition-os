@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 let token="",user=null,tenant=null,role=null,timer=null;
-let predictiveMunicipalities=[],predictiveRuns=[];
+let predictiveMunicipalities=[],predictiveRuns=[],predictiveCohorts=[];
 const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],accountingConnection:null,dashboard:{},publicOffers:[],publicDemands:[],crossMatches:{buyerSide:[],sellerSide:[]},crossOrders:[],crossShipments:[],crossSettlements:[],carriers:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?new Intl.NumberFormat("es-MX",{maximumFractionDigits:d}).format(Number(v)):esc(v);
 const dt=v=>{if(!v)return"—";const d=new Date(v);return isNaN(d.getTime())?esc(v):d.toLocaleDateString("es-MX");};
-const label=v=>({verified:"Verificado",unverified:"No verificado",pending:"Pendiente",rejected:"Rechazado",planned:"Planeado",ready:"Listo",harvested:"Cosechado",stored:"Almacenado",partially_reserved:"Parcialmente reservado",sold:"Vendido",lost:"Pérdida",requested:"Solicitada",accepted:"Aceptada",confirmed:"Confirmada",in_transit:"En tránsito",delivered:"Entregada",incident:"Incidente",published:"Publicada",paid:"Pagada",partially_paid:"Pago parcial",critical:"Crítico",high:"Alto",moderate:"Moderado",low:"Bajo",exploratory_regional:"Exploratorio regional",limited_data:"Datos limitados",validated_experimental:"Validado experimental",not_promoted:"No promovido",insufficient_data:"Datos insuficientes"}[v]||String(v??"—").replaceAll("_"," "));
+const label=v=>({verified:"Verificado",unverified:"No verificado",pending:"Pendiente",rejected:"Rechazado",planned:"Planeado",ready:"Listo",harvested:"Cosechado",stored:"Almacenado",partially_reserved:"Parcialmente reservado",sold:"Vendido",lost:"Pérdida",requested:"Solicitada",accepted:"Aceptada",confirmed:"Confirmada",in_transit:"En tránsito",delivered:"Entregada",incident:"Incidente",published:"Publicada",paid:"Pagada",partially_paid:"Pago parcial",critical:"Crítico",high:"Alto",moderate:"Moderado",low:"Bajo",exploratory_regional:"Exploratorio regional",limited_data:"Datos limitados",validated_experimental:"Validado experimental",not_promoted:"No promovido",insufficient_data:"Datos insuficientes",available:"Disponible",not_configured:"No configurado",unavailable:"No disponible"}[v]||String(v??"—").replaceAll("_"," "));
 function chip(v){let c=["verified","ready","paid","delivered"].includes(v)?"good":["critical","high","incident","rejected","disputed"].includes(v)?"danger":["pending","unverified","requested","partially_paid"].includes(v)?"warning":"";return'<span class="chip '+c+'">'+esc(label(v))+"</span>";}
 function notify(msg,kind){const n=$("toast");n.className="toast visible "+(kind||"");n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.className="toast",4200);}
 async function api(path,opts){opts=opts||{};const res=await fetch(path,{...opts,credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const txt=await res.text();let data={};try{data=txt?JSON.parse(txt):{};}catch{data={error:txt};}if(!res.ok)throw new Error(data.error||("HTTP "+res.status));return data;}
@@ -115,6 +115,28 @@ async function refreshAccountingConnection(){
   if($("accounting-connection-status"))$("accounting-connection-status").textContent=error.message;
  }
 }
+function renderPredictiveCohortLabel(row){
+ const cycle=String(row.crop_cycle||"").toLowerCase();
+ const cycleLabel=cycle.includes("pv")||cycle.includes("primavera")||cycle==="spring_summer"?"PV":cycle.includes("oi")||cycle.includes("otono")||cycle.includes("otoño")||cycle==="autumn_winter"?"OI":row.crop_cycle||"ciclo sin clasificar";
+ const water=String(row.water_modality||"").toLowerCase();
+ const waterLabel=water.includes("temporal")||water.includes("rainfed")?"temporal":water.includes("riego")||water.includes("irrig")?"riego":row.water_modality||"modalidad sin clasificar";
+ return [row.crop,row.variety||"variedad sin identificar",cycleLabel,waterLabel].join(" · ");
+}
+async function loadPredictiveCropCatalog(municipality){
+ predictiveCohorts=[];
+ const select=$("predictive-cohort-select");if(!select)return;
+ select.innerHTML="<option value=\"\">Cargando cohortes oficiales...</option>";
+ if(!municipality){select.innerHTML="<option value=\"\">Selecciona municipio primero</option>";return;}
+ try{
+  const result=await api("/api/v1/predictive/crop-catalog?municipality="+encodeURIComponent(municipality));
+  predictiveCohorts=(result.cohorts||[]).filter(row=>row.crop&&row.commodity_code&&row.variety&&row.crop_cycle&&row.water_modality);
+  select.innerHTML="<option value=\"\">Solo evaluación climática</option>"+predictiveCohorts.map(row=>{
+   const value=encodeURIComponent(JSON.stringify({crop:row.crop,commodityCode:row.commodity_code,variety:row.variety,cropCycle:row.crop_cycle,waterModality:row.water_modality}));
+   return "<option value=\""+esc(value)+"\">"+esc(renderPredictiveCohortLabel(row))+" · hasta "+esc(row.latest_year)+"</option>";
+  }).join("");
+  if(!predictiveCohorts.length)select.innerHTML="<option value=\"\">Sin cohortes completas importadas para este municipio</option>";
+ }catch(error){select.innerHTML="<option value=\"\">Catálogo SIAP no disponible</option>";notify("No se pudo cargar el catálogo SIAP: "+error.message,"error");}
+}
 async function loadPredictiveMunicipalities(){
  try{
   const result=await api("/api/v1/predictive/municipalities");
@@ -122,8 +144,9 @@ async function loadPredictiveMunicipalities(){
   const select=$("predictive-municipality-select");
   if(select){
    const old=select.value;
-   select.innerHTML='<option value="">Selecciona municipio</option>'+predictiveMunicipalities.map(x=>'<option value="'+esc(x.municipality)+'">'+esc(x.municipality)+' · '+esc(x.operationalZone)+'</option>').join("");
+   select.innerHTML="<option value=\"\">Selecciona municipio</option>"+predictiveMunicipalities.map(x=>"<option value=\""+esc(x.municipality)+"\">"+esc(x.municipality)+" · "+esc(x.operationalZone)+"</option>").join("");
    if(predictiveMunicipalities.some(x=>x.municipality===old))select.value=old;
+   if(select.value)await loadPredictiveCropCatalog(select.value);
   }
  }catch(error){notify("No se pudo cargar el catálogo territorial predictivo: "+error.message,"error");}
 }
