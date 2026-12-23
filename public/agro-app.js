@@ -185,7 +185,7 @@ $("register-form").addEventListener("submit",async e=>{e.preventDefault();const 
 $("logout-button").addEventListener("click",async()=>{try{await api("/api/v1/auth/logout",{method:"POST",body:"{}"});}catch{}token="";$("app-shell").classList.add("hidden");$("auth-shell").classList.remove("hidden");notify("Sesión cerrada.");});
 async function boot(){
  try{const s=await fetch("/api/v1/platform/setup").then(r=>r.json());if(s.initialBootstrapAvailable)$("bootstrap-details").classList.remove("hidden");if(s.tenantRegistrationEnabled)$("register-details").classList.remove("hidden");$("setup-notice").textContent=s.initialBootstrapAvailable?"La base está lista para crear el primer workspace.":s.tenantRegistrationEnabled?"Inicia sesión o registra otra empresa.":"Elige tu workspace e inicia sesión.";}catch{$("setup-notice").textContent="No se pudo verificar la configuración de API.";}
- if(token){try{const m=await api("/api/v1/auth/me");user=m.user;tenant=m.tenant;role=m.role;$("tenant-name").textContent=tenant.name;$("tenant-role").textContent=label(role);$("user-avatar").textContent=(user.displayName||user.email).slice(0,1).toUpperCase();$("auth-shell").classList.add("hidden");$("app-shell").classList.remove("hidden");await loadAll();return;}catch{token="";sessionStorage.removeItem("nodaltra_agro_token");}}
+ try{await startSession(await api("/api/v1/auth/me"));return;}catch{token="";}
  $("auth-shell").classList.remove("hidden");$("app-shell").classList.add("hidden");
 }
 boot();
