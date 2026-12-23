@@ -62,3 +62,31 @@ DROP POLICY IF EXISTS predictive_model_runs_tenant_isolation ON predictive_model
 CREATE POLICY predictive_model_runs_tenant_isolation ON predictive_model_runs
   USING (tenant_id=nodaltra_current_tenant_id())
   WITH CHECK (tenant_id=nodaltra_current_tenant_id());
+
+
+-- Short-range weather forecast cache. The data are public; each workspace keeps
+-- its own cache rows and request history to respect provider throttling policies.
+CREATE TABLE IF NOT EXISTS predictive_weather_forecast_cache (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  location_key text NOT NULL,
+  provider_code text NOT NULL CHECK (provider_code IN ('MET_NORWAY_LOCATIONFORECAST_2')),
+  latitude numeric(9,6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude numeric(9,6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+  elevation_m integer,
+  model_updated_at timestamptz,
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  payload jsonb NOT NULL,
+  UNIQUE (tenant_id,location_key,provider_code),
+  CHECK (expires_at > fetched_at)
+);
+CREATE INDEX IF NOT EXISTS predictive_weather_cache_expiry_idx
+  ON predictive_weather_forecast_cache(tenant_id,expires_at);
+
+ALTER TABLE predictive_weather_forecast_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE predictive_weather_forecast_cache FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS predictive_weather_forecast_cache_tenant_isolation ON predictive_weather_forecast_cache;
+CREATE POLICY predictive_weather_forecast_cache_tenant_isolation ON predictive_weather_forecast_cache
+  USING (tenant_id=nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id=nodaltra_current_tenant_id());
