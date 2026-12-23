@@ -96,7 +96,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (!membership.rows[0] || membership.rows[0].status!=="active") return sendAuthError(send,res);
     identity.role=membership.rows[0].role;
 
-    if (await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res})) return;
+    const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
+    if (operationsHandled || res.writableEnded) return;
 
     if (method==="GET" && path==="/api/v1/auth/me") {
       const { rows }=await client.query(
