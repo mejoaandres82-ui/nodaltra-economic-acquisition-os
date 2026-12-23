@@ -12,7 +12,8 @@ const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail=(send,res,status,message)=>send(res,status,{error:message});
 const municipalities=JSON.parse(await readFile(new URL("../../../config/queretaro-municipalities.json",import.meta.url),"utf8"));
-const municipalityByName=new Map(municipalities.map(item=>[item.municipality.toLocaleLowerCase("es-MX"),item]));
+const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+const municipalityByName=new Map(municipalities.map(item=>[normalizeMunicipality(item.municipality),item]));
 
 function allowed(identity,send,res) {
   if (!writeRoles.has(identity.role)) { fail(send,res,403,"Insufficient tenant role."); return false; }
@@ -57,7 +58,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     if (!allowed(identity,send,res)) return true;
     const input=await readBody(req);
     const municipalityName=String(input.municipality||"").trim();
-    const location=municipalityByName.get(municipalityName.toLocaleLowerCase("es-MX"));
+    const location=municipalityByName.get(normalizeMunicipality(municipalityName));
     if (!location) return fail(send,res,400,"Selecciona uno de los 18 municipios válidos de Querétaro."),true;
     let season=null;
     if (input.fieldSeasonId) {
@@ -70,7 +71,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       );
       if (!found.rows[0]) return fail(send,res,404,"Field season not found in this tenant."),true;
       season=found.rows[0];
-      if (season.municipality.toLocaleLowerCase("es-MX")!==location.municipality.toLocaleLowerCase("es-MX")) {
+      if (normalizeMunicipality(season.municipality)!==normalizeMunicipality(location.municipality)) {
         return fail(send,res,400,"Field season municipality does not match the requested municipality."),true;
       }
       if(input.cropCycle&&season.cycle&&input.cropCycle!==season.cycle) {
