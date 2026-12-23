@@ -365,8 +365,59 @@ try {
     assert.equal(sharedContact.rows[0].email,"privado@example.test");
   });
 
+  // Predictive Agro Intelligence: tenant-private climate cache and immutable model ledger.
+  let predictiveRunId;
+  await tenantTransaction(seller.id,async()=>{
+    const climate=await client.query(
+      "INSERT INTO predictive_climate_cache(tenant_id,location_key,source_code,start_date,end_date,payload,record_count,fetched_at,expires_at) "+
+      "VALUES($1,'20.5934:-100.3899:1832','NASA_POWER_DAILY','1996-11-30','2026-11-30',$2::jsonb,1,now(),now()+interval '30 days') RETURNING id",
+      [seller.id,JSON.stringify({test:true,records:[]})]
+    );
+    assert.equal(climate.rowCount,1,"Seller tenant must create its own climate cache.");
+    const run=await client.query(
+      "INSERT INTO predictive_model_runs(tenant_id,model_family,model_version,geography_type,municipality,crop,status,output,source_refs,created_by) "+
+      "VALUES($1,'agroclimatic_screening_fao56','qro-climate-screen-v1','municipality','Colón','Maíz','exploratory_regional',$2::jsonb,'[]'::jsonb,$3) RETURNING id",
+      [seller.id,JSON.stringify({test:true}),actorUserId]
+    );
+    predictiveRunId=run.rows[0].id;
+    const own=await client.query("SELECT id FROM predictive_model_runs WHERE id=$1",[predictiveRunId]);
+    assert.equal(own.rowCount,1,"Seller tenant must read its own model run.");
+    await client.query("SAVEPOINT predictive_immutable_check");
+    let immutable=false;
+    try {
+      await client.query("UPDATE predictive_model_runs SET output='{}'::jsonb WHERE id=$1",[predictiveRunId]);
+    } catch(error) {
+      immutable=String(error.message||"").includes("append-only");
+      await client.query("ROLLBACK TO SAVEPOINT predictive_immutable_check");
+    }
+    assert.equal(immutable,true,"Model run evidence must be append-only.");
+  });
+  await tenantTransaction(buyer.id,async()=>{
+    const hiddenRun=await client.query("SELECT id FROM predictive_model_runs WHERE tenant_id=$1",[seller.id]);
+    assert.equal(hiddenRun.rowCount,0,"Buyer tenant must not read seller model runs.");
+    const hiddenClimate=await client.query("SELECT id FROM predictive_climate_cache WHERE tenant_id=$1",[seller.id]);
+    assert.equal(hiddenClimate.rowCount,0,"Buyer tenant must not read seller climate cache.");
+    await client.query("SAVEPOINT predictive_cross_tenant_write");
+    let denied=false;
+    try {
+      await client.query(
+        "INSERT INTO predictive_model_runs(tenant_id,model_family,model_version,geography_type,municipality,status,output,source_refs,created_by) "+
+        "VALUES($1,'agroclimatic_screening_fao56','qro-climate-screen-v1','municipality','Colón','exploratory_regional','{}'::jsonb,'[]'::jsonb,$2)",
+        [seller.id,actorUserId]
+      );
+    } catch(error) {
+      denied=error.code==="42501";
+      await client.query("ROLLBACK TO SAVEPOINT predictive_cross_tenant_write");
+    }
+    assert.equal(denied,true,"RLS must reject predictive writes for a different tenant.");
+  });
+  await tenantTransaction(outsider.id,async()=>{
+    const hiddenRun=await client.query("SELECT id FROM predictive_model_runs WHERE id=$1",[predictiveRunId]);
+    assert.equal(hiddenRun.rowCount,0,"Unrelated tenant must not read model output or source provenance.");
+  });
+
   process.stdout.write(
-    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS profiles/resources, tenant-private contacts and follow-ups.\n"
+    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS, tenant-isolated predictive cache/model ledger, tenant-private contacts and follow-ups.\n"
   );
 } finally {
   await client.end().catch(()=>{});
