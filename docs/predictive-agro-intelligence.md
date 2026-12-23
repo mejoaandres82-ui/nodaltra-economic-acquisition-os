@@ -4,7 +4,7 @@
 
 This subsystem adds an evidence-traceable regional climate and production intelligence layer to the existing NODALTRA Agro & Livestock OS. It does not duplicate the Network OS directory, producer/buyer CRM, marketplace, inventory or logistics modules.
 
-The first deployed scope is **municipal agroclimatic screening for all 18 municipalities of Querétaro**, followed by a guarded municipal crop-yield model when verified SIAP observations are present. The operational network zones are used for navigation only; they are not treated as homogeneous agroclimatic zones.
+The first implemented scope is **municipal agroclimatic screening for all 18 municipalities of Querétaro**, followed by a guarded municipal crop-yield model when verified SIAP observations are present. The operational network zones are used for navigation only; they are not treated as homogeneous agroclimatic zones.
 
 ## Implemented pipeline
 
@@ -39,7 +39,7 @@ The first deployed scope is **municipal agroclimatic screening for all 18 munici
 - Promotion gate: MAE must improve at least 10% over a training-set median baseline, holdout R² must be positive, and absolute mean bias must not exceed 20%.
 - If any gate fails, the API returns `insufficient_data` or `not_promoted` and publishes no yield projection.
 - If promoted, the yield output is a municipal climatology scenario using the mean climate features from the last five complete years. It is not a weather forecast for the next season and is not a plot-specific yield guarantee. The empirical absolute-error P80 is a descriptive error envelope, not a formal probability interval.
-- The existing tenant-specific baseline still requires at least five closed comparable field seasons.
+- The existing tenant-specific baseline still requires at least five closed comparable field seasons with matching crop, production system, municipality, cycle, irrigation method and soil type; missing or different values are not pooled.\n- The SIAP municipal model currently supports only spring–summer and autumn–winter seasonal cohorts. Perennial and protected cycles are blocked until a validated phenology window and model exist.
 
 ## Six evidence-based recommendations
 
