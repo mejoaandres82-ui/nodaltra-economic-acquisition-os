@@ -245,8 +245,9 @@ export async function withdrawMarketplaceDemand(client, publicDemandId, tenantId
 
 export async function listMarketplaceOffers(client, filters = {}) {
   const { rows } = await client.query(
-    "SELECT id,tenant_id,(tenant_id=nodaltra_current_tenant_id()) AS is_own,offer_id,production_lot_id,producer_display_name,commodity,production_kind,quantity,available_quantity," +
-    "unit,unit_price_mxn,minimum_quality,quality_grade,state,municipality,available_from,available_until,delivery_terms,published_at " +
+    "SELECT id,(tenant_id=nodaltra_current_tenant_id()) AS is_own,producer_display_name,commodity,production_kind," +
+    "quantity,available_quantity,unit,unit_price_mxn,minimum_quality,quality_grade,state,municipality," +
+    "available_from,available_until,delivery_terms,published_at " +
     "FROM public_marketplace_offers WHERE publication_status='published' AND available_quantity>0 " +
     "AND ($1::text IS NULL OR commodity ILIKE '%'||$1||'%') " +
     "AND ($2::text IS NULL OR production_kind=$2) AND ($3::text IS NULL OR state ILIKE '%'||$3||'%') " +
@@ -258,8 +259,9 @@ export async function listMarketplaceOffers(client, filters = {}) {
 
 export async function listMarketplaceDemands(client, filters = {}) {
   const { rows } = await client.query(
-    "SELECT id,tenant_id,requirement_id,buyer_display_name,buyer_type,commodity,production_kind,quantity,unit," +
-    "minimum_quality,target_price_mxn,needed_from,needed_until,destination_state,destination_municipality,published_at " +
+    "SELECT id,(tenant_id=nodaltra_current_tenant_id()) AS is_own,buyer_display_name,buyer_type,commodity," +
+    "production_kind,quantity,unit,minimum_quality,target_price_mxn,needed_from,needed_until," +
+    "destination_state,destination_municipality,published_at " +
     "FROM public_marketplace_demands WHERE publication_status='published' " +
     "AND ($1::text IS NULL OR commodity ILIKE '%'||$1||'%') " +
     "AND ($2::text IS NULL OR production_kind=$2) AND ($3::text IS NULL OR destination_state ILIKE '%'||$3||'%') " +
@@ -326,14 +328,26 @@ export async function listMarketplaceMatches(client, tenantId) {
   return {
     buyerSide:buyerMatches.map(match=>{
       const offer=offerById.get(match.offerId);
-      return {...match,sellerTenantId:offer?.tenant_id,producerDisplayName:offer?.producer_display_name,
-        municipality:offer?.municipality,state:offer?.state,publicOfferId:offer?.id};
+      return {
+        publicOfferId:offer?.id,buyerId:match.buyerId,requirementId:match.requirementId,
+        commodity:offer?.commodity,productionKind:offer?.production_kind,
+        producerDisplayName:offer?.producer_display_name,municipality:offer?.municipality,state:offer?.state,
+        requestedQuantity:match.requestedQuantity,unit:match.unit,unitPriceMxn:match.unitPriceMxn,
+        unitPriceInRequirementUnitMxn:match.unitPriceInRequirementUnitMxn,
+        priceCheckRequired:match.priceCheckRequired,locationMatch:match.locationMatch,matchScore:match.matchScore
+      };
     }),
     sellerSide:sellerMatches.map(match=>{
       const demand=demandById.get(match.publicDemandId);
       const offer=offerById.get(match.offerId);
-      return {...match,buyerName:demand?.buyer_name,sellerTenantId:offer?.tenant_id,
-        producerDisplayName:offer?.producer_display_name,publicOfferId:offer?.id};
+      return {
+        publicOfferId:offer?.id,publicDemandId:demand?.public_demand_id,buyerName:demand?.buyer_name,
+        commodity:offer?.commodity,productionKind:offer?.production_kind,
+        producerDisplayName:offer?.producer_display_name,municipality:offer?.municipality,state:offer?.state,
+        requestedQuantity:match.requestedQuantity,unit:match.unit,unitPriceMxn:match.unitPriceMxn,
+        unitPriceInRequirementUnitMxn:match.unitPriceInRequirementUnitMxn,
+        priceCheckRequired:match.priceCheckRequired,locationMatch:match.locationMatch,matchScore:match.matchScore
+      };
     })
   };
 }
