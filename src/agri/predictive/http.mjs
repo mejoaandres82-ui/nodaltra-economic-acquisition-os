@@ -119,17 +119,26 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
         cropCycle:selectedCycle,waterModality:selectedWaterModality
       });
       officialYieldRows=officialRows.length;
-      const officialSourceFiles=[...new Map(officialRows
-        .filter(row=>row.source_file_sha256)
-        .map(row=>[row.source_code+":"+row.source_file_sha256,{
-          sourceCode:row.source_code,
-          datasetVersion:row.dataset_version,
-          sourceUrl:row.source_url,
-          fileSha256:row.source_file_sha256,
-          firstReferenceYear:Number(row.reference_year),
-          lastReferenceYear:Number(row.reference_year)
-        }]))
-        .values()];
+      const officialSourceMap=new Map();
+      for(const row of officialRows.filter(item=>item.source_file_sha256)){
+        const key=row.source_code+":"+row.source_file_sha256;
+        const existing=officialSourceMap.get(key);
+        const year=Number(row.reference_year);
+        if(existing){
+          existing.firstReferenceYear=Math.min(existing.firstReferenceYear,year);
+          existing.lastReferenceYear=Math.max(existing.lastReferenceYear,year);
+        }else{
+          officialSourceMap.set(key,{
+            sourceCode:row.source_code,
+            datasetVersion:row.dataset_version,
+            sourceUrl:row.source_url,
+            fileSha256:row.source_file_sha256,
+            firstReferenceYear:year,
+            lastReferenceYear:year
+          });
+        }
+      }
+      const officialSourceFiles=[...officialSourceMap.values()];
       for(const source of officialSourceFiles){
         const existing=model.sourceRefs.find(item=>item.code===source.sourceCode&&item.fileSha256===source.fileSha256);
         if(!existing)model.sourceRefs.push({
