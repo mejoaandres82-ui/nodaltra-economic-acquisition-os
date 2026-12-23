@@ -90,9 +90,10 @@ Login y sesión:
 
 ## Migraciones y aislamiento
 
-npm run db:migrate aplica únicamente:
+npm run db:migrate aplica:
 - sql/agri-saas-schema.sql
 - sql/agri-operations-schema.sql
+- sql/agri-accounting-connector.sql (cola financiera opcional, aislada por tenant)
 
 Las tablas operativas habilitan y fuerzan RLS. La API abre una transacción por request y usa set_config(..., true) para fijar tenant/usuario a nivel de transacción. No confíes sólo en filtros tenant_id desde la aplicación.
 
@@ -164,7 +165,7 @@ La marca validated_by_authority debe asignarse sólo después de revisar el regi
 Ejecuta:
 - npm run check: syntax-check de módulos JavaScript.
 - npm test: pruebas unitarias de dominio, operaciones, matching, auth, HTTP y CSV.
-- npm run db:migrate: aplica los esquemas agrícolas/pecuarios.
+- npm run db:migrate: aplica los esquemas agrícolas/pecuarios y la cola opcional de integración contable.
 - npm run test:postgres: prueba aislamiento RLS y marketplace contra PostgreSQL real.
 
 El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idempotencia) y ejecuta las pruebas multi-tenant. Esto valida el esquema en CI; la base administrada de staging/producción, los secretos, backups y conectores externos siguen siendo configuración del entorno.
