@@ -1,11 +1,11 @@
 import { fetchNasaPowerDaily } from "./nasa-power.mjs";
 
-const CACHE_DAYS = 7;
+const CACHE_DAYS = 30;
 const cacheExpiresAt = () => new Date(Date.now()+CACHE_DAYS*86400000);
 const isoDate = date => date.toISOString().slice(0,10);
 
 export function getClimateWindow({now=new Date(),years=10,lagDays=7}={}) {
-  const end=new Date(now.getTime()-lagDays*86400000);
+  const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),0));
   const start=new Date(end);
   start.setUTCFullYear(start.getUTCFullYear()-years);
   return {startDate:isoDate(start),endDate:isoDate(end)};
