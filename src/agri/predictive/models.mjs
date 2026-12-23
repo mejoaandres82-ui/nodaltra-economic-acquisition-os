@@ -281,12 +281,15 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
   const cropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
   const waterModalities=[...new Set(sourceRows.map(row=>normalizeLabel(row.water_modality??row.waterModality??"unspecified")))].sort();
-  if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"){
+  const commodityCodes=[...new Set(sourceRows.map(row=>normalizeLabel(row.commodity_code??row.commodityCode??"unspecified")))].sort();
+  const varieties=[...new Set(sourceRows.map(row=>normalizeLabel(row.variety_or_species??row.varietyOrSpecies??"unspecified")))].sort();
+  if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"||
+     commodityCodes.length!==1||varieties.length!==1){
     return {
       status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
       trainingRows:0,distinctYears:0,prediction:null,
-      availableCohorts:{cropCycles,waterModalities},
-      reason:"Las observaciones SIAP mezclan o no identifican ciclo agrícola y modalidad hídrica. Selecciona una sola cohorte (ciclo + temporal/riego); no se entrenan juntos rendimientos agronómicamente distintos."
+      availableCohorts:{cropCycles,waterModalities,commodityCodes,varieties},
+      reason:"Las observaciones oficiales mezclan o no identifican ciclo, modalidad hídrica, código de cultivo o variedad. Selecciona una cohorte agronómicamente comparable; no se agregan variedades o productos distintos."
     };
   }
   if(!["spring_summer","autumn_winter","primavera-verano","otono-invierno","primavera verano","otono invierno"].includes(cropCycles[0])){
@@ -297,7 +300,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
       reason:"Este modelo sólo tiene ventanas fenológicas definidas para ciclos primavera–verano y otoño–invierno. Cultivos perennes/protegidos requieren un calendario y modelo específico; no se extrapola mayo–octubre."
     };
   }
-  const cohort={cropCycle:cropCycles[0],waterModality:waterModalities[0]};
+  const cohort={cropCycle:cropCycles[0],waterModality:waterModalities[0],commodityCode:commodityCodes[0],variety:varieties[0]};
   const annualGroups=new Map();
   let validSourceRows=0;
   for (const row of sourceRows) {
