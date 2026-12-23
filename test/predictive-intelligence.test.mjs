@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange} from "../src/agri/predictive/repository.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
 const samplePayload={
@@ -184,6 +184,43 @@ test("NASA POWER history splits thirty years into contiguous bounded requests",(
   }
   assert.throws(()=>splitDateRange("2026-99-99","2027-01-01",10),/Invalid ISO date range/i);
   assert.throws(()=>splitDateRange("2020-01-01","2021-01-01",13),/Invalid ISO date range/i);
+});
+
+test("NASA POWER 30-year ingestion merges contiguous chunks and persists exact record count",async()=>{
+  let insertParams=null;
+  let fetchCalls=0;
+  const client={query:async(sql,params)=>{
+    if(sql.startsWith("SELECT payload"))return {rows:[]};
+    if(sql.startsWith("INSERT INTO predictive_climate_cache")){
+      insertParams=params;
+      return {rows:[{fetched_at:params[6],expires_at:params[7],record_count:params[5]}]};
+    }
+    throw new Error("Unexpected SQL in mocked climate repository test.");
+  }};
+  const fetchImpl=async url=>{
+    fetchCalls+=1;
+    const start=url.searchParams.get("start"),end=url.searchParams.get("end");
+    const values={[start]:1,[end]:2};
+    const parameter={};
+    for(const name of ["PRECTOTCORR","T2M","T2M_MAX","T2M_MIN","RH2M","WS2M","ALLSKY_SFC_SW_DWN"]){
+      parameter[name]=values;
+    }
+    return {ok:true,json:async()=>({properties:{parameter}})};
+  };
+  const history=await getNasaPowerHistory(client,{
+    tenantId:"11111111-1111-4111-8111-111111111111",location,
+    startDate:"1996-11-30",endDate:"2026-11-30",fetchImpl
+  });
+  assert.equal(fetchCalls,3);
+  assert.equal(history.sourceUrls.length,3);
+  assert.equal(history.records.length,6);
+  assert.deepEqual(history.records.map(row=>row.date),[
+    "1996-11-30","2006-11-30","2006-12-01","2016-12-01","2016-12-02","2026-11-30"
+  ]);
+  assert.equal(insertParams[5],6);
+  const savedPayload=JSON.parse(insertParams[4]);
+  assert.equal(savedPayload.records.length,6);
+  assert.equal(savedPayload.recordCount,6);
 });
 
 test("30-year climate lookback ends on the last completed month",()=>{
