@@ -50,7 +50,7 @@ El rol de aplicación NO debe tener \`SUPERUSER\`, \`BYPASSRLS\` ni ser propieta
 - el rol no es propietario de las tablas RLS.
 - el rol sólo tiene los permisos necesarios.
 
-El workflow de CI ejecuta PostgreSQL real y comprueba con tres tenants que los datos privados del productor quedan aislados, las ofertas publicadas son visibles y sólo los dos participantes pueden leer una orden y sus eventos. Repite además las migraciones para verificar idempotencia. Ejecuta también estas pruebas en staging con el rol real de aplicación.
+El workflow de CI ejecuta PostgreSQL real con un rol `NOLOGIN`, `NOSUPERUSER` y `NOBYPASSRLS`: comprueba con tres tenants el aislamiento de productores, la visibilidad de ofertas/demandas publicadas, el acceso bilateral a órdenes/eventos y el ciclo de venta completo (reserva física, confirmación, embarque, recepción del comprador, fulfillment de demanda, conciliación de inventario, liquidación y pago). También aplica ambas migraciones dos veces. Repite estas pruebas en staging con el rol real de aplicación.
 
 Ejecuta pruebas con tenant A y B:
 1. A no puede leer ni escribir lotes, productores, compradores o eventos privados de B.
@@ -58,7 +58,7 @@ Ejecuta pruebas con tenant A y B:
 3. Una orden se ve sólo desde los dos tenants que son parte de esa orden.
 4. A no puede modificar la orden en nombre de B ni cambiar seller/buyer IDs o precio/cantidad.
 5. El buyer no puede aceptar el envío por el seller; el seller no puede confirmar recepción por el buyer.
-6. El inventario sólo se descuenta después de recepción aceptada y conciliación del seller.
+6. Sólo el comprador puede aceptar la recepción y actualizar su propio requerimiento; sólo el vendedor puede conciliar su inventario físico. El inventario se descuenta una sola vez.
 7. No se puede marcar una liquidación pagada sin pagos confirmados que cubran el neto.
 
 ## Controles aún necesarios antes de producción
