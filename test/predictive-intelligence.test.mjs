@@ -161,6 +161,57 @@ test("regional yield model refuses mixed crop cycles and water modalities",()=>{
   assert.deepEqual(result.availableCohorts.waterModalities,["irrigated","rainfed"]);
 });
 
+test("official yield model consolidates identical SIAP and SIACON rows to one observation per year",()=>{
+  const climate=[];
+  const rows=[];
+  for(let year=2004;year<2024;year++){
+    for(let month=5;month<=10;month++){
+      const days=new Date(Date.UTC(year,month,0)).getUTCDate();
+      for(let day=1;day<=days;day++){
+        climate.push({
+          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),
+          precipitationMm:month>=6&&month<=9?3:1,
+          temperatureMeanC:22,temperatureMaxC:30,temperatureMinC:14,
+          relativeHumidityPct:55,windSpeed2mMs:1.2,solarRadiationMjm2:19,
+          et0Mm:3,gddBase10:12,hotDay35:false,frostDay0:false
+        });
+      }
+    }
+    const yieldValue=3200+(year-2004)*25;
+    rows.push({
+      reference_year:year,yield_value:yieldValue,yield_unit:"kg/ha",
+      crop_cycle:"spring_summer",water_modality:"rainfed",
+      source_code:"SIAP_AGRICULTURA",source_file_sha256:"a".repeat(64)
+    });
+    rows.push({
+      reference_year:year,yield_value:yieldValue,yield_unit:"kg/ha",
+      crop_cycle:"spring_summer",water_modality:"rainfed",
+      source_code:"SIACON",source_file_sha256:"b".repeat(64)
+    });
+  }
+  const result=validateRegionalYieldModel(rows,climate);
+  assert.equal(result.sourceRows,40);
+  assert.equal(result.validSourceRows,40);
+  assert.equal(result.deduplicatedRows,20);
+  assert.equal(result.distinctYears,20);
+  assert.equal(result.trainingRows,16);
+  assert.equal(result.validationRows,4);
+  assert.notEqual(result.status,"insufficient_data");
+});
+
+test("official yield model blocks discordant SIAP/SIACON values in the same year",()=>{
+  const rows=[
+    {reference_year:2020,yield_value:3000,yield_unit:"kg/ha",crop_cycle:"spring_summer",water_modality:"rainfed",source_code:"SIAP_AGRICULTURA"},
+    {reference_year:2020,yield_value:4200,yield_unit:"kg/ha",crop_cycle:"spring_summer",water_modality:"rainfed",source_code:"SIACON"}
+  ];
+  const result=validateRegionalYieldModel(rows,[]);
+  assert.equal(result.status,"insufficient_data");
+  assert.equal(result.prediction,null);
+  assert.equal(result.conflictingYears.length,1);
+  assert.equal(result.conflictingYears[0].year,2020);
+  assert.deepEqual(result.conflictingYears[0].sources,["SIAP_AGRICULTURA","SIACON"]);
+});
+
 test("regional yield model refuses to predict from insufficient verified SIAP rows",()=>{
   const result=validateRegionalYieldModel([],[]);
   assert.equal(result.status,"insufficient_data");
