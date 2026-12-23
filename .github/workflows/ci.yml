@@ -41,6 +41,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Dependency vulnerability audit
+        run: npm audit --omit=dev
       - name: Syntax check
         run: npm run check
       - name: Unit and domain tests
