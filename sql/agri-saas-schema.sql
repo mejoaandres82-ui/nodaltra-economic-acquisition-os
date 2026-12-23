@@ -74,12 +74,16 @@ CREATE TABLE IF NOT EXISTS production_sites (
   locality text,
   latitude numeric(9,6),
   longitude numeric(9,6),
+  elevation_m integer,
   storage_capacity numeric(14,3),
   storage_capacity_unit text,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
-  FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT
+  FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (elevation_m IS NULL OR elevation_m BETWEEN -500 AND 9000)
 );
+
+ALTER TABLE production_sites ADD COLUMN IF NOT EXISTS elevation_m integer;
 
 CREATE TABLE IF NOT EXISTS production_lots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
