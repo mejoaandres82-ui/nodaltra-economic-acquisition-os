@@ -237,7 +237,7 @@ function submit(id,path,transform){
 }
 const num=(fields)=>p=>toNum(p,fields);
 submit("producer-form","/api/v1/producers");
-submit("site-form","/api/v1/production-sites",num(["latitude","longitude","storageCapacity"]));
+submit("site-form","/api/v1/production-sites",num(["latitude","longitude","elevationM","storageCapacity"]));
 submit("season-form","/api/v1/field-seasons",num(["areaHectares"]));
 submit("lot-form","/api/v1/lots",p=>{toNum(p,["plannedQuantity","actualQuantity","availableQuantity","qualityGrade"]);if(!p.siteId)delete p.siteId;return p;});
 submit("harvest-form","/api/v1/harvest-events",num(["grossQuantity","saleableQuantity","rejectedQuantity","lostQuantity","crewSize","labourCostMxn"]));
@@ -253,6 +253,7 @@ submit("payment-form","/api/v1/settlement-payments",num(["amountMxn"]));
 submit("market-form","/api/v1/market-observations",num(["priceMinMxn","priceTypicalMxn","priceMaxMxn"]));
 $("predictive-form").addEventListener("submit",runPredictiveAssessment);
 $("predictive-refresh-runs").addEventListener("click",loadPredictiveRuns);
+$("predictive-municipality-select").addEventListener("change",event=>loadPredictiveCropCatalog(event.target.value));
 submit("document-form","/api/v1/regulatory-documents");
 
 submit("marketplace-publish-offer-form","/api/v1/marketplace/offers");
