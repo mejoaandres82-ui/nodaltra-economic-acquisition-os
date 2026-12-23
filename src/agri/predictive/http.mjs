@@ -40,7 +40,7 @@ async function localYieldBaseline(client,{tenantId,season}) {
   });
 }
 
-export async function handlePredictiveApi({method,path,url,client,identity,readBody,send,res}) {
+export async function handlePredictiveApi({method,path,url,client,identity,readBody,req,send,res}) {
   if (method==="GET" && path==="/api/v1/predictive/municipalities") {
     return send(res,200,{municipalities,coordinateDisclaimer:"Coordenadas de cabeceras municipales según INEGI; no son centroides de polígonos ni coordenadas de parcelas."});
   }
@@ -54,7 +54,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
 
   if (method==="POST" && path==="/api/v1/predictive/assess") {
     if (!allowed(identity,send,res)) return true;
-    const input=await readBody(res.req||arguments[0].req);
+    const input=await readBody(req);
     const municipalityName=String(input.municipality||"").trim();
     const location=municipalityByName.get(municipalityName.toLocaleLowerCase("es-MX"));
     if (!location) return fail(send,res,400,"Selecciona uno de los 18 municipios válidos de Querétaro."),true;
