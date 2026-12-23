@@ -1,0 +1,94 @@
+import { fetchNasaPowerDaily } from "./nasa-power.mjs";
+
+const CACHE_DAYS = 7;
+const cacheExpiresAt = () => new Date(Date.now()+CACHE_DAYS*86400000);
+const isoDate = date => date.toISOString().slice(0,10);
+
+export function getClimateWindow({now=new Date(),years=10,lagDays=7}={}) {
+  const end=new Date(now.getTime()-lagDays*86400000);
+  const start=new Date(end);
+  start.setUTCFullYear(start.getUTCFullYear()-years);
+  return {startDate:isoDate(start),endDate:isoDate(end)};
+}
+
+export function makeLocationKey(location) {
+  const fixed=n=>Number(Number(n).toFixed(4));
+  return [fixed(location.latitude),fixed(location.longitude),fixed(location.elevationM||0)].join(":");
+}
+
+export async function getNasaPowerHistory(client,{tenantId,location,startDate,endDate,fetchImpl=fetch}) {
+  const locationKey=makeLocationKey(location);
+  const cached=await client.query(
+    "SELECT payload,fetched_at,expires_at,record_count FROM predictive_climate_cache "+
+    "WHERE tenant_id=$1 AND location_key=$2 AND source_code='NASA_POWER_DAILY' AND start_date=$3 AND end_date=$4 LIMIT 1",
+    [tenantId,locationKey,startDate,endDate]
+  );
+  const cachedRow=cached.rows[0]||null;
+  if (cachedRow && new Date(cachedRow.expires_at)>new Date()) {
+    return {...cachedRow.payload,cache:{hit:true,fetchedAt:cachedRow.fetched_at,expiresAt:cachedRow.expires_at}};
+  }
+  try {
+    const result=await fetchNasaPowerDaily({
+      latitude:location.latitude,longitude:location.longitude,startDate,endDate,fetchImpl
+    });
+    const payload={
+      provider:result.provider,sourceUrl:result.sourceUrl,fetchedAt:result.fetchedAt,
+      latitude:result.latitude,longitude:result.longitude,startDate:result.startDate,
+      endDate:result.endDate,recordCount:result.recordCount,parameterMetadata:result.parameterMetadata,
+      records:result.records
+    };
+    const {rows}=await client.query(
+      "INSERT INTO predictive_climate_cache(tenant_id,location_key,source_code,start_date,end_date,payload,record_count,fetched_at,expires_at) "+
+      "VALUES($1,$2,'NASA_POWER_DAILY',$3,$4,$5::jsonb,$6,$7,$8) "+
+      "ON CONFLICT(tenant_id,location_key,source_code,start_date,end_date) DO UPDATE SET "+
+      "payload=EXCLUDED.payload,record_count=EXCLUDED.record_count,fetched_at=EXCLUDED.fetched_at,expires_at=EXCLUDED.expires_at RETURNING fetched_at,expires_at,record_count",
+      [tenantId,locationKey,startDate,endDate,JSON.stringify(payload),result.recordCount,result.fetchedAt,cacheExpiresAt()]
+    );
+    return {...payload,cache:{hit:false,fetchedAt:rows[0].fetched_at,expiresAt:rows[0].expires_at}};
+  } catch (error) {
+    if (cachedRow) {
+      return {...cachedRow.payload,cache:{hit:true,stale:true,fetchedAt:cachedRow.fetched_at,
+        expiresAt:cachedRow.expires_at,refreshError:error.message}};
+    }
+    throw error;
+  }
+}
+
+export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop}) {
+  const {rows}=await client.query(
+    "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
+    "FROM official_production_statistics "+
+    "WHERE (tenant_id IS NULL OR tenant_id=$1) "+
+    "AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
+    "AND geography_level='municipality' "+
+    "AND lower(replace(state_name,'é','e'))='queretaro' "+
+    "AND lower(municipality_name)=lower($2) "+
+    "AND lower(commodity_name)=lower($3) "+
+    "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
+    "ORDER BY reference_year ASC,crop_cycle,water_modality",
+    [tenantId,municipality,crop]
+  );
+  return rows;
+}
+
+export async function savePredictiveRun(client,{tenantId,identity,model,municipality,geographyType="municipality",siteId=null,seasonId=null,crop=null}) {
+  const sourceRefs=model.sourceRefs||[];
+  const {rows}=await client.query(
+    "INSERT INTO predictive_model_runs(tenant_id,model_family,model_version,geography_type,municipality,site_id,season_id,crop,status,output,source_refs,created_by) "+
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12) RETURNING id,created_at",
+    [tenantId,model.modelFamily,model.modelVersion,geographyType,municipality,siteId,seasonId,crop,
+      model.status,JSON.stringify(model),JSON.stringify(sourceRefs),identity.userId]
+  );
+  return rows[0];
+}
+
+export async function listPredictiveRuns(client,{municipality=null,limit=20}={}) {
+  const safeLimit=Math.max(1,Math.min(100,Number.parseInt(limit,10)||20));
+  const {rows}=await client.query(
+    "SELECT id,model_family,model_version,geography_type,municipality,crop,status,output,source_refs,created_at "+
+    "FROM predictive_model_runs WHERE ($1::text IS NULL OR lower(municipality)=lower($1)) "+
+    "ORDER BY created_at DESC LIMIT $2",
+    [municipality,safeLimit]
+  );
+  return rows;
+}
