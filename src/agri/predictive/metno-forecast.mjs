@@ -161,6 +161,7 @@ export function parseMetNoForecast(payload,{now=new Date()}={}){
       precipitationMm:precipitation,
       precipitationProbabilityPct:item.precipitationProbabilityPct===null?null:Number(item.precipitationProbabilityPct.toFixed(0)),
       meanRelativeHumidityPct:mean(item.humidity)===null?null:Number(mean(item.humidity).toFixed(1)),
+      cloudCoverPct:item.cloudCoverPct===null?null:Number(item.cloudCoverPct.toFixed(1)),
       meanWindSpeedMs:mean(item.wind)===null?null:Number(mean(item.wind).toFixed(1)),
       maximumWindGustMs:item.gust.length?Number(Math.max(...item.gust).toFixed(1)):null,
       alerts,
