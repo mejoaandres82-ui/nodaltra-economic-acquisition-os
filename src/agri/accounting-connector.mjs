@@ -1,5 +1,17 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+function isoDate(value) {
+  if(value instanceof Date) {
+    if(!Number.isFinite(value.getTime())) throw new Error("A valid accounting date is required.");
+    return value.toISOString().slice(0,10);
+  }
+  const raw=String(value??"").trim();
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return raw;
+  const parsed=new Date(raw);
+  if(!Number.isFinite(parsed.getTime())) throw new Error("A valid accounting date is required.");
+  return parsed.toISOString().slice(0,10);
+}
+
 function encryptionKey(value=process.env.ACCOUNTING_CONNECTOR_ENCRYPTION_KEY) {
   const raw=String(value||"").trim();
   if(!raw) throw new Error("ACCOUNTING_CONNECTOR_ENCRYPTION_KEY is not configured.");
@@ -49,6 +61,7 @@ export function accountantStatusUrl(sourceTenantId,baseUrl=process.env.ACCOUNTAN
 
 export async function enqueueAccountingEvent(client,input,tenantId) {
   const amount=Number(input.amountMxn);
+  const transactionDate=isoDate(input.transactionDate??input.occurredAt);
   if(!Number.isFinite(amount)||amount<=0) return null;
   if(!input.sourceEventKey || !input.sourceType || !input.sourceRecordId || !input.eventType ||
      !input.description || !input.occurredAt) throw new Error("Accounting outbox event is missing its source identity.");
@@ -58,23 +71,21 @@ export async function enqueueAccountingEvent(client,input,tenantId) {
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,'MXN',$9,$10::jsonb) "+
     "ON CONFLICT(tenant_id,source_event_key) DO NOTHING RETURNING id",
     [tenantId,input.sourceEventKey,input.sourceType,input.sourceRecordId,input.eventType,
-      input.occurredAt,input.description,input.transactionDate||String(input.occurredAt).slice(0,10),
+      input.occurredAt,input.description,transactionDate,
       amount,JSON.stringify(metadata)]
   );
   return rows[0]?.id||null;
 }
 
 export async function getAccountingConnectionStatus(client,tenantId) {
-  const [connection,pending]=await Promise.all([
-    client.query(
-      "SELECT accountant_organization_id,accountant_legal_entity_id,status,created_at,updated_at,last_sync_at "+
-      "FROM accounting_connector_connections WHERE tenant_id=$1",[tenantId]),
-    client.query(
-      "SELECT COUNT(*) FILTER (WHERE status IN ('pending','failed'))::int AS pending,"+
-      "COUNT(*) FILTER (WHERE status='delivered')::int AS delivered,"+
-      "COUNT(*) FILTER (WHERE status='failed')::int AS failed "+
-      "FROM accounting_export_outbox WHERE tenant_id=$1",[tenantId])
-  ]);
+  const connection=await client.query(
+    "SELECT accountant_organization_id,accountant_legal_entity_id,status,created_at,updated_at,last_sync_at "+
+    "FROM accounting_connector_connections WHERE tenant_id=$1",[tenantId]);
+  const pending=await client.query(
+    "SELECT COUNT(*) FILTER (WHERE status IN ('pending','failed'))::int AS pending,"+
+    "COUNT(*) FILTER (WHERE status='delivered')::int AS delivered,"+
+    "COUNT(*) FILTER (WHERE status='failed')::int AS failed "+
+    "FROM accounting_export_outbox WHERE tenant_id=$1",[tenantId]);
   return {connected:Boolean(connection.rows[0]&&connection.rows[0].status==="active"),
     connection:connection.rows[0]||null,queue:pending.rows[0]||{pending:0,delivered:0,failed:0}};
 }
