@@ -15,6 +15,7 @@ import { handleMarketplaceApi } from "./marketplace-http.mjs";
 import { handleAccountingConnectorApi } from "./accounting-http.mjs";
 import { handleNetworkApi } from "./network-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
+import { handlePredictiveApi } from "./predictive/http.mjs";
 import { listOfficialProductionStatistics } from "./operations-repository.mjs";
 
 const sourceRegistry = [
@@ -22,6 +23,7 @@ const sourceRegistry = [
   { code:"SIAP_LIVESTOCK_CLOSE", label:"SIAP — Cierre pecuario anual", publisher:"Secretaría de Agricultura / SIAP", class:"official_statistical", url:"https://nube.agricultura.gob.mx/cierre_pecuario/", cadence:"annual", caveat:"Annual output and price/weight statistics. Not an individual farm inventory." },
   { code:"SNIIM_WHOLESALE_REFERENCE", label:"SNIIM — Wholesale market references", publisher:"Secretaría de Economía / SNIIM", class:"public_reference", url:"https://www.economia-sniim.gob.mx/analisis/Precios.asp", cadence:"daily_or_periodic", caveat:"Wholesale reference prices, not official producer prices or forecasts." },
   { code:"INEGI_INPC", label:"INEGI — INPC and components", publisher:"INEGI", class:"official_statistical", url:"https://www.inegi.org.mx/temas/inpc/", cadence:"monthly_and_biweekly", caveat:"Consumer-price context, not a farmgate quote." },
+  { code:"NASA_POWER_DAILY", label:"NASA POWER — Daily agroclimate", publisher:"NASA / POWER", class:"open_scientific_data", url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/", cadence:"daily_with_processing_lag", caveat:"Regional gridded/reanalysis variables; not parcel-level sensor observations." },
   { code:"PRODUCER_QUOTE", label:"Producer commercial quote", publisher:"Producer / verified operator", class:"producer_quote", url:null, cadence:"per_quote", caveat:"Requires evidence, observation date, unit, quantity and validity window." },
   { code:"BUYER_QUOTE", label:"Buyer demand / target quote", publisher:"Buyer / verified operator", class:"buyer_quote", url:null, cadence:"per_quote", caveat:"Requires verified buyer, quantity, unit, destination and delivery window." }
 ];
@@ -141,6 +143,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (accountingHandled || res.writableEnded) return;
     const networkHandled=await handleNetworkApi({method,path,url,client,identity,readBody,send,res,req});
     if (networkHandled || res.writableEnded) return;
+    const predictiveHandled=await handlePredictiveApi({method,path,url,client,identity,readBody,send,res,req});
+    if (predictiveHandled || res.writableEnded) return;
     const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
     if (operationsHandled || res.writableEnded) return;
 
