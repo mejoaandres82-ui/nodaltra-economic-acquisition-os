@@ -4,7 +4,7 @@ const CACHE_DAYS = 30;
 const cacheExpiresAt = () => new Date(Date.now()+CACHE_DAYS*86400000);
 const isoDate = date => date.toISOString().slice(0,10);
 
-export function getClimateWindow({now=new Date(),years=10,lagDays=7}={}) {
+export function getClimateWindow({now=new Date(),years=10}={}) {
   const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),0));
   const start=new Date(end);
   start.setUTCFullYear(start.getUTCFullYear()-years);
@@ -29,11 +29,11 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
   }
   try {
     const result=await fetchNasaPowerDaily({
-      latitude:location.latitude,longitude:location.longitude,startDate,endDate,fetchImpl
+      latitude:location.latitude,longitude:location.longitude,elevationM:location.elevationM,startDate,endDate,fetchImpl
     });
     const payload={
       provider:result.provider,sourceUrl:result.sourceUrl,fetchedAt:result.fetchedAt,
-      latitude:result.latitude,longitude:result.longitude,startDate:result.startDate,
+      latitude:result.latitude,longitude:result.longitude,elevationM:result.elevationM,startDate:result.startDate,
       endDate:result.endDate,recordCount:result.recordCount,parameterMetadata:result.parameterMetadata,
       records:result.records
     };
