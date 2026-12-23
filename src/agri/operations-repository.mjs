@@ -262,3 +262,135 @@ export async function listLossIncidents(client) {
   );
   return rows;
 }
+
+
+export async function createInputCatalogItem(client,input,tenantId) {
+  const {rows}=await client.query(
+    "INSERT INTO input_catalog(tenant_id,name,category,unit,active_ingredient,registration_reference) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
+    [tenantId,required(input.name,"name"),required(input.category,"category"),required(input.unit,"unit"),
+      input.activeIngredient||null,input.registrationReference||null]
+  );
+  return rows[0];
+}
+
+export async function listInputCatalog(client) {
+  const {rows}=await client.query("SELECT * FROM input_catalog ORDER BY category,name LIMIT 500");
+  return rows;
+}
+
+export async function createStorageAsset(client,input,tenantId) {
+  const {rows}=await client.query(
+    "INSERT INTO storage_assets(tenant_id,site_id,name,storage_type,capacity,unit,min_temperature_c,max_temperature_c,evidence_url) "+
+    "SELECT $1,s.id,$3,$4,$5,$6,$7,$8,$9 FROM production_sites s WHERE s.id=$2 RETURNING *",
+    [tenantId,input.siteId||null,required(input.name,"name"),required(input.storageType,"storageType"),
+      input.capacity??null,input.unit||null,input.minTemperatureC??null,input.maxTemperatureC??null,input.evidenceUrl||null]
+  );
+  if (!rows[0]) {
+    if (input.siteId) throw new Error("Production site not found in this tenant.");
+    const standalone=await client.query(
+      "INSERT INTO storage_assets(tenant_id,name,storage_type,capacity,unit,min_temperature_c,max_temperature_c,evidence_url) "+
+      "VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+      [tenantId,required(input.name,"name"),required(input.storageType,"storageType"),
+        input.capacity??null,input.unit||null,input.minTemperatureC??null,input.maxTemperatureC??null,input.evidenceUrl||null]
+    );
+    return standalone.rows[0];
+  }
+  return rows[0];
+}
+
+export async function createInventoryMovement(client,input,tenantId,userId) {
+  const quantity=Number(input.quantity);
+  if (!Number.isFinite(quantity)||quantity<=0) throw new Error("quantity must be positive.");
+  const allowed=new Set(["received","stored","moved","adjustment"]);
+  if (!allowed.has(input.movementType)) throw new Error("Manual inventory movement must be received, stored, moved or adjustment. Reservations, sales and losses use their controlled workflows.");
+  const lot=await client.query("SELECT * FROM production_lots WHERE id=$1 FOR UPDATE",[input.productionLotId]);
+  if (!lot.rows[0]) throw new Error("Production lot not found in this tenant.");
+  if (lot.rows[0].unit!==input.unit) throw new Error("Movement unit must match the production lot unit.");
+  if (input.movementType==="received") {
+    await client.query("UPDATE production_lots SET available_quantity=available_quantity+$1,status='stored',updated_at=now() WHERE id=$2",[quantity,input.productionLotId]);
+  }
+  if (input.movementType==="adjustment") {
+    const direction=input.direction;
+    if (!["increase","decrease"].includes(direction)) throw new Error("Inventory adjustment requires direction increase or decrease.");
+    if (direction==="decrease") {
+      const free=Number(lot.rows[0].available_quantity)-Number(lot.rows[0].reserved_quantity);
+      if (quantity>free) throw new Error("Adjustment cannot reduce reserved inventory.");
+      await client.query("UPDATE production_lots SET available_quantity=available_quantity-$1,updated_at=now() WHERE id=$2",[quantity,input.productionLotId]);
+    } else {
+      await client.query("UPDATE production_lots SET available_quantity=available_quantity+$1,updated_at=now() WHERE id=$2",[quantity,input.productionLotId]);
+    }
+  }
+  if (input.storageAssetId) {
+    const asset=await client.query("SELECT id,site_id FROM storage_assets WHERE id=$1 AND active=true",[input.storageAssetId]);
+    if (!asset.rows[0]) throw new Error("Active storage asset not found in this tenant.");
+  }
+  const {rows}=await client.query(
+    "INSERT INTO inventory_movements(tenant_id,production_lot_id,storage_asset_id,movement_type,quantity,unit,reference_type,reference_id,from_location,to_location,evidence_url,notes,actor_user_id) "+
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *",
+    [tenantId,input.productionLotId,input.storageAssetId||null,input.movementType,quantity,input.unit,
+      input.referenceType||null,input.referenceId||null,input.fromLocation||null,input.toLocation||null,
+      input.evidenceUrl||null,input.notes||null,userId]
+  );
+  await client.query("INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'inventory_movement','production_lot',$3,$4::jsonb)",
+    [tenantId,userId,input.productionLotId,JSON.stringify({movementType:input.movementType,quantity,unit:input.unit,direction:input.direction||null})]);
+  return rows[0];
+}
+
+export async function listInventoryMovements(client,lotId) {
+  const values=[];
+  let where="";
+  if (lotId) { values.push(lotId); where="WHERE m.production_lot_id=$1"; }
+  const {rows}=await client.query(
+    "SELECT m.*,l.lot_code,l.commodity,sa.name AS storage_asset_name FROM inventory_movements m "+
+    "JOIN production_lots l ON l.id=m.production_lot_id AND l.tenant_id=m.tenant_id "+
+    "LEFT JOIN storage_assets sa ON sa.id=m.storage_asset_id AND sa.tenant_id=m.tenant_id "+
+    where+" ORDER BY m.occurred_at DESC LIMIT 300",values
+  );
+  return rows;
+}
+
+export async function recordSettlementPayment(client,input,tenantId,userId) {
+  const amount=Number(input.amountMxn);
+  if (!Number.isFinite(amount)||amount<=0) throw new Error("amountMxn must be greater than zero.");
+  const settlement=await client.query("SELECT * FROM commercial_settlements WHERE id=$1 FOR UPDATE",[input.settlementId]);
+  if (!settlement.rows[0]) throw new Error("Settlement not found in this tenant.");
+  if (["disputed","refunded"].includes(settlement.rows[0].status)) throw new Error("Cannot record payment against a disputed or refunded settlement.");
+  const prior=await client.query(
+    "SELECT COALESCE(SUM(amount_mxn),0)::numeric AS paid FROM settlement_payments WHERE settlement_id=$1 AND status='confirmed'",
+    [input.settlementId]
+  );
+  const paid=Number(prior.rows[0].paid);
+  const net=Number(settlement.rows[0].net_amount_mxn);
+  if (paid+amount>net+0.005) throw new Error("Payment exceeds remaining settlement balance.");
+  const {rows}=await client.query(
+    "INSERT INTO settlement_payments(tenant_id,settlement_id,amount_mxn,payment_reference,payment_method,evidence_url,status,recorded_by,notes) "+
+    "VALUES($1,$2,$3,$4,$5,$6,'confirmed',$7,$8) RETURNING *",
+    [tenantId,input.settlementId,amount,input.paymentReference||null,input.paymentMethod||null,
+      input.evidenceUrl||null,userId,input.notes||null]
+  );
+  const total=paid+amount;
+  const status=total>=net-0.005?"paid":"partially_paid";
+  await client.query(
+    "UPDATE commercial_settlements SET status=$1,settled_at=CASE WHEN $1='paid' THEN now() ELSE settled_at END,payment_reference=COALESCE($2,payment_reference),payment_method=COALESCE($3,payment_method),evidence_url=COALESCE($4,evidence_url) WHERE id=$5",
+    [status,input.paymentReference||null,input.paymentMethod||null,input.evidenceUrl||null,input.settlementId]
+  );
+  await client.query(
+    "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'settlement_payment','commercial_settlement',$3,$4::jsonb)",
+    [tenantId,userId,input.settlementId,JSON.stringify({paymentId:rows[0].id,amountMxn:amount,paidTotal:total,remainingMxn:Math.max(0,net-total),status})]
+  );
+  return {payment:rows[0],status,paidTotalMxn:total,remainingMxn:Math.max(0,net-total)};
+}
+
+export async function listOfficialProductionStatistics(client,{sourceCode,commodity,year,municipality,limit=100}={}) {
+  const filters=[];
+  const values=[];
+  for (const [field,value] of [["source_code",sourceCode],["commodity_name",commodity],["reference_year",year],["municipality_name",municipality]]) {
+    if (value!==undefined && value!==null && value!=="") { values.push(value); filters.push(field+"=$"+values.length); }
+  }
+  values.push(Math.max(1,Math.min(500,Number(limit)||100)));
+  const {rows}=await client.query(
+    "SELECT * FROM official_production_statistics "+(filters.length?"WHERE "+filters.join(" AND "):"")+
+    " ORDER BY reference_year DESC,commodity_name LIMIT $"+values.length,values
+  );
+  return rows;
+}
