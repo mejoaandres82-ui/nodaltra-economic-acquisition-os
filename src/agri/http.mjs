@@ -111,6 +111,9 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
 
   const identity=requestIdentity(req,process.env.SAAS_JWT_SECRET);
   if (!identity) return sendAuthError(send,res);
+  if (!["GET","HEAD","OPTIONS"].includes(method) && !requestOriginAllowed(req)) {
+    return send(res,403,invalid("Cross-origin mutation rejected."));
+  }
 
   return withTenant(identity,async client=>{
     const membership=await client.query(
