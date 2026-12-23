@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
 import pg from "pg";
+import {
+  publishMarketplaceOffer,
+  publishMarketplaceDemand,
+  listMarketplaceMatches,
+  createMarketplaceOrder,
+  transitionMarketplaceOrder,
+  createMarketplaceShipment,
+  recordMarketplaceShipmentEvent,
+  reconcileMarketplaceDelivery,
+  createMarketplaceSettlement,
+  recordMarketplaceSettlementPayment
+} from "../src/agri/marketplace.mjs";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required for PostgreSQL RLS integration tests.");
@@ -10,6 +22,7 @@ const client = new pg.Client({
   ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined
 });
 const roleName="nodaltra_ci_rls";
+const actorUserId="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 async function tenantTransaction(tenantId, callback) {
   await client.query("BEGIN");
@@ -17,7 +30,7 @@ async function tenantTransaction(tenantId, callback) {
     await client.query("SET LOCAL ROLE "+roleName);
     await client.query(
       "SELECT set_config('app.tenant_id',$1,true),set_config('app.user_id',$2,true)",
-      [tenantId,"dddddddd-dddd-4ddd-8ddd-dddddddddddd"]
+      [tenantId,actorUserId]
     );
     const result=await callback();
     await client.query("COMMIT");
@@ -62,27 +75,36 @@ try {
   );
   const lot=await client.query(
     "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,planned_quantity," +
-    "actual_quantity,available_quantity,status) VALUES($1,$2,$3,'crop','Maíz','kg',100,100,100,'ready') RETURNING id",
+    "actual_quantity,available_quantity,quality_grade,status) " +
+    "VALUES($1,$2,$3,'crop','Maíz','kg',100,100,100,4,'ready') RETURNING id",
     [seller.id,producer.rows[0].id,"CI-"+suffix]
   );
   const offer=await client.query(
-    "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,status) " +
-    "VALUES($1,$2,100,8.50,'published') RETURNING id",
+    "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,minimum_quality,status) " +
+    "VALUES($1,$2,100,8.50,3,'published') RETURNING id",
     [seller.id,lot.rows[0].id]
-  );
-  await client.query(
-    "INSERT INTO public_marketplace_offers(tenant_id,offer_id,production_lot_id,producer_display_name,commodity," +
-    "production_kind,quantity,available_quantity,unit,unit_price_mxn,state,municipality,publication_status,published_at) " +
-    "VALUES($1,$2,$3,'Productor CI','Maíz','crop',100,100,'kg',8.50,'Querétaro','Colón','published',now())",
-    [seller.id,offer.rows[0].id,lot.rows[0].id]
   );
   const buyerRecord=await client.query(
     "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,verification_status) " +
     "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified') RETURNING id",
     [buyer.id]
   );
+  const requirement=await client.query(
+    "INSERT INTO buyer_requirements(tenant_id,buyer_id,commodity,production_kind,quantity,unit,minimum_quality," +
+    "target_price_mxn,needed_from,needed_until,destination_state,destination_municipality,status) " +
+    "VALUES($1,$2,'Maíz','crop',10,'kg',3,9,'2027-01-01','2027-01-15','Querétaro','Querétaro','open') RETURNING id",
+    [buyer.id,buyerRecord.rows[0].id]
+  );
 
-  let orderId;
+  let publicOffer, publicDemand, order, shipment, settlement, payment;
+  await tenantTransaction(seller.id,async()=>{
+    const ownProducer=await client.query("SELECT id FROM producers WHERE tenant_id=$1",[seller.id]);
+    assert.equal(ownProducer.rowCount,1,"Seller tenant must read its own producer record.");
+    publicOffer=await publishMarketplaceOffer(client,offer.rows[0].id,seller.id,actorUserId,"owner");
+    assert.equal(publicOffer.publication_status,"published");
+    assert.equal(Number(publicOffer.available_quantity),100);
+  });
+
   await tenantTransaction(buyer.id,async()=>{
     const privateSellerRows=await client.query("SELECT id FROM producers WHERE tenant_id=$1",[seller.id]);
     assert.equal(privateSellerRows.rowCount,0,"Buyer tenant must not read another tenant's private producer records.");
@@ -93,37 +115,107 @@ try {
     );
     assert.equal(publicListing.rowCount,1,"Published seller listing must be visible cross-tenant.");
 
-    const order=await client.query(
-      "INSERT INTO marketplace_orders(seller_tenant_id,buyer_tenant_id,seller_offer_id,seller_lot_id,buyer_id," +
-      "seller_display_name,buyer_display_name,commodity,production_kind,quantity,unit,unit_price_mxn) " +
-      "VALUES($1,$2,$3,$4,$5,'Productor CI','Comprador CI','Maíz','crop',10,'kg',8.50) RETURNING id",
-      [seller.id,buyer.id,offer.rows[0].id,lot.rows[0].id,buyerRecord.rows[0].id]
+    publicDemand=await publishMarketplaceDemand(client,requirement.rows[0].id,buyer.id,actorUserId,"owner");
+    assert.equal(publicDemand.publication_status,"published");
+    const matches=await listMarketplaceMatches(client,buyer.id);
+    assert.equal(matches.buyerSide.length,1,"Buyer must receive a match against the seller's published offer.");
+    assert.equal(matches.buyerSide[0].publicOfferId,publicOffer.id);
+
+    order=await createMarketplaceOrder(client,{
+      publicOfferId:publicOffer.id,
+      buyerId:buyerRecord.rows[0].id,
+      buyerRequirementId:requirement.rows[0].id,
+      quantity:10,
+      commercialTerms:{test:"postgres-e2e"}
+    },buyer.id,actorUserId,"owner");
+    assert.equal(order.status,"requested");
+    const ownDemand=await client.query(
+      "SELECT reserved_quantity FROM buyer_requirements WHERE id=$1",[requirement.rows[0].id]
     );
-    orderId=order.rows[0].id;
-    const visible=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[orderId]);
+    assert.equal(Number(ownDemand.rows[0].reserved_quantity),10,"Buyer demand must be reserved on order request.");
+    const visible=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[order.id]);
     assert.equal(visible.rowCount,1,"Buyer tenant must see its own order.");
-    await client.query(
-      "INSERT INTO marketplace_order_events(marketplace_order_id,seller_tenant_id,buyer_tenant_id,event_type,payload) " +
-      "VALUES($1,$2,$3,'requested','{}'::jsonb)",
-      [orderId,seller.id,buyer.id]
-    );
   });
 
   await tenantTransaction(seller.id,async()=>{
-    const ownProducer=await client.query("SELECT id FROM producers WHERE tenant_id=$1",[seller.id]);
-    assert.equal(ownProducer.rowCount,1,"Seller tenant must read its own producer record.");
-    const visibleOrder=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[orderId]);
+    const visibleOrder=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[order.id]);
     assert.equal(visibleOrder.rowCount,1,"Seller tenant must see its counterparty order.");
-    const visibleEvent=await client.query("SELECT id FROM marketplace_order_events WHERE marketplace_order_id=$1",[orderId]);
+    const visibleEvent=await client.query("SELECT id FROM marketplace_order_events WHERE marketplace_order_id=$1",[order.id]);
     assert.equal(visibleEvent.rowCount,1,"Seller tenant must see the shared order event.");
+
+    order=await transitionMarketplaceOrder(client,order.id,"accepted",seller.id,actorUserId,"owner");
+    assert.equal(order.status,"accepted");
+    const stock=await client.query(
+      "SELECT o.reserved_quantity AS offer_reserved,l.reserved_quantity AS lot_reserved " +
+      "FROM offers o JOIN production_lots l ON l.id=o.production_lot_id AND l.tenant_id=o.tenant_id " +
+      "WHERE o.id=$1",[offer.rows[0].id]
+    );
+    assert.equal(Number(stock.rows[0].offer_reserved),10);
+    assert.equal(Number(stock.rows[0].lot_reserved),10);
+  });
+
+  await tenantTransaction(buyer.id,async()=>{
+    order=await transitionMarketplaceOrder(client,order.id,"confirmed",buyer.id,actorUserId,"owner");
+    assert.equal(order.status,"confirmed");
+  });
+
+  await tenantTransaction(seller.id,async()=>{
+    shipment=await createMarketplaceShipment(client,{
+      marketplaceOrderId:order.id,carrierName:"CI carrier",coldChainRequired:false,
+      origin:{state:"Querétaro"},destination:{state:"Querétaro"}
+    },seller.id,actorUserId,"owner");
+    await recordMarketplaceShipmentEvent(client,shipment.id,{eventType:"ready"},seller.id,actorUserId,"owner");
+    await recordMarketplaceShipmentEvent(client,shipment.id,{eventType:"dispatched"},seller.id,actorUserId,"owner");
+    const transit=await client.query("SELECT status FROM marketplace_orders WHERE id=$1",[order.id]);
+    assert.equal(transit.rows[0].status,"in_transit");
+  });
+
+  await tenantTransaction(buyer.id,async()=>{
+    const receipt=await recordMarketplaceShipmentEvent(client,shipment.id,{
+      eventType:"delivered",qualityDisposition:"accepted",notes:"CI acceptance evidence"
+    },buyer.id,actorUserId,"owner");
+    assert.equal(receipt.event.event_type,"delivered");
+    assert.equal(receipt.event.quality_disposition,"accepted");
+  });
+
+  await tenantTransaction(seller.id,async()=>{
+    const reconciled=await reconcileMarketplaceDelivery(client,shipment.id,seller.id,actorUserId,"owner");
+    assert.equal(reconciled.inventoryReconciled,true);
+    assert.equal(reconciled.order.status,"delivered");
+    const stock=await client.query(
+      "SELECT o.quantity,o.reserved_quantity AS offer_reserved,l.available_quantity,l.reserved_quantity AS lot_reserved " +
+      "FROM offers o JOIN production_lots l ON l.id=o.production_lot_id AND l.tenant_id=o.tenant_id " +
+      "WHERE o.id=$1",[offer.rows[0].id]
+    );
+    assert.equal(Number(stock.rows[0].quantity),90,"Offer stock must be decremented exactly once.");
+    assert.equal(Number(stock.rows[0].available_quantity),90,"Physical stock must be decremented exactly once.");
+    assert.equal(Number(stock.rows[0].offer_reserved),0);
+    assert.equal(Number(stock.rows[0].lot_reserved),0);
+    settlement=await createMarketplaceSettlement(client,{marketplaceOrderId:order.id},seller.id,actorUserId,"owner");
+    assert.equal(Number(settlement.net_amount_mxn),85);
+  });
+
+  await tenantTransaction(buyer.id,async()=>{
+    payment=await recordMarketplaceSettlementPayment(client,{
+      settlementId:settlement.id,amountMxn:85,paymentReference:"CI-PAYMENT-"+suffix
+    },buyer.id,actorUserId,"owner");
+    assert.equal(payment.settlement.status,"paid");
+    assert.equal(payment.totalConfirmedMxn,85);
+    const demand=await client.query(
+      "SELECT reserved_quantity,fulfilled_quantity,status FROM buyer_requirements WHERE id=$1",
+      [requirement.rows[0].id]
+    );
+    assert.equal(Number(demand.rows[0].reserved_quantity),0);
+    assert.equal(Number(demand.rows[0].fulfilled_quantity),10);
+    assert.equal(demand.rows[0].status,"fulfilled");
   });
 
   await tenantTransaction(outsider.id,async()=>{
     const privateRows=await client.query("SELECT id FROM producers WHERE tenant_id=$1",[seller.id]);
     assert.equal(privateRows.rowCount,0,"Unrelated tenant must not read seller's private data.");
-    const orderRows=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[orderId]);
+    const orderRows=await client.query("SELECT id FROM marketplace_orders WHERE id=$1",[order.id]);
     assert.equal(orderRows.rowCount,0,"Unrelated tenant must not see a bilateral order.");
-    const eventRows=await client.query("SELECT id FROM marketplace_order_events WHERE marketplace_order_id=$1",[orderId]);
+    const eventRows=await client.query("SELECT id FROM marketplace_order_events WHERE marketplace_order_id=$1",[order.id]);
     assert.equal(eventRows.rowCount,0,"Unrelated tenant must not see bilateral order events.");
   });
 
@@ -133,7 +225,7 @@ try {
     await client.query("SET LOCAL ROLE "+roleName);
     await client.query(
       "SELECT set_config('app.tenant_id',$1,true),set_config('app.user_id',$2,true)",
-      [buyer.id,"dddddddd-dddd-4ddd-8ddd-dddddddddddd"]
+      [buyer.id,actorUserId]
     );
     await client.query(
       "INSERT INTO producers(tenant_id,legal_name,display_name,producer_type,state,municipality) " +
@@ -147,7 +239,9 @@ try {
   }
   assert.equal(denied,true,"A tenant must not write a row under another tenant's ID.");
 
-  process.stdout.write("PostgreSQL RLS integration passed: private isolation, public listing visibility, bilateral order access, event access and cross-tenant write denial.\n");
+  process.stdout.write(
+    "PostgreSQL integration passed: 3-tenant RLS, published offer/demand, buyer matching, bilateral order, stock reservation, buyer confirmation, shipment, accepted receipt, one-time inventory reconciliation, demand fulfilment, settlement and buyer payment.\n"
+  );
 } finally {
   await client.end().catch(()=>{});
 }
