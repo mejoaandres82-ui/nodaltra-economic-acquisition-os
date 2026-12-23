@@ -245,7 +245,7 @@ export async function withdrawMarketplaceDemand(client, publicDemandId, tenantId
 
 export async function listMarketplaceOffers(client, filters = {}) {
   const { rows } = await client.query(
-    "SELECT id,tenant_id,offer_id,production_lot_id,producer_display_name,commodity,production_kind,quantity,available_quantity," +
+    "SELECT id,tenant_id,(tenant_id=nodaltra_current_tenant_id()) AS is_own,offer_id,production_lot_id,producer_display_name,commodity,production_kind,quantity,available_quantity," +
     "unit,unit_price_mxn,minimum_quality,quality_grade,state,municipality,available_from,available_until,delivery_terms,published_at " +
     "FROM public_marketplace_offers WHERE publication_status='published' AND available_quantity>0 " +
     "AND ($1::text IS NULL OR commodity ILIKE '%'||$1||'%') " +
