@@ -16,8 +16,21 @@ const finiteOrNull = value => {
   return Number.isFinite(number) && number > -900 ? number : null;
 };
 
+function solarRadiationToMjm2(value,units) {
+  const number=finiteOrNull(value);
+  if(number===null)return null;
+  const unit=String(units||"").toLowerCase().replace(/\\s+/g,"");
+  if(unit.includes("kwh")||unit.includes("kw-hr")||unit.includes("kwhr"))return number*3.6;
+  if(unit.includes("mj/")||unit==="mj/m2/day"||unit==="mj/m^2/day")return number;
+  if(unit==="w/m2"||unit==="w/m^2"||unit.includes("watt/m"))return number*0.0864;
+  if(unit.includes("wh/m")&&!unit.includes("kwh"))return number*0.0036;
+  return null;
+}
+
 export function parseNasaPowerDaily(payload) {
   const parameters = payload?.properties?.parameter;
+  const metadata = payload?.parameters || payload?.header?.parameters || {};
+  const solarUnits = metadata?.ALLSKY_SFC_SW_DWN?.units || null;
   if (!parameters || typeof parameters !== "object") {
     throw new Error("NASA POWER response is missing properties.parameter.");
   }
@@ -29,7 +42,8 @@ export function parseNasaPowerDaily(payload) {
   return dateKeys.map(key => {
     if (!/^\d{8}$/.test(key)) throw new Error("NASA POWER returned an invalid date key.");
     const get = name => finiteOrNull(parameters[name]?.[key]);
-    const solarRadiationKwhM2Day=get("ALLSKY_SFC_SW_DWN");
+    const solarRadiationOriginal=get("ALLSKY_SFC_SW_DWN");
+    const solarRadiationMjm2=solarRadiationToMjm2(solarRadiationOriginal,solarUnits);
     return {
       date: key.slice(0,4)+"-"+key.slice(4,6)+"-"+key.slice(6,8),
       precipitationMm: get("PRECTOTCORR"),
@@ -38,8 +52,9 @@ export function parseNasaPowerDaily(payload) {
       temperatureMinC: get("T2M_MIN"),
       relativeHumidityPct: get("RH2M"),
       windSpeed2mMs: get("WS2M"),
-      solarRadiationKwhM2Day,
-      solarRadiationMjm2: solarRadiationKwhM2Day===null?null:solarRadiationKwhM2Day*3.6
+      solarRadiationOriginal,
+      solarRadiationOriginalUnits:solarUnits,
+      solarRadiationMjm2
     };
   });
 }
@@ -66,6 +81,7 @@ export async function fetchNasaPowerDaily({
   url.searchParams.set("end", compactDate(endDate));
   url.searchParams.set("format", "JSON");
   url.searchParams.set("time-standard", "UTC");
+  url.searchParams.set("units", "metric");
 
   const response = await fetchImpl(url, {
     headers: { accept: "application/json" },
@@ -76,7 +92,7 @@ export async function fetchNasaPowerDaily({
   }
   const payload = await response.json();
   const records = parseNasaPowerDaily(payload);
-  const parameterMetadata = payload?.header?.parameters || {};
+  const parameterMetadata = payload?.parameters || payload?.header?.parameters || {};
   return {
     provider: "NASA_POWER",
     sourceUrl: url.toString(),
