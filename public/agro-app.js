@@ -73,7 +73,7 @@ function render(){
  table("marketplace-order-rows",S.crossOrders,x=>{
   const party=x.is_seller?"Vendedor":"Comprador";
   let action="—";
-  if(x.is_seller&&x.status==="requested")action='<button class="table-action" data-market-order-accept="'+esc(x.id)+'">Aceptar y reservar</button>';
+  if(x.is_seller&&x.status==="requested")action='<button class="table-action" data-market-order-accept="'+esc(x.id)+'">Aceptar y reservar</button> <button class="table-action" data-market-order-cancel="'+esc(x.id)+'">Rechazar</button>';
   else if(x.is_buyer&&x.status==="accepted")action='<button class="table-action" data-market-order-confirm="'+esc(x.id)+'">Confirmar orden</button>';
   else if(x.is_buyer&&x.status==="requested")action='<button class="table-action" data-market-order-cancel="'+esc(x.id)+'">Cancelar</button>';
   else if(x.is_seller&&["accepted","confirmed"].includes(x.status))action='<button class="table-action" data-market-order-cancel="'+esc(x.id)+'">Cancelar</button>';
