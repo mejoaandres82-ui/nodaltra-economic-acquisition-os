@@ -19,12 +19,13 @@ const finiteOrNull = value => {
 function solarRadiationToMjm2(value,units) {
   const number=finiteOrNull(value);
   if(number===null)return null;
-  const unit=String(units||"").toLowerCase().replace(/\\s+/g,"");
-  if(unit.includes("kwh")||unit.includes("kw-hr")||unit.includes("kwhr"))return number*3.6;
-  if(unit.includes("mj/")||unit==="mj/m2/day"||unit==="mj/m^2/day")return number;
-  if(unit==="w/m2"||unit==="w/m^2"||unit.includes("watt/m"))return number*0.0864;
-  if(unit.includes("wh/m")&&!unit.includes("kwh"))return number*0.0036;
-  return null;
+  const unit=String(units||"").toLowerCase().replace(/\s+/g,"");
+  let normalized=null;
+  if(unit.includes("kwh")||unit.includes("kw-hr")||unit.includes("kwhr"))normalized=number*3.6;
+  else if(unit.includes("mj/")||unit==="mj/m2/day"||unit==="mj/m^2/day")normalized=number;
+  else if(unit==="w/m2"||unit==="w/m^2"||unit.includes("watt/m"))normalized=number*0.0864;
+  else if(unit.includes("wh/m")&&!unit.includes("kwh"))normalized=number*0.0036;
+  return normalized===null?null:Number(normalized.toFixed(6));
 }
 
 export function parseNasaPowerDaily(payload) {
