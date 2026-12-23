@@ -14,7 +14,8 @@
     "test:agri": "npm test",
     "check": "node scripts/check-syntax.mjs",
     "data:inspect": "node scripts/inspect-dataset.mjs",
-    "data:import:siap": "node scripts/import-siap-csv.mjs"
+    "data:import:siap": "node scripts/import-siap-csv.mjs",
+    "test:postgres": "node scripts/test-postgres-rls.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1",
