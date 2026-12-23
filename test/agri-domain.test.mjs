@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  assessLossRisk, matchSupplyToDemand, validateProductionLot,
+  validateMarketObservation, assessShipmentEvent
+} from "../src/agri/domain.mjs";
+
+test("production lot rejects reserved quantity above available quantity", () => {
+  assert.throws(() => validateProductionLot({
+    lotCode:"CROP-01",productionKind:"crop",commodity:"Jitomate",unit:"kg",
+    availableQuantity:100,reservedQuantity:101
+  }), /reservedQuantity/);
+});
+
+test("crop loss assessment prioritizes short shelf life and storage shortage", () => {
+  const result = assessLossRisk({
+    productionKind:"crop",availableQuantity:1000,reservedQuantity:150,
+    daysToExpiry:2,storageCoverageRatio:0.8,committedDemandRatio:0.1,
+    transportDelayDays:2
+  });
+  assert.equal(result.riskLevel,"critical");
+  assert.equal(result.exposedQuantity,850);
+  assert.equal(result.calibration,"heuristic_not_probability");
+  assert.ok(result.factors.some(x=>x.code==="storage_gap"));
+  assert.ok(result.recommendedActions.length >= 3);
+});
+
+test("livestock risk catches low feed cover and rising recorded mortality without diagnosing", () => {
+  const result = assessLossRisk({
+    productionKind:"livestock",availableQuantity:80,reservedQuantity:0,
+    feedCoverDays:2,mortality30dPct:5.5,committedDemandRatio:0.2
+  });
+  assert.equal(result.riskLevel,"high");
+  assert.ok(result.recommendedActions.some(x=>x.includes("animal-health professional")));
+  assert.match(result.disclaimer,/not a probability/i);
+});
+
+test("incomplete risk inputs do not invent a probability or a loss volume", () => {
+  const result = assessLossRisk({productionKind:"crop",availableQuantity:400});
+  assert.equal(result.riskScore,0);
+  assert.equal(result.exposedQuantity,400);
+  assert.equal(result.factors.length,0);
+});
+
+test("supply matching only matches equal commodity and explicit kg/ton conversions", () => {
+  const matches = matchSupplyToDemand(
+    [{id:"l1",commodity:"Maíz",productionKind:"crop",unit:"ton",availableQuantity:3,reservedQuantity:0,qualityGrade:4}],
+    [{id:"r1",commodity:"Maíz",productionKind:"crop",unit:"kg",quantity:2500,minimumQuality:3},
+     {id:"r2",commodity:"Maíz",productionKind:"crop",unit:"box",quantity:1}]
+  );
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].requirementId,"r1");
+});
+
+test("market observation requires bounded, valid source classification", () => {
+  assert.equal(validateMarketObservation({
+    sourceClass:"public_reference",priceMinMxn:10,priceTypicalMxn:12,priceMaxMxn:14
+  }).priceTypicalMxn,12);
+  assert.throws(() => validateMarketObservation({
+    sourceClass:"public_reference",priceMinMxn:15,priceTypicalMxn:12,priceMaxMxn:14
+  }), /between min and max/);
+  assert.throws(() => validateMarketObservation({
+    sourceClass:"guess",priceMinMxn:1,priceTypicalMxn:2,priceMaxMxn:3
+  }), /sourceClass/);
+});
+
+test("cold-chain temperature excursion raises a high-severity incident", () => {
+  const result = assessShipmentEvent({
+    eventType:"temperature_reading",temperatureC:12,
+    minTemperatureC:2,maxTemperatureC:8,coldChainRequired:true
+  });
+  assert.equal(result.coldChainExcursion,true);
+  assert.equal(result.severity,"high");
+});
+
+test("no cold-chain excursion is asserted when limits are unknown", () => {
+  const result = assessShipmentEvent({
+    eventType:"temperature_reading",temperatureC:12,
+    minTemperatureC:null,maxTemperatureC:null,coldChainRequired:true
+  });
+  assert.equal(result.coldChainExcursion,false);
+});
