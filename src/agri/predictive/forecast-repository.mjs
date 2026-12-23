@@ -17,8 +17,8 @@ export async function getMetNoForecastCached(client,{
   const locationKey=makeLocationKey(location);
   const cached=await client.query(
     "SELECT payload,fetched_at,expires_at,model_updated_at FROM predictive_weather_forecast_cache "+
-    "WHERE tenant_id=$1 AND location_key=$2 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2' LIMIT 1",
-    [tenantId,locationKey]
+    "WHERE location_key=$1 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2' LIMIT 1",
+    [locationKey]
   );
   const row=cached.rows[0]||null;
   if(row&&new Date(row.expires_at)>now){
@@ -30,12 +30,12 @@ export async function getMetNoForecastCached(client,{
     const fetchedAt=now.toISOString();
     const {rows}=await client.query(
       "INSERT INTO predictive_weather_forecast_cache(tenant_id,location_key,provider_code,latitude,longitude,elevation_m,model_updated_at,fetched_at,expires_at,payload) "+
-      "VALUES($1,$2,'MET_NORWAY_LOCATIONFORECAST_2',$3,$4,$5,$6,$7,$8,$9::jsonb) "+
-      "ON CONFLICT(tenant_id,location_key,provider_code) DO UPDATE SET "+
+      "VALUES(NULL,$1,'MET_NORWAY_LOCATIONFORECAST_2',$2,$3,$4,$5,$6,$7,$8::jsonb) "+
+      "ON CONFLICT(location_key,provider_code) DO UPDATE SET "+
       "latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,elevation_m=EXCLUDED.elevation_m,"+
       "model_updated_at=EXCLUDED.model_updated_at,fetched_at=EXCLUDED.fetched_at,expires_at=EXCLUDED.expires_at,payload=EXCLUDED.payload "+
       "RETURNING fetched_at,expires_at,model_updated_at",
-      [tenantId,locationKey,result.location.latitude,result.location.longitude,result.location.elevationM,
+      [locationKey,result.location.latitude,result.location.longitude,result.location.elevationM,
         result.modelUpdatedAt,fetchedAt,expiry(),JSON.stringify(result)]
     );
     return {...result,cache:{hit:false,fetchedAt:rows[0].fetched_at,expiresAt:rows[0].expires_at}};
