@@ -132,7 +132,7 @@ try {
       imported++;
     } catch (error) {
       skipped++;
-      if (errors.length<10) errors.push({row:row.__rowNumber,error:error.message});
+      if (errors.length<10) errors.push({row:row.__rowNumber??rowIndex+2,error:error.message});
     }
   }
   const status=skipped===0?"completed":imported===0?"failed":"partial";
