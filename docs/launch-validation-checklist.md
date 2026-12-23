@@ -2,13 +2,20 @@
 
 El código de la rama es un core funcional. Antes de anunciar un SaaS en producción, cada sección debe tener evidencia operativa:
 
-## Infraestructura y SaaS
-- [ ] PostgreSQL provisionado con TLS, rol no privilegiado y RLS probado con dos tenants.
-- [ ] Migraciones aplicadas en una base limpia y en una base con datos existentes.
-- [ ] JWT/bootstrap secrets generados y guardados en secret manager.
-- [ ] Cookie HttpOnly/Secure verificada en HTTPS real; Origin y CSRF test.
-- [ ] Backup y restauración de prueba.
-- [ ] Rate limiting y monitorización de errores habilitados.
+## Evidencia ya completada en la rama / CI
+- [x] npm audit --omit=dev sin vulnerabilidades reportadas en la ejecución más reciente de CI.
+- [x] Syntax check y suite unitaria de dominio, operaciones, autenticación, HTTP, matching y CSV.
+- [x] PostgreSQL 16: ambas migraciones aplicadas dos veces sin error (idempotencia).
+- [x] PostgreSQL 16: prueba de tres tenants con RLS; recorrido oferta/demanda, matching, orden bilateral, reserva, confirmación, embarque, recepción, conciliación, liquidación y pago.
+
+## Infraestructura y SaaS — pendiente en staging/producción
+- [ ] PostgreSQL administrado provisionado con TLS; login de runtime miembro de nodaltra_app, no propietario, NOSUPERUSER y NOBYPASSRLS.
+- [ ] MIGRATION_DATABASE_URL separado de DATABASE_URL runtime; migraciones verificadas en una base vacía y otra con datos reales/backups.
+- [ ] JWT/bootstrap secrets generados, cargados en secret manager y procedimiento de rotación ejecutado.
+- [ ] Cookie HttpOnly/Secure verificada en dominio HTTPS real; Origin/CSRF reprobados contra staging.
+- [ ] Backup, restore y recuperación ante incidente ensayados.
+- [ ] Rate limiting, alertas y monitorización de errores habilitados.
+- [ ] Host, dominio, TLS y health check de producción desplegados y verificados.
 
 ## Datos productivos
 - [ ] Productor y sitio revisados.
