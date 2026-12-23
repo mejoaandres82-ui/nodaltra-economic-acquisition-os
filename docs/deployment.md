@@ -20,6 +20,8 @@ El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. E
 **Opcionales:**
 - `SAAS_TENANT_REGISTRATION_SECRET`: habilita altas de nuevos workspaces. Si está vacío, el registro público permanece cerrado.
 - `INEGI_API_TOKEN` y los IDs de series verificados en el catálogo oficial.
+- `METNO_CONTACT_EMAIL`: correo corporativo monitoreado que identifica las solicitudes al proveedor de pronóstico MET Norway.
+- `SIAP_IMPORT_DATABASE_URL`: conexión puntual de importación con permiso para insertar estadísticas oficiales compartidas; nunca debe usarse como conexión runtime.
 - `SIAP_IMPORT_DIR` para operaciones controladas de importación.
 - `ACCOUNTANT_API_BASE_URL`: origen HTTPS del Worker NODALTRA Accountant (opcional).
 - `ACCOUNTING_CONNECTOR_ENCRYPTION_KEY`: clave aleatoria Base64 de 32 bytes, sólo en el secret manager Agro; cifra las credenciales del puente contable.
