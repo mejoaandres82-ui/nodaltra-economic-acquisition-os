@@ -239,6 +239,47 @@ try {
   }
   assert.equal(denied,true,"A tenant must not write a row under another tenant's ID.");
 
+  // Accountant integration: outbox rows and encrypted tenant connections remain tenant-isolated.
+  const connectionTenant=seller.id;
+  await tenantTransaction(connectionTenant,async()=>{
+    const connection=await client.query(
+      "INSERT INTO accounting_connector_connections(tenant_id,accountant_organization_id,accountant_legal_entity_id,token_ciphertext,token_nonce,token_auth_tag,status) "+
+      "VALUES($1,$2,$3,$4,$5,$6,'active') RETURNING tenant_id",
+      [connectionTenant,"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+       Buffer.from("encrypted-test-token"),Buffer.alloc(12,1),Buffer.alloc(16,2)]
+    );
+    assert.equal(connection.rowCount,1);
+    const eventInput=[
+      connectionTenant,"ci-settlement:"+suffix,"marketplace_settlement",offer.rows[0].id,
+      "agro.marketplace_settlement_issued",new Date(),"CI B2B settlement","2026-12-23",
+      12500.50,JSON.stringify({sourceRecordType:"marketplace_settlement"})
+    ];
+    const insertEvent=async()=>client.query(
+      "INSERT INTO accounting_export_outbox(tenant_id,source_event_key,source_type,source_record_id,event_type,occurred_at,description,transaction_date,amount_mxn,metadata) "+
+      "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT(tenant_id,source_event_key) DO NOTHING RETURNING id",
+      eventInput
+    );
+    const inserted=await insertEvent();
+    assert.equal(inserted.rowCount,1);
+    const duplicate=await insertEvent();
+    assert.equal(duplicate.rowCount,0,"Outbox source keys must be idempotent within a tenant.");
+    const visible=await client.query("SELECT id FROM accounting_export_outbox WHERE tenant_id=$1",[connectionTenant]);
+    assert.equal(visible.rowCount,1);
+  });
+  await tenantTransaction(buyer.id,async()=>{
+    const hidden=await client.query("SELECT id FROM accounting_export_outbox WHERE tenant_id=$1",[connectionTenant]);
+    assert.equal(hidden.rowCount,0,"A different Agro tenant must not read the Accountant outbox.");
+    let denied=false;
+    try {
+      await client.query(
+        "INSERT INTO accounting_export_outbox(tenant_id,source_event_key,source_type,source_record_id,event_type,occurred_at,description,transaction_date,amount_mxn) "+
+        "VALUES($1,$2,'marketplace_settlement',$3,'agro.marketplace_settlement_issued',now(),'Spoofed','2026-12-23',10)",
+        [connectionTenant,"cross-tenant-"+suffix,offer.rows[0].id]
+      );
+    } catch(error) { denied=error.code==="42501"; }
+    assert.equal(denied,true,"RLS must reject cross-tenant outbox inserts.");
+  });
+
   process.stdout.write(
     "PostgreSQL integration passed: 3-tenant RLS, published offer/demand, buyer matching, bilateral order, stock reservation, buyer confirmation, shipment, accepted receipt, one-time inventory reconciliation, demand fulfilment, settlement and buyer payment.\n"
   );
