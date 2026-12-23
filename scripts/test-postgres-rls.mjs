@@ -280,8 +280,93 @@ try {
     assert.equal(denied,true,"RLS must reject cross-tenant outbox inserts.");
   });
 
+  // Network OS: shared profiles and resources are visible only when the profile opts in.
+  let sharedNetworkEntity, privateNetworkEntity, buyerNetworkEntity, networkRelationship;
+  await tenantTransaction(seller.id,async()=>{
+    const shared=await client.query(
+      "INSERT INTO network_entities(tenant_id,entity_type,display_name,state,municipality,visibility,contact_visibility) "+
+      "VALUES($1,'producer','Productor compartido CI','Querétaro','Colón','network','request_only') RETURNING id",
+      [seller.id]
+    );
+    sharedNetworkEntity=shared.rows[0].id;
+    await client.query(
+      "INSERT INTO network_entity_contacts(tenant_id,entity_id,contact_name,email,phone) VALUES($1,$2,'Contacto privado','privado@example.test','4420000000')",
+      [seller.id,sharedNetworkEntity]
+    );
+    const privateProfile=await client.query(
+      "INSERT INTO network_entities(tenant_id,entity_type,display_name,state,municipality,visibility,contact_visibility) "+
+      "VALUES($1,'supplier','Proveedor privado CI','Querétaro','Colón','private','request_only') RETURNING id",
+      [seller.id]
+    );
+    privateNetworkEntity=privateProfile.rows[0].id;
+    await client.query(
+      "INSERT INTO network_capabilities(tenant_id,entity_id,category,title,commodity,capacity_quantity,unit,municipality,service_area,share_scope) "+
+      "VALUES($1,$2,'inputs','Suministro de fertilizante','fertilizante',1000,'kg','Colón',ARRAY['Colón','Querétaro'],'network')",
+      [seller.id,sharedNetworkEntity]
+    );
+  });
+  await tenantTransaction(buyer.id,async()=>{
+    const own=await client.query(
+      "INSERT INTO network_entities(tenant_id,entity_type,display_name,state,municipality,visibility,contact_visibility) "+
+      "VALUES($1,'buyer','Comprador compartido CI','Querétaro','Querétaro','network','request_only') RETURNING id",
+      [buyer.id]
+    );
+    buyerNetworkEntity=own.rows[0].id;
+    await client.query(
+      "INSERT INTO network_entity_contacts(tenant_id,entity_id,contact_name,email,phone) VALUES($1,$2,'Compras','compras@example.test','4420000001')",
+      [buyer.id,buyerNetworkEntity]
+    );
+    await client.query(
+      "INSERT INTO network_needs(tenant_id,entity_id,category,title,commodity,quantity,unit,municipality,share_scope) "+
+      "VALUES($1,$2,'inputs','Necesita fertilizante','fertilizante',500,'kg','Colón','network')",
+      [buyer.id,buyerNetworkEntity]
+    );
+    const shared=await client.query("SELECT id FROM network_entities WHERE id=$1",[sharedNetworkEntity]);
+    assert.equal(shared.rowCount,1,"Explicitly shared network profile must be visible cross-tenant.");
+    const hidden=await client.query("SELECT id FROM network_entities WHERE id=$1",[privateNetworkEntity]);
+    assert.equal(hidden.rowCount,0,"Private network profiles must remain hidden cross-tenant.");
+    const privateContact=await client.query("SELECT id FROM network_entity_contacts WHERE entity_id=$1",[sharedNetworkEntity]);
+    assert.equal(privateContact.rowCount,0,"Contact details must remain hidden unless the owner opts in.");
+    const sharedCapability=await client.query("SELECT id FROM network_capabilities WHERE entity_id=$1",[sharedNetworkEntity]);
+    assert.equal(sharedCapability.rowCount,1,"Shared capabilities must be visible with their shared profile.");
+    const match=await client.query(
+      "SELECT n.id,c.id FROM network_needs n JOIN network_capabilities c ON c.category=n.category "+
+      "AND lower(c.commodity)=lower(n.commodity) WHERE n.entity_id=$1 AND c.entity_id=$2",
+      [buyerNetworkEntity,sharedNetworkEntity]
+    );
+    assert.equal(match.rowCount,1,"Shared need and capability must be matchable across tenants.");
+    const relationship=await client.query(
+      "INSERT INTO network_relationships(tenant_id,source_entity_id,target_entity_id,target_tenant_id,target_name_snapshot,relationship_type) "+
+      "VALUES($1,$2,$3,$4,'Productor compartido CI','cooperates_with') RETURNING id",
+      [buyer.id,buyerNetworkEntity,sharedNetworkEntity,seller.id]
+    );
+    networkRelationship=relationship.rows[0].id;
+    await client.query("INSERT INTO network_followups(tenant_id,entity_id,relationship_id,title,channel,due_at) "+
+      "VALUES($1,$2,$3,'Contactar al productor','call',now()+interval '1 day')",
+      [buyer.id,buyerNetworkEntity,networkRelationship]
+    );
+    const followup=await client.query("SELECT id FROM network_followups WHERE relationship_id=$1",[networkRelationship]);
+    assert.equal(followup.rowCount,1,"Relationship pipeline must support a tenant-owned follow-up.");
+  });
+  await tenantTransaction(outsider.id,async()=>{
+    const shared=await client.query("SELECT id FROM network_entities WHERE id=$1",[sharedNetworkEntity]);
+    assert.equal(shared.rowCount,1,"Shared network profiles are visible to all authenticated tenants.");
+    const privateContact=await client.query("SELECT id FROM network_entity_contacts WHERE entity_id=$1",[sharedNetworkEntity]);
+    assert.equal(privateContact.rowCount,0,"Request-only contacts are not visible to another tenant.");
+    const followup=await client.query("SELECT id FROM network_followups WHERE relationship_id=$1",[networkRelationship]);
+    assert.equal(followup.rowCount,0,"Follow-ups must stay private to the workspace that created them.");
+  });
+  await tenantTransaction(seller.id,async()=>{
+    await client.query("UPDATE network_entities SET contact_visibility='network' WHERE id=$1",[sharedNetworkEntity]);
+  });
+  await tenantTransaction(buyer.id,async()=>{
+    const sharedContact=await client.query("SELECT email,phone FROM network_entity_contacts WHERE entity_id=$1",[sharedNetworkEntity]);
+    assert.equal(sharedContact.rowCount,1,"Contact details become visible only after explicit contact sharing.");
+    assert.equal(sharedContact.rows[0].email,"privado@example.test");
+  });
+
   process.stdout.write(
-    "PostgreSQL integration passed: 3-tenant RLS, published offer/demand, buyer matching, bilateral order, stock reservation, buyer confirmation, shipment, accepted receipt, one-time inventory reconciliation, demand fulfilment, settlement and buyer payment.\n"
+    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS profiles/resources, tenant-private contacts and follow-ups.\n"
   );
 } finally {
   await client.end().catch(()=>{});

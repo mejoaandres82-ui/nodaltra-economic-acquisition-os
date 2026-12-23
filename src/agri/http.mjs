@@ -13,6 +13,7 @@ import { assessShipmentEvent } from "./domain.mjs";
 import { fetchConfiguredInegi } from "./inegi.mjs";
 import { handleMarketplaceApi } from "./marketplace-http.mjs";
 import { handleAccountingConnectorApi } from "./accounting-http.mjs";
+import { handleNetworkApi } from "./network-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
 import { listOfficialProductionStatistics } from "./operations-repository.mjs";
 
@@ -138,6 +139,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (marketplaceHandled || res.writableEnded) return;
     const accountingHandled=await handleAccountingConnectorApi({method,path,client,identity,readBody,req,res});
     if (accountingHandled || res.writableEnded) return;
+    const networkHandled=await handleNetworkApi({method,path,url,client,identity,readBody,send,res,req});
+    if (networkHandled || res.writableEnded) return;
     const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
     if (operationsHandled || res.writableEnded) return;
 

@@ -183,3 +183,36 @@ La rama incluye un puente opcional hacia NODALTRA Accountant. No comparte la bas
 - Accountant crea una transacción en borrador. La clasificación, revisión, aprobación y contabilización permanecen en el flujo profesional de Accountant.
 
 No se almacenan PDFs ni archivos binarios; los documentos de origen siguen fuera del conector. La conexión requiere desplegar ambos runtimes y provisionar la clave AES en el entorno Agro.
+
+## NODALTRA Network OS — Red Agropecuaria de Querétaro
+
+La capa Network OS conecta productores pequeños y medianos, organizaciones, compradores, proveedores, servicios técnicos, logística, acopio, transformación e instituciones. Reutiliza perfiles existentes de productores y compradores mediante una migración idempotente; esos perfiles permanecen privados por defecto.
+
+### Funciones
+- Registro unificado de actores con municipio, localidad, actividad, tipo de organización, productos, tamaño, procedencia y evidencia.
+- Cobertura inicial de los 18 municipios, organizados en cuatro zonas operativas de trabajo.
+- Perfiles privados por defecto; la publicación de perfil y de datos de contacto se controla por separado.
+- Registro de capacidades, recursos y servicios; registro de necesidades de productores y organizaciones.
+- Matching por categoría, producto, municipio y zona de servicio.
+- Pipeline de relaciones y referidos: prospecto, contactado, conectado, declinado e inactivo.
+- Creación automática de tareas de seguimiento al registrar participantes, capacidades, necesidades y relaciones.
+- Importación de archivos CSV con hasta 200 registros por lote y deduplicación por nombre y municipio.
+- Fuentes institucionales y estadísticas para investigación. Las estadísticas no se convierten en contactos ni en disponibilidad actual.
+- Aislamiento RLS: relaciones y tareas son privadas al workspace; solo perfiles y recursos compartidos explícitamente pueden aparecer en la red.
+
+### Acceso y API
+La interfaz se abre desde Network OS - Querétaro o directamente en /network.html, utilizando la sesión autenticada existente.
+
+- GET /api/v1/network/catalog: municipios y fuentes de referencia.
+- GET /api/v1/network/overview: métricas de red y cobertura municipal.
+- GET/POST /api/v1/network/entities: directorio y registro de participantes.
+- POST /api/v1/network/import: importación CSV por lote.
+- POST /api/v1/network/entities/:id/verify: verificación humana con evidencia.
+- PATCH /api/v1/network/entities/:id/visibility: compartir o retirar perfil.
+- GET/POST /api/v1/network/needs: necesidades de participantes.
+- GET/POST /api/v1/network/capabilities: recursos y servicios disponibles.
+- GET /api/v1/network/matches: coincidencias entre necesidades y capacidades.
+- GET/POST /api/v1/network/relationships: pipeline de conexiones.
+- GET/POST /api/v1/network/followups: tareas y seguimiento.
+
+Las fuentes públicas sirven como puntos de partida. NODALTRA no declara alianzas sin confirmación, no realiza scraping indiscriminado, no envía mensajes no autorizados y no marca un participante como verificado sin revisión humana.
