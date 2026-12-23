@@ -215,7 +215,7 @@ async function runPredictiveAssessment(event){
  button.disabled=true;
  try{
   const input=formData(form);
-  if(!input.crop)delete input.crop;
+  if(input.cohortKey){const cohort=JSON.parse(decodeURIComponent(input.cohortKey));Object.assign(input,cohort);delete input.cohortKey;}else{delete input.crop;delete input.commodityCode;delete input.variety;delete input.cropCycle;delete input.waterModality;}
   if(!input.fieldSeasonId)delete input.fieldSeasonId;
   if(!input.cropCycle)delete input.cropCycle;
   if(!input.waterModality)delete input.waterModality;
