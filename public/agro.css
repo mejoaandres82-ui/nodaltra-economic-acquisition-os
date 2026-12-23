@@ -80,7 +80,7 @@ button:disabled{opacity:.55;cursor:wait}
 .subtle-tag{font-size:8px;color:#7b91a3;border:1px solid #2c4052;padding:6px 8px;border-radius:20px;white-space:nowrap}
 .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
 .compact-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.form-grid label{min-width:0}
+.form-grid label{min-width:0}.span-two{grid-column:1/-1}
 .table-wrap{max-width:100%;overflow:auto}
 table{border-collapse:collapse;width:100%;min-width:620px;text-align:left;font-size:10px}
 th{font-size:8px;letter-spacing:.12em;color:#71899c;font-weight:850}

@@ -74,6 +74,8 @@
         <span class="nav-caption">INTELIGENCIA</span>
         <button class="nav-link" data-view="economy">◌ Inteligencia económica</button>
         <button class="nav-link" data-view="compliance">▤ Documentos y trazabilidad</button>
+        <span class="nav-caption">FINANZAS</span>
+        <button class="nav-link" data-view="accounting">◇ Accountant OS</button>
       </nav>
       <div class="sidebar-bottom"><div class="connection"><span class="status-dot"></span><span id="connection-status">Verificando conexión</span></div><button id="logout-button" class="logout-button">Cerrar sesión ↗</button></div>
     </aside>
@@ -414,6 +416,45 @@
           </article>
         </div>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">DOCUMENT CONTROL</div><h2>Documentos y revisión</h2></div></div><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Entidad</th><th>Referencia</th><th>Vigencia</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="document-rows"></tbody></table></div><div class="divider-line"></div><div class="notice warning">SINIIGA, REEMO, SINAMOPE, certificados y CFDI/Carta Porte deben validarse contra el emisor. Un registro interno no equivale a autorización oficial.</div></article>
+      </section>
+
+      <section class="view" id="view-accounting">
+        <div class="grid-two">
+          <article class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">ACCOUNTING BRIDGE / SETUP</div><h2>Conectar NODALTRA Accountant</h2><p class="muted">Vincula este workspace Agro con una organización y entidad legal de Accountant. La credencial se cifra en el servidor y no vuelve a mostrarse.</p></div></div>
+            <form id="accounting-connection-form" class="form-grid">
+              <label>Accountant Organization UUID<input name="accountantOrganizationId" required autocomplete="off" placeholder="UUID de la organización"></label>
+              <label>Accountant Legal Entity UUID<input name="accountantLegalEntityId" required autocomplete="off" placeholder="UUID de la entidad legal"></label>
+              <label class="span-two">Token de integración (se muestra una sola vez en Accountant)<input name="integrationToken" type="password" inputmode="text" minlength="64" maxlength="64" autocomplete="new-password" required placeholder="64 caracteres hexadecimales"></label>
+              <div class="form-actions"><button class="button primary">Guardar conexión cifrada</button></div>
+            </form>
+            <div id="accounting-connection-status" class="inline-result">Conexión no consultada.</div>
+            <div class="notice warning">El token se guarda cifrado en este workspace. Para rotarlo, crea una nueva credencial en Accountant y vuelve a guardarla aquí.</div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">FINANCIAL EVENT OUTBOX</div><h2>Sincronización controlada</h2><p class="muted">Los eventos se envían al hacer clic. Accountant los recibe como borradores para revisión profesional.</p></div></div>
+            <div id="accounting-outbox-status" class="source-list">
+              <div class="source-item"><div><strong>Pendientes</strong><small id="accounting-pending-count">—</small></div></div>
+              <div class="source-item"><div><strong>Entregados</strong><small id="accounting-delivered-count">—</small></div></div>
+              <div class="source-item"><div><strong>Con error</strong><small id="accounting-failed-count">—</small></div></div>
+            </div>
+            <div class="form-actions">
+              <button class="button primary" id="accounting-sync-button">Sincronizar hasta 10 eventos</button>
+              <button class="button quiet" id="accounting-revoke-button">Revocar conexión</button>
+            </div>
+            <div id="accounting-sync-result" class="inline-result">No se han enviado eventos desde esta sesión.</div>
+            <div class="notice">Se sincronizan únicamente importes explícitos y eventos financieros registrados. No se exportan documentos, URLs privadas, credenciales ni datos bancarios.</div>
+          </article>
+        </div>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">FINANCIAL EVENT TYPES</div><h2>Eventos incluidos</h2></div></div>
+          <div class="source-list">
+            <div class="source-item"><div><strong>Compras de insumos</strong><small>Con costo total explícito y moneda MXN.</small></div></div>
+            <div class="source-item"><div><strong>Mermas valorizadas</strong><small>Solo cuando el operador captura un valor económico mayor que cero.</small></div></div>
+            <div class="source-item"><div><strong>Liquidaciones de venta B2B</strong><small>Valor bruto, deducciones y logística como metadatos para revisión.</small></div></div>
+            <div class="source-item"><div><strong>Pagos de liquidaciones</strong><small>Pagos confirmados registrados por el comprador.</small></div></div>
+          </div>
+        </article>
       </section>
 
       <div id="toast" class="toast" role="status" aria-live="polite"></div>

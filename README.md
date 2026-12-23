@@ -90,9 +90,10 @@ Login y sesión:
 
 ## Migraciones y aislamiento
 
-npm run db:migrate aplica únicamente:
+npm run db:migrate aplica:
 - sql/agri-saas-schema.sql
 - sql/agri-operations-schema.sql
+- sql/agri-accounting-connector.sql (cola financiera opcional, aislada por tenant)
 
 Las tablas operativas habilitan y fuerzan RLS. La API abre una transacción por request y usa set_config(..., true) para fijar tenant/usuario a nivel de transacción. No confíes sólo en filtros tenant_id desde la aplicación.
 
@@ -164,7 +165,21 @@ La marca validated_by_authority debe asignarse sólo después de revisar el regi
 Ejecuta:
 - npm run check: syntax-check de módulos JavaScript.
 - npm test: pruebas unitarias de dominio, operaciones, matching, auth, HTTP y CSV.
-- npm run db:migrate: aplica los esquemas agrícolas/pecuarios.
+- npm run db:migrate: aplica los esquemas agrícolas/pecuarios y la cola opcional de integración contable.
 - npm run test:postgres: prueba aislamiento RLS y marketplace contra PostgreSQL real.
 
 El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idempotencia) y ejecuta las pruebas multi-tenant. Esto valida el esquema en CI; la base administrada de staging/producción, los secretos, backups y conectores externos siguen siendo configuración del entorno.
+
+## Integración NODALTRA Accountant
+
+La rama incluye un puente opcional hacia NODALTRA Accountant. No comparte la base de datos ni la sesión de los dos SaaS: cada workspace Agro conserva una conexión independiente y una cola transaccional de eventos financieros.
+
+- Configura `ACCOUNTANT_API_BASE_URL` con el origen HTTPS del Worker Accountant.
+- Genera `ACCOUNTING_CONNECTOR_ENCRYPTION_KEY` como clave aleatoria de 32 bytes codificada en Base64 y guárdala sólo como secreto del servidor Agro.
+- En Accountant, crea una conexión para el UUID de este workspace Agro y la entidad legal destino. Copia una sola vez el token resultante.
+- En Agro, abre **Accountant OS**, pega los UUID y el token. Agro verifica la correspondencia con Accountant antes de guardar y cifra el token con AES-256-GCM.
+- Los eventos de compra con total explícito, merma valorizada, liquidación B2B y pago confirmado se guardan en `accounting_export_outbox` dentro de la transacción de origen.
+- La sincronización se ejecuta manualmente desde la interfaz o `POST /api/v1/accounting/sync`; los reintentos usan el mismo UUID de evento y el receptor deduplica.
+- Accountant crea una transacción en borrador. La clasificación, revisión, aprobación y contabilización permanecen en el flujo profesional de Accountant.
+
+No se almacenan PDFs ni archivos binarios; los documentos de origen siguen fuera del conector. La conexión requiere desplegar ambos runtimes y provisionar la clave AES en el entorno Agro.

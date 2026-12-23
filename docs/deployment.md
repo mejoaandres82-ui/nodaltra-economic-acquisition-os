@@ -1,6 +1,6 @@
 # Despliegue de NODALTRA Agro & Livestock OS
 
-El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. El workflow usa PostgreSQL 16 para validar las migraciones y el recorrido multiempresa. La aplicación no depende de Google Places, Gemini, Meta ni de los módulos históricos de comercio.
+El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. El workflow usa PostgreSQL 16 para validar las migraciones y el recorrido multiempresa, incluidos el outbox contable y su aislamiento RLS. La aplicación no depende de Google Places, Gemini, Meta ni de los módulos históricos de comercio.
 
 ## Variables de entorno
 
@@ -21,6 +21,8 @@ El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. E
 - `SAAS_TENANT_REGISTRATION_SECRET`: habilita altas de nuevos workspaces. Si está vacío, el registro público permanece cerrado.
 - `INEGI_API_TOKEN` y los IDs de series verificados en el catálogo oficial.
 - `SIAP_IMPORT_DIR` para operaciones controladas de importación.
+- `ACCOUNTANT_API_BASE_URL`: origen HTTPS del Worker NODALTRA Accountant (opcional).
+- `ACCOUNTING_CONNECTOR_ENCRYPTION_KEY`: clave aleatoria Base64 de 32 bytes, sólo en el secret manager Agro; cifra las credenciales del puente contable.
 
 Usa `.env.agri.example` como plantilla. Nunca guardes credenciales reales en Git, issues o mensajes.
 
@@ -72,4 +74,4 @@ Este resultado prueba el código y el esquema en CI. No significa que exista una
 
 ## No conectados todavía
 
-No se declara activo ningún conector de SNIIM, SENASICA/SINIIGA/REEMO/SINAMOPE, SAT CFDI/Carta Porte, transportistas, rutas/ETA, sensores, mensajería ni pasarela bancaria. La app puede guardar sus referencias y evidencias internas; no sustituye validaciones o autorizaciones del emisor.
+El puente opcional a NODALTRA Accountant está implementado en la rama, pero requiere configurar el Worker Accountant, su URL y la clave AES del entorno Agro. No se declara activo ningún conector de SNIIM, SENASICA/SINIIGA/REEMO/SINAMOPE, SAT CFDI/Carta Porte, transportistas, rutas/ETA, sensores, mensajería ni pasarela bancaria. La app puede guardar sus referencias y evidencias internas; no sustituye validaciones o autorizaciones del emisor.
