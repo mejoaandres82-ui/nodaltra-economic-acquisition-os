@@ -121,19 +121,51 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       ?{...location,latitude:Number(season.latitude),longitude:Number(season.longitude),
           elevationM:null,coordinateType:"production_site",siteName:season.site_name}
       :{...location,coordinateType:"municipal_headquarters"};
+    const climateLocation=siteCoordinates
+      ?{...location,latitude:Number(season.latitude),longitude:Number(season.longitude),
+          elevationM:null,coordinateType:"production_site",siteName:season.site_name}
+      :{...location,coordinateType:"municipal_headquarters"};
     const [climate,shortRangeForecast]=await Promise.all([
-      getNasaPowerHistory(client,{tenantId:identity.tenantId,location,startDate,endDate}),
+      getNasaPowerHistory(client,{tenantId:identity.tenantId,location:climateLocation,startDate,endDate}),
       getMetNoForecastCached(client,{
         tenantId:identity.tenantId,location:forecastLocation,
         contactEmail:process.env.METNO_CONTACT_EMAIL
       })
     ]);
-    const model=buildRegionalClimateProfile({records:climate.records,location});
+    const model=buildRegionalClimateProfile({records:climate.records,location:climateLocation});
     model.dataFreshness={
       fetchedAt:climate.fetchedAt,cacheHit:climate.cache?.hit===true,
       staleCache:climate.cache?.stale===true,requestedEndDate:endDate,
-      observedEndDate:climate.endDate
+      observedEndDate:climate.endDate,
+      geography:climateLocation.coordinateType,
+      shortRangeForecastCacheHit:shortRangeForecast.cache?.hit===true,
+      shortRangeForecastStale:shortRangeForecast.cache?.stale===true
     };
+    model.shortRangeForecast=shortRangeForecast;
+    model.sourceRefs.push({
+      code:"MET_NORWAY_LOCATIONFORECAST_2",
+      publisher:"MET Norway",
+      url:"https://api.met.no/weatherapi/locationforecast/2.0/documentation",
+      license:"CC BY 4.0",
+      use:"Pronóstico global de hasta nueve días; agregados diarios derivados por NODALTRA."
+    });
+    const forecastAlerts=shortRangeForecast.status==="available"?(shortRangeForecast.alerts||[]):[];
+    const forecastAlertDays=[...new Set(forecastAlerts.map(item=>item.date))];
+    model.recommendations.push({
+      id:"short_range_weather_forecast",
+      title:"Programar labores con el pronóstico meteorológico de nueve días",
+      priority:forecastAlerts.length?"high":"medium",
+      type:"short_range_weather",
+      status:shortRangeForecast.status||"unavailable",
+      observation:shortRangeForecast.status==="available"
+        ?"Pronóstico MET Norway actualizado "+(shortRangeForecast.modelUpdatedAt||"sin marca de actualización")+". Horizonte "+shortRangeForecast.forecastStart+" a "+shortRangeForecast.forecastEnd+". Días con señales generales de lluvia intensa, calor o frío: "+(forecastAlertDays.join(", ")||"ninguno según el cribado")+"."
+        :shortRangeForecast.reason||"El proveedor de pronóstico de corto plazo no está disponible.",
+      action:"Consultar la previsión antes de labores de campo, aplicación de insumos, cosecha y transporte. Confirmar las condiciones con el productor y con SMN; no tratar estas señales como alertas oficiales ni como umbrales de daño específicos del cultivo.",
+      rationale:"MET Norway publica un pronóstico global de hasta nueve días, con actualización aproximada cada seis horas fuera de la región nórdica. NODALTRA agrega intervalos de precipitación de 1, 6 o 12 horas a días locales.",
+      evidence:["MET_NORWAY_LOCATIONFORECAST_2"],
+      evidenceRefs:[{code:"MET_NORWAY_LOCATIONFORECAST_2",publisher:"MET Norway",url:"https://api.met.no/weatherapi/locationforecast/2.0/documentation"}],
+      confidence:shortRangeForecast.status==="available"?"provider_forecast_regional":"not_available"
+    });
     model.recommendations=model.recommendations.map(item=>({
       ...item,evidenceRefs:item.evidence.map(code=>model.sourceRefs.find(source=>source.code===code)||
         {code,publisher:"Research / official source registry",url:null})
@@ -206,7 +238,9 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     model.dataProvenance={
       climateProvider:"NASA_POWER_DAILY",
       climateStartDate:climate.startDate,climateEndDate:climate.endDate,
-      geography:"municipal_headquarters",
+      geography:climateLocation.coordinateType,
+      shortRangeForecastProvider:shortRangeForecast.provider||null,
+      shortRangeForecastLocationType:forecastLocation.coordinateType,
       cropYieldSource:crop?"official_production_statistics_SIAP_or_SIACON":null,
       localHarvestSource:season?"tenant_harvest_events":null
     };
