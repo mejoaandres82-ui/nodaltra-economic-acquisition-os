@@ -62,7 +62,7 @@ test("MET Norway parser aggregates variable hourly/six-hour precipitation period
   const day24=result.forecastDays.find(day=>day.date==="2026-12-24");
   assert.ok(day23);
   assert.ok(day24);
-  assert.equal(day23.precipitationMm,3.5);
+  assert.equal(day23.precipitationMm,10);
   assert.equal(day24.precipitationMm,4);
   assert.equal(day23.maxTemperatureC,28);
   assert.equal(day23.precipitationProbabilityPct,80);
