@@ -326,43 +326,109 @@ export async function listShipments(client) {
 
 export async function recordShipmentEvent(client,shipmentId,input,tenantId,userId,eventResult) {
   const shipment = await client.query(
-    "SELECT s.*,o.offer_id,f.production_lot_id FROM shipments s " +
-    "JOIN orders o ON o.id=s.order_id AND o.tenant_id=s.tenant_id " +
-    "JOIN offers f ON f.id=o.offer_id AND f.tenant_id=o.tenant_id " +
-    "WHERE s.id=$1 FOR UPDATE OF s",[shipmentId]
+    "SELECT s.*,o.id AS order_id,o.status AS order_status,o.quantity AS order_quantity,o.offer_id,"+
+    "f.production_lot_id,f.reserved_quantity AS offer_reserved,l.available_quantity,l.reserved_quantity AS lot_reserved "+
+    "FROM shipments s JOIN orders o ON o.id=s.order_id AND o.tenant_id=s.tenant_id "+
+    "JOIN offers f ON f.id=o.offer_id AND f.tenant_id=o.tenant_id "+
+    "JOIN production_lots l ON l.id=f.production_lot_id AND l.tenant_id=f.tenant_id "+
+    "WHERE s.id=$1 FOR UPDATE OF s,o,f,l",[shipmentId]
   );
-  if (!shipment.rows[0]) return null;
-  const { rows } = await client.query(
-    "INSERT INTO shipment_events(tenant_id,shipment_id,event_type,latitude,longitude,temperature_c,notes,evidence_url,actor_user_id) " +
+  const row=shipment.rows[0];
+  if (!row) return null;
+  if (row.status==="delivered" && input.eventType!=="temperature_reading") {
+    throw new Error("Shipment is already delivered; a second commercial delivery event is not allowed.");
+  }
+  if (input.eventType==="delivered" && !row.dispatched_at) {
+    throw new Error("Shipment must have a dispatch event before delivery can be confirmed.");
+  }
+  if (input.eventType==="delivered" && row.status==="incident" &&
+      !["accepted","rejected","quarantined"].includes(input.qualityDisposition)) {
+    throw new Error("A human quality disposition (accepted, rejected or quarantined) is required after a shipment incident.");
+  }
+  if (input.eventType==="cancelled" && row.dispatched_at) {
+    throw new Error("A dispatched shipment cannot be cancelled; create an incident/return workflow.");
+  }
+  const eventNotes=[
+    input.notes||"",
+    input.qualityDisposition ? "Quality disposition: "+input.qualityDisposition : ""
+  ].filter(Boolean).join("\n");
+  const {rows:events}=await client.query(
+    "INSERT INTO shipment_events(tenant_id,shipment_id,event_type,latitude,longitude,temperature_c,notes,evidence_url,actor_user_id) "+
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
-    [tenantId,shipmentId,input.eventType,input.latitude ?? null,input.longitude ?? null,
-     eventResult.temperatureC,input.notes || null,input.evidenceUrl || null,userId]
+    [tenantId,shipmentId,input.eventType,input.latitude??null,input.longitude??null,
+      eventResult.temperatureC,eventNotes||null,input.evidenceUrl||null,userId]
   );
-  let status = shipment.rows[0].status;
-  if (input.eventType === "ready") status = "ready";
-  if (input.eventType === "dispatched") status = "dispatched";
-  if (input.eventType === "checkpoint") status = "in_transit";
-  if (input.eventType === "delay" || input.eventType === "incident" || eventResult.coldChainExcursion) status = "incident";
-  if (input.eventType === "delivered") status = "delivered";
-  if (input.eventType === "cancelled") status = "cancelled";
+
+  let status=row.status;
+  if (input.eventType==="ready") status="ready";
+  if (input.eventType==="dispatched") status="dispatched";
+  if (input.eventType==="checkpoint") status="in_transit";
+  if (input.eventType==="delay" || input.eventType==="incident" || eventResult.coldChainExcursion) status="incident";
+  if (input.eventType==="delivered") status="delivered";
+  if (input.eventType==="cancelled") status="cancelled";
+
   await client.query(
-    "UPDATE shipments SET status=$1,dispatched_at=CASE WHEN $1='dispatched' AND dispatched_at IS NULL THEN now() ELSE dispatched_at END,"+
-    "delivered_at=CASE WHEN $1='delivered' THEN now() ELSE delivered_at END,updated_at=now() WHERE id=$2",
-    [status,shipmentId]
+    "UPDATE shipments SET status=$1,dispatched_at=CASE WHEN $2='dispatched' AND dispatched_at IS NULL THEN now() ELSE dispatched_at END,"+
+    "delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,updated_at=now() WHERE id=$3",
+    [status,input.eventType,shipmentId]
   );
-  const traceType = eventResult.coldChainExcursion ? "temperature_excursion" :
-    input.eventType === "dispatched" ? "dispatched" : input.eventType === "delivered" ? "received" : null;
+
+  let orderStatus=row.order_status;
+  let inventoryReconciled=false;
+  if (["dispatched","checkpoint"].includes(input.eventType) && ["accepted","confirmed"].includes(row.order_status)) {
+    orderStatus="in_transit";
+    await client.query("UPDATE orders SET status='in_transit',updated_at=now() WHERE id=$1",[row.order_id]);
+  }
+  if (input.eventType==="cancelled") {
+    if (["accepted","confirmed"].includes(row.order_status)) {
+      await client.query("UPDATE offers SET reserved_quantity=GREATEST(0,reserved_quantity-$1),status='published',updated_at=now() WHERE id=$2",
+        [row.order_quantity,row.offer_id]);
+      await client.query("UPDATE production_lots SET reserved_quantity=GREATEST(0,reserved_quantity-$1),status=CASE WHEN reserved_quantity-$1=0 THEN 'ready' ELSE 'partially_reserved' END,updated_at=now() WHERE id=$2",
+        [row.order_quantity,row.production_lot_id]);
+    }
+    orderStatus="cancelled";
+    await client.query("UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1",[row.order_id]);
+  }
+  if (input.eventType==="delivered") {
+    orderStatus=row.status==="incident" && input.qualityDisposition!=="accepted" ? "disputed" : "delivered";
+    if (!["delivered","cancelled"].includes(row.order_status)) {
+      const quantity=Number(row.order_quantity);
+      if (Number(row.available_quantity)<quantity || Number(row.lot_reserved)<quantity || Number(row.offer_reserved)<quantity) {
+        throw new Error("Inventory reservation does not reconcile with the delivered order; delivery is recorded but inventory reconciliation must be reviewed.");
+      }
+      await client.query(
+        "UPDATE production_lots SET available_quantity=available_quantity-$1,reserved_quantity=reserved_quantity-$1,"+
+        "status=CASE WHEN available_quantity-$1<=0 THEN 'sold' WHEN reserved_quantity-$1>0 THEN 'partially_reserved' ELSE 'ready' END,updated_at=now() WHERE id=$2",
+        [quantity,row.production_lot_id]
+      );
+      await client.query(
+        "UPDATE offers SET reserved_quantity=GREATEST(0,reserved_quantity-$1),status=CASE WHEN reserved_quantity-$1=0 THEN 'published' ELSE 'reserved' END,updated_at=now() WHERE id=$2",
+        [quantity,row.offer_id]
+      );
+      inventoryReconciled=true;
+    }
+    await client.query("UPDATE orders SET status=$1,updated_at=now() WHERE id=$2",[orderStatus,row.order_id]);
+  }
+
+  const traceType=eventResult.coldChainExcursion ? "temperature_excursion" :
+    input.eventType==="dispatched" ? "dispatched" :
+    input.eventType==="delivered" ? "received" : null;
   if (traceType) {
     await client.query(
-      "INSERT INTO traceability_events(tenant_id,production_lot_id,shipment_id,event_type,payload,actor_user_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)",
-      [tenantId,shipment.rows[0].production_lot_id,shipmentId,traceType,JSON.stringify({eventType:input.eventType,temperatureC:eventResult.temperatureC,coldChainExcursion:eventResult.coldChainExcursion}),userId]
+      "INSERT INTO traceability_events(tenant_id,production_lot_id,shipment_id,event_type,payload,actor_user_id) "+
+      "VALUES($1,$2,$3,$4,$5::jsonb,$6)",
+      [tenantId,row.production_lot_id,shipmentId,traceType,
+        JSON.stringify({eventType:input.eventType,temperatureC:eventResult.temperatureC,
+          coldChainExcursion:eventResult.coldChainExcursion,qualityDisposition:input.qualityDisposition||null}),userId]
     );
   }
   await client.query(
-    "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'shipment_event','shipment',$3,$4::jsonb)",
-    [tenantId,userId,shipmentId,JSON.stringify({eventType:input.eventType,coldChainExcursion:eventResult.coldChainExcursion})]
+    "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) "+
+    "VALUES($1,$2,'shipment_event','shipment',$3,$4::jsonb)",
+    [tenantId,userId,shipmentId,JSON.stringify({eventType:input.eventType,coldChainExcursion:eventResult.coldChainExcursion,
+      qualityDisposition:input.qualityDisposition||null,orderStatus,inventoryReconciled})]
   );
-  return { event:rows[0],shipmentStatus:status,coldChainExcursion:eventResult.coldChainExcursion };
+  return {event:events[0],shipmentStatus:status,orderStatus,coldChainExcursion:eventResult.coldChainExcursion,inventoryReconciled};
 }
 
 export async function createMarketObservation(client,input,tenantId) {
