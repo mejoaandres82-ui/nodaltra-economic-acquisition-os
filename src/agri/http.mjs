@@ -84,6 +84,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   }
 
   if (method==="POST" && path==="/api/v1/tenants/register") {
+    if (!requestOriginAllowed(req)) return send(res,403,invalid("Cross-origin authentication request rejected."));
     const input=await readBody(req);
     const secret=input.registrationSecret || req.headers["x-tenant-registration-secret"];
     if (!verifyBootstrapSecret(secret,process.env.SAAS_TENANT_REGISTRATION_SECRET)) return send(res,403,invalid("Tenant registration is disabled or credentials are invalid."));
@@ -98,6 +99,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   }
 
   if (method==="POST" && path==="/api/v1/auth/bootstrap") {
+    if (!requestOriginAllowed(req)) return send(res,403,invalid("Cross-origin authentication request rejected."));
     const input=await readBody(req);
     const secret=input.bootstrapSecret || req.headers["x-bootstrap-secret"];
     if (!verifyBootstrapSecret(secret,process.env.SAAS_BOOTSTRAP_SECRET)) return send(res,403,invalid("Invalid bootstrap credentials."));
@@ -108,6 +110,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   }
 
   if (method==="POST" && path==="/api/v1/auth/login") {
+    if (!requestOriginAllowed(req)) return send(res,403,invalid("Cross-origin authentication request rejected."));
     const input=await readBody(req);
     const login=await loginUser(input,input.password,getPool(),verifyPassword);
     if (!login) return send(res,401,invalid("Email, password or tenant slug is invalid."));
