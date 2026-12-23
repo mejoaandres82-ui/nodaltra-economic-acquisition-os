@@ -5,6 +5,7 @@ export async function bootstrapTenant({ tenantName, tenantSlug, displayName, ema
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(72419031)");
     const existing = await client.query("SELECT 1 FROM saas_tenants LIMIT 1");
     if (existing.rowCount) throw new Error("Initial tenant bootstrap has already been completed.");
     const userEmail = normalizeEmail(email);
@@ -54,16 +55,21 @@ export async function createTenantMember(client, input) {
   if (!["admin","operator","viewer"].includes(role)) throw new Error("Invalid member role.");
   const inserted = await client.query(
     "INSERT INTO saas_users(email,password_hash,display_name) VALUES($1,$2,$3) " +
-    "ON CONFLICT (email) DO UPDATE SET display_name=CASE WHEN EXCLUDED.display_name='' THEN saas_users.display_name ELSE EXCLUDED.display_name END " +
-    "RETURNING id,email,display_name",
+    "ON CONFLICT (email) DO NOTHING RETURNING id,email,display_name",
     [email,passwordHash,String(input.displayName || "").trim()]
   );
+  let member = inserted.rows[0];
+  if (!member) {
+    const existing = await client.query("SELECT id,email,display_name FROM saas_users WHERE lower(email)=lower($1)",[email]);
+    member = existing.rows[0];
+  }
+  if (!member) throw new Error("Unable to resolve the invited account.");
   await client.query(
     "INSERT INTO saas_memberships(tenant_id,user_id,role) VALUES($1,$2,$3) " +
     "ON CONFLICT (tenant_id,user_id) DO UPDATE SET role=EXCLUDED.role",
-    [input.tenantId,inserted.rows[0].id,role]
+    [input.tenantId,member.id,role]
   );
-  return { user:inserted.rows[0],role };
+  return { user:member,role,accountExisted:inserted.rowCount===0 };
 }
 
 export async function dashboard(client) {
@@ -82,6 +88,19 @@ export async function dashboard(client) {
     publishedOffers:offers.rows[0].count,openOrders:orders.rows[0].count,
     activeShipments:shipments.rows[0].count,highRiskLotsRecent:risk.rows[0].count
   };
+}
+
+export async function createProductionSite(client,input,tenantId,userId) {
+  const { rows } = await client.query(
+    "INSERT INTO production_sites(tenant_id,producer_id,name,site_type,state,municipality,locality,latitude,longitude,storage_capacity,storage_capacity_unit) " +
+    "SELECT $1,p.id,$3,$4,$5,$6,$7,$8,$9,$10,$11 FROM producers p WHERE p.id=$2 RETURNING *",
+    [tenantId,input.producerId,String(input.name || "").trim(),input.siteType,String(input.state || "").trim(),
+      String(input.municipality || "").trim(),input.locality || null,input.latitude ?? null,input.longitude ?? null,
+      input.storageCapacity ?? null,input.storageCapacityUnit || null]
+  );
+  if (!rows[0]) throw new Error("Producer not found in this tenant or required site fields are invalid.");
+  await client.query("INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id) VALUES($1,$2,'created','production_site',$3)",[tenantId,userId,rows[0].id]);
+  return rows[0];
 }
 
 export async function listProducers(client) {
@@ -118,6 +137,10 @@ export async function createLot(client, rawInput, tenantId, userId) {
   const producerId = rawInput.producerId;
   const producer = await client.query("SELECT id FROM producers WHERE id=$1",[producerId]);
   if (!producer.rows[0]) throw new Error("Producer not found in this tenant.");
+  if (rawInput.siteId) {
+    const site = await client.query("SELECT id FROM production_sites WHERE id=$1 AND producer_id=$2",[rawInput.siteId,producerId]);
+    if (!site.rows[0]) throw new Error("Production site does not belong to this producer.");
+  }
   const { rows } = await client.query(
     "INSERT INTO production_lots(tenant_id,producer_id,site_id,lot_code,production_kind,commodity,variety_or_breed,unit,planned_quantity,actual_quantity,available_quantity,reserved_quantity,expected_harvest_at,harvested_at,expires_at,shelf_life_days,quality_grade,notes) " +
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *",
@@ -154,9 +177,9 @@ export async function assessLot(client, lotId, input, tenantId, userId) {
   const lot = rows[0];
   if (!lot) return null;
   const assessment = assessLossRisk({
-    productionKind:lot.production_kind,availableQuantity:Number(lot.available_quantity),
+    ...input,productionKind:lot.production_kind,availableQuantity:Number(lot.available_quantity),
     reservedQuantity:Number(lot.reserved_quantity),feedCoverDays:input.feedCoverDays ?? lot.feed_cover_days,
-    mortality30dPct:input.mortality30dPct ?? lot.mortality_30d_pct,...input
+    mortality30dPct:input.mortality30dPct ?? lot.mortality_30d_pct
   });
   const saved = await client.query(
     "INSERT INTO loss_assessments(tenant_id,production_lot_id,model_version,risk_score,risk_level,exposed_quantity,factors,recommended_actions) " +
@@ -211,7 +234,8 @@ export async function createOffer(client,input,tenantId) {
   const { rows } = await client.query(
     "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,minimum_quality,available_from,available_until,delivery_terms,status) " +
     "SELECT $1,l.id,$3,$4,$5,$6,$7,$8,'published' FROM production_lots l " +
-    "WHERE l.id=$2 AND l.available_quantity-l.reserved_quantity >= $3 AND l.status IN ('ready','harvested','stored') RETURNING *",
+    "JOIN producers p ON p.id=l.producer_id AND p.tenant_id=l.tenant_id " +
+    "WHERE l.id=$2 AND p.verification_status='verified' AND l.available_quantity-l.reserved_quantity >= $3 AND l.status IN ('ready','harvested','stored') RETURNING *",
     [tenantId,input.productionLotId,input.quantity,input.unitPriceMxn,input.minimumQuality ?? null,
      input.availableFrom || null,input.availableUntil || null,input.deliveryTerms || null]
   );
@@ -244,7 +268,12 @@ export async function listShipments(client) {
 }
 
 export async function recordShipmentEvent(client,shipmentId,input,tenantId,userId,eventResult) {
-  const shipment = await client.query("SELECT * FROM shipments WHERE id=$1 FOR UPDATE",[shipmentId]);
+  const shipment = await client.query(
+    "SELECT s.*,o.offer_id,f.production_lot_id FROM shipments s " +
+    "JOIN orders o ON o.id=s.order_id AND o.tenant_id=s.tenant_id " +
+    "JOIN offers f ON f.id=o.offer_id AND f.tenant_id=o.tenant_id " +
+    "WHERE s.id=$1 FOR UPDATE OF s",[shipmentId]
+  );
   if (!shipment.rows[0]) return null;
   const { rows } = await client.query(
     "INSERT INTO shipment_events(tenant_id,shipment_id,event_type,latitude,longitude,temperature_c,notes,evidence_url,actor_user_id) " +
@@ -264,6 +293,14 @@ export async function recordShipmentEvent(client,shipmentId,input,tenantId,userI
     "delivered_at=CASE WHEN $1='delivered' THEN now() ELSE delivered_at END,updated_at=now() WHERE id=$2",
     [status,shipmentId]
   );
+  const traceType = eventResult.coldChainExcursion ? "temperature_excursion" :
+    input.eventType === "dispatched" ? "dispatched" : input.eventType === "delivered" ? "received" : null;
+  if (traceType) {
+    await client.query(
+      "INSERT INTO traceability_events(tenant_id,production_lot_id,shipment_id,event_type,payload,actor_user_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)",
+      [tenantId,shipment.rows[0].production_lot_id,shipmentId,traceType,JSON.stringify({eventType:input.eventType,temperatureC:eventResult.temperatureC,coldChainExcursion:eventResult.coldChainExcursion}),userId]
+    );
+  }
   await client.query(
     "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'shipment_event','shipment',$3,$4::jsonb)",
     [tenantId,userId,shipmentId,JSON.stringify({eventType:input.eventType,coldChainExcursion:eventResult.coldChainExcursion})]
