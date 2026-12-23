@@ -1,6 +1,6 @@
 import {
   publishMarketplaceOffer, withdrawMarketplaceOffer, publishMarketplaceDemand, withdrawMarketplaceDemand,
-  listMarketplaceOffers, listMarketplaceDemands, createMarketplaceOrder, listMarketplaceOrders,
+  listMarketplaceOffers, listMarketplaceDemands, listMarketplaceMatches, createMarketplaceOrder, listMarketplaceOrders,
   transitionMarketplaceOrder, acknowledgeMarketplaceCancellation, createMarketplaceShipment, listMarketplaceShipments,
   recordMarketplaceShipmentEvent, reconcileMarketplaceDelivery,
   createMarketplaceSettlement, recordMarketplaceSettlementPayment, listMarketplaceSettlements
