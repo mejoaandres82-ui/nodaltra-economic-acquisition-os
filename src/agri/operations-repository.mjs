@@ -76,7 +76,7 @@ export async function createHarvestEvent(client,input,tenantId,userId) {
   );
   if (input.seasonId) {
     await client.query("UPDATE field_seasons SET status='harvesting',updated_at=now() WHERE id=$1",[input.seasonId]);
-    await client.query("UPDATE production_forecasts SET actual_quantity=$1,error_pct=CASE WHEN expected_quantity>0 THEN (($1-expected_quantity)/expected_quantity)*100 ELSE NULL END WHERE tenant_id=$2 AND season_id=$3 AND id=(SELECT id FROM production_forecasts WHERE tenant_id=$2 AND season_id=$3 ORDER BY generated_at DESC LIMIT 1)",
+    await client.query("UPDATE production_forecasts SET actual_quantity=(SELECT COALESCE(SUM(h.gross_quantity),0) FROM harvest_events h WHERE h.tenant_id=$2 AND h.season_id=$3),error_pct=CASE WHEN expected_quantity>0 THEN (((SELECT COALESCE(SUM(h.gross_quantity),0) FROM harvest_events h WHERE h.tenant_id=$2 AND h.season_id=$3)-expected_quantity)/expected_quantity)*100 ELSE NULL END WHERE tenant_id=$2 AND season_id=$3 AND id=(SELECT id FROM production_forecasts WHERE tenant_id=$2 AND season_id=$3 ORDER BY generated_at DESC LIMIT 1)",
       [balance.grossQuantity,tenantId,input.seasonId]);
   }
   await client.query("INSERT INTO traceability_events(tenant_id,production_lot_id,event_type,payload,actor_user_id) VALUES($1,$2,'harvested',$3::jsonb,$4)",
@@ -128,8 +128,8 @@ export async function generateYieldForecast(client,seasonId,tenantId,userId) {
   const insert=await client.query(
     "INSERT INTO production_forecasts(tenant_id,season_id,forecast_type,method,model_version,expected_quantity,lower_quantity,upper_quantity,unit,data_coverage_score,calibration_status,sample_cycles,source_refs,assumptions) "+
     "VALUES($1,$2,'yield_baseline',$3,$4,$5,$6,$7,'kg',$8,$9,$10,$11::jsonb,$12::jsonb) RETURNING *",
-    [tenantId,seasonId,forecast.method,forecast.modelVersion,forecast.forecast?.expectedQuantityKg??null,
-      forecast.forecast?.lowerQuantityKg??null,forecast.forecast?.upperQuantityKg??null,
+    [tenantId,seasonId,forecast.method,forecast.modelVersion,forecast.expectedQuantityKg??null,
+      forecast.lowerQuantityKg??null,forecast.upperQuantityKg??null,
       Math.min(100,Math.round(yields.length/5*100)),forecast.status==="exploratory"?"exploratory":"insufficient_data",
       yields.length,JSON.stringify([{source:"tenant_harvest_history",municipality:season.municipality,crop:season.crop}]),
       JSON.stringify({explanation:forecast.explanation||"Historical observations are not yet sufficient."})]
@@ -203,7 +203,7 @@ export async function createRegulatoryDocument(client,input,tenantId,userId) {
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11,now()) RETURNING *",
     [tenantId,required(input.entityType,"entityType"),input.entityId,required(input.documentType,"documentType"),
       input.authorityName||null,input.externalReference||null,input.issuedAt||null,input.validUntil||null,
-      input.evidenceUrl||null,input.notes||null,userId]
+      input.evidenceUrl||null,input.notes||null,null]
   );
   return rows[0];
 }
