@@ -231,6 +231,14 @@ function seasonalClimateFeatures(rows, year, cropCycle) {
   };
 }
 
+export function normalizeOfficialWaterModality(value) {
+  const mode=String(value||"").normalize("NFD").replace(/\p{M}/gu,"")
+    .toLowerCase().trim().replace(/\s+/g," ");
+  if(["rainfed","temporal","secano"].includes(mode))return "rainfed";
+  if(["irrigated","riego","irrigado"].includes(mode))return "irrigated";
+  return mode;
+}
+
 function normalizeYieldKgHa(value, unit) {
   const v=Number(value), u=String(unit||"").trim().toLowerCase().replaceAll(" ","").replaceAll("á","a");
   if (!Number.isFinite(v)||v<=0) return null;
@@ -293,7 +301,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
   const rawCropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
   const cropCycles=[...new Set(rawCropCycles.map(normalizeOfficialCropCycle))].sort();
-  const waterModalities=[...new Set(sourceRows.map(row=>normalizeLabel(row.water_modality??row.waterModality??"unspecified")))].sort();
+  const waterModalities=[...new Set(sourceRows.map(row=>normalizeOfficialWaterModality(row.water_modality??row.waterModality??"unspecified")))].sort();
   if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"){
     return {
       status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
