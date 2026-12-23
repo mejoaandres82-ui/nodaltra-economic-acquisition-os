@@ -93,14 +93,20 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     let localBaseline=null;
     let officialYieldRows=0;
     if (crop) {
+      const selectedCycle=input.cropCycle||season?.cycle||null;
+      const selectedWaterModality=input.waterModality||
+        (season?.irrigation_method==="rainfed"?"rainfed":
+          season?.irrigation_method?"irrigated":null);
       const officialRows=await getOfficialMunicipalYields(client,{
-        tenantId:identity.tenantId,municipality:location.municipality,crop
+        tenantId:identity.tenantId,municipality:location.municipality,crop,
+        cropCycle:selectedCycle,waterModality:selectedWaterModality
       });
       officialYieldRows=officialRows.length;
       officialYieldModel=validateRegionalYieldModel(officialRows,climate.records);
       model.yieldModel={
         scope:"municipal_crop",
         crop,
+        selectedCohort:{cropCycle:selectedCycle,waterModality:selectedWaterModality},
         officialRows:officialYieldRows,
         result:officialYieldModel,
         warning:"Modelo municipal experimental; no sustituye un pronóstico de parcela. Sólo se expone si supera validación cronológica frente al baseline."
