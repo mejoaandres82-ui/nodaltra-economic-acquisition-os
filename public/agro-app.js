@@ -279,6 +279,9 @@ submit("payment-form","/api/v1/settlement-payments",num(["amountMxn"]));
 submit("market-form","/api/v1/market-observations",num(["priceMinMxn","priceTypicalMxn","priceMaxMxn"]));
 $("predictive-form").addEventListener("submit",runPredictiveAssessment);
 $("predictive-refresh-runs").addEventListener("click",loadPredictiveRuns);
+$("predictive-municipality-select").addEventListener("change",e=>loadPredictiveCropCatalog(e.target.value));
+$("predictive-crop-select").addEventListener("change",populatePredictiveCycles);
+$("predictive-cycle-select").addEventListener("change",populatePredictiveWater);
 submit("document-form","/api/v1/regulatory-documents");
 
 submit("marketplace-publish-offer-form","/api/v1/marketplace/offers");
