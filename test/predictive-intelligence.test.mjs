@@ -35,7 +35,7 @@ test("NASA POWER connector builds a bounded daily AG request",async()=>{
   let requestedUrl=null;
   const result=await fetchNasaPowerDaily({
     latitude:location.latitude,longitude:location.longitude,
-    startDate:"2024-01-01",endDate:"2024-01-02",
+    elevationM:location.elevationM,startDate:"2024-01-01",endDate:"2024-01-02",
     fetchImpl:async url=>{
       requestedUrl=new URL(url);
       return {ok:true,json:async()=>samplePayload};
@@ -43,6 +43,7 @@ test("NASA POWER connector builds a bounded daily AG request",async()=>{
   });
   assert.equal(requestedUrl.searchParams.get("community"),"AG");
   assert.equal(requestedUrl.searchParams.get("time-standard"),"UTC");
+  assert.equal(requestedUrl.searchParams.get("site-elevation"),String(location.elevationM));
   assert.equal(result.recordCount,2);
   assert.equal(result.provider,"NASA_POWER");
 });
