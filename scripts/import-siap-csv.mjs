@@ -52,12 +52,12 @@ if(dryRun){
   ));
   process.stdout.write(JSON.stringify({
     dryRun:true,file:resolve(file),fileSha256:fileSha,recordCount:records.length,
-    delimiter:delimiter==="\\t"?"TAB":delimiter,headers,
+    delimiter:delimiter.charCodeAt(0)===9?"TAB":delimiter,headers,
     mappingStatus:mapping.mappingStatus||"UNMARKED",
     missingRequiredMappings,
     invalidMappings:invalidMappings.map(([field,header])=>({field,header})),
     mappedColumns:columns,preview
-  },null,2)+"\\n");
+  },null,2)+String.fromCharCode(10));
   process.exit(0);
 }
 if(mapping.mappingStatus!=="VERIFIED_AGAINST_OFFICIAL_DICTIONARY"){
