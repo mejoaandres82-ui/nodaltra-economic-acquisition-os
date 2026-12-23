@@ -144,8 +144,9 @@ export async function generateYieldForecast(client,seasonId,tenantId,userId) {
     "FROM field_seasons fs JOIN production_sites ps ON ps.id=fs.site_id AND ps.tenant_id=fs.tenant_id "+
     "JOIN harvest_events h ON h.season_id=fs.id AND h.tenant_id=fs.tenant_id "+
     "WHERE fs.status='closed' AND lower(fs.crop)=lower($1) AND fs.production_system=$2 AND lower(ps.municipality)=lower($3) AND lower(ps.state)=lower($4) "+
+    "AND fs.cycle IS NOT DISTINCT FROM $5 AND fs.irrigation_method IS NOT DISTINCT FROM $6 AND fs.soil_type IS NOT DISTINCT FROM $7 "+
     "GROUP BY fs.id,fs.area_hectares HAVING COUNT(*) FILTER (WHERE h.unit NOT IN ('kg','ton'))=0",
-    [season.crop,season.production_system,season.municipality,season.state]
+    [season.crop,season.production_system,season.municipality,season.state,season.cycle,season.irrigation_method,season.soil_type]
   );
   const yields=historical.rows.map(row=>Number(row.gross_kg)/Number(row.area_hectares)).filter(v=>Number.isFinite(v)&&v>0);
   const forecast=buildYieldBaseline({areaHectares:season.area_hectares,historicalYieldsKgHa:yields,
