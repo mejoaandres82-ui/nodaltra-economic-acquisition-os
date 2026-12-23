@@ -72,6 +72,14 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       if (season.municipality.toLocaleLowerCase("es-MX")!==location.municipality.toLocaleLowerCase("es-MX")) {
         return fail(send,res,400,"Field season municipality does not match the requested municipality."),true;
       }
+      if(input.cropCycle&&season.cycle&&input.cropCycle!==season.cycle) {
+        return fail(send,res,400,"Selected SIAP crop cycle does not match the selected field season."),true;
+      }
+      const seasonWaterModality=season.irrigation_method==="rainfed"?"rainfed":
+        season.irrigation_method?"irrigated":null;
+      if(input.waterModality&&seasonWaterModality&&input.waterModality!==seasonWaterModality) {
+        return fail(send,res,400,"Selected SIAP water modality does not match the selected field season."),true;
+      }
     }
     const crop=String(input.crop||season?.crop||"").trim().slice(0,100)||null;
     const {startDate,endDate}=dateWindow();
