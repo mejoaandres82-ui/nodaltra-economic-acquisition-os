@@ -1,4 +1,5 @@
 import { matchSupplyToDemand, assessShipmentEvent } from "./domain.mjs";
+import { enqueueAccountingEvent } from "./accounting-connector.mjs";
 
 const writableRoles = new Set(["owner", "admin", "operator"]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -734,6 +735,15 @@ export async function createMarketplaceSettlement(client, input, tenantId, userI
     [order.id,order.seller_tenant_id,order.buyer_tenant_id,gross,deductions,logistics,net]
   );
   await appendOrderEvent(client,order,"settlement_issued",userId,{settlementId:rows[0].id,netAmountMxn:net});
+  await enqueueAccountingEvent(client,{
+    sourceEventKey:"marketplace_settlement:"+rows[0].id,sourceType:"marketplace_settlement",
+    sourceRecordId:rows[0].id,eventType:"agro.marketplace_settlement_issued",
+    occurredAt:rows[0].created_at,transactionDate:String(rows[0].created_at).slice(0,10),
+    description:"Liquidación de venta B2B de producción agropecuaria",amountMxn:gross,
+    metadata:{sourceRecordType:"marketplace_settlement",sourceRecordId:rows[0].id,
+      marketplaceOrderId:order.id,grossAmountMxn:gross,deductionsMxn:deductions,
+      logisticsAmountMxn:logistics,netAmountMxn:net,currencyCode:"MXN"}
+  },tenantId);
   return rows[0];
 }
 
@@ -773,6 +783,17 @@ export async function recordMarketplaceSettlementPayment(client, input, tenantId
     "UPDATE marketplace_settlements SET status=$2,settled_at=CASE WHEN $2='paid' THEN now() ELSE NULL END WHERE id=$1",
     [settlementId,nextStatus]
   );
+  await enqueueAccountingEvent(client,{
+    sourceEventKey:"marketplace_payment:"+rows[0].id,sourceType:"marketplace_settlement_payment",
+    sourceRecordId:rows[0].id,eventType:"agro.marketplace_payment_confirmed",
+    occurredAt:rows[0].paid_at||new Date().toISOString(),
+    transactionDate:String(rows[0].paid_at||new Date().toISOString()).slice(0,10),
+    description:"Pago confirmado de compra B2B agropecuaria",amountMxn:amount,
+    metadata:{sourceRecordType:"marketplace_settlement_payment",sourceRecordId:rows[0].id,
+      settlementId,marketplaceOrderId:settlement.marketplace_order_id,
+      sellerTenantId:settlement.seller_tenant_id,buyerTenantId:settlement.buyer_tenant_id,
+      settlementStatus:nextStatus}
+  },tenantId);
   return {payment:rows[0],settlement:{...settlement,status:nextStatus,settled_at:nextStatus==="paid"?new Date().toISOString():null},
     totalConfirmedMxn:Math.round(paid*100)/100,outstandingMxn:Math.max(0,Math.round((Number(settlement.net_amount_mxn)-paid)*100)/100)};
 }
