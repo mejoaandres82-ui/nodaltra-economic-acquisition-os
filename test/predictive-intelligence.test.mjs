@@ -45,7 +45,7 @@ const metNoSample={
   properties:{
     meta:{updated_at:"2026-12-23T06:00:00Z",units:{air_temperature:"celsius",precipitation_amount:"mm"}},
     timeseries:[
-      {time:"2026-12-23T12:00:00Z",data:{instant:{details:{air_temperature:22,relative_humidity:40,wind_speed:2}},next_1_hours:{details:{precipitation_amount:0.5,probability_of_precipitation:30}}}},
+      {time:"2026-12-23T12:00:00Z",data:{instant:{details:{air_temperature:22,relative_humidity:40,wind_speed:2,cloud_area_fraction:0.5}},next_1_hours:{details:{precipitation_amount:0.5,probability_of_precipitation:30}}}},
       {time:"2026-12-23T13:00:00Z",data:{instant:{details:{air_temperature:24,relative_humidity:38,wind_speed:2.5}},next_1_hours:{details:{precipitation_amount:1.5,probability_of_precipitation:60}}}},
       {time:"2026-12-23T18:00:00Z",data:{instant:{details:{air_temperature:26,relative_humidity:35,wind_speed:3}},next_6_hours:{details:{precipitation_amount:6,probability_of_precipitation:80,air_temperature_min:18,air_temperature_max:28}}}},
       {time:"2026-12-24T04:00:00Z",data:{instant:{details:{air_temperature:19,relative_humidity:60,wind_speed:1.5}},next_6_hours:{details:{precipitation_amount:6,probability_of_precipitation:70,air_temperature_min:16,air_temperature_max:22}}}},
@@ -66,7 +66,22 @@ test("MET Norway parser aggregates variable hourly/six-hour precipitation period
   assert.equal(day24.precipitationMm,4);
   assert.equal(day23.maxTemperatureC,28);
   assert.equal(day23.precipitationProbabilityPct,80);
+  assert.equal(day23.cloudCoverPct,50);
   assert.equal(result.alerts.length,0);
+});
+
+test("MET Norway adapter does not invent sea-level altitude when site elevation is unknown",async()=>{
+  let requestedUrl=null;
+  const result=await fetchMetNoForecast({
+    location:{...location,elevationM:null},contactEmail:"operations@nodaltra.example",
+    now:new Date("2026-12-23T12:00:00Z"),
+    fetchImpl:async url=>{
+      requestedUrl=new URL(url);
+      return {ok:true,status:200,json:async()=>metNoSample};
+    }
+  });
+  assert.equal(result.status,"available");
+  assert.equal(requestedUrl.searchParams.has("altitude"),false);
 });
 
 test("MET Norway forecast adapter requires a contact email and sends an identifying User-Agent",async()=>{
