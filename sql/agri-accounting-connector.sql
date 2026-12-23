@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS accounting_connector_connections (
   token_nonce bytea CHECK (token_nonce IS NULL OR octet_length(token_nonce)=12),
   token_auth_tag bytea CHECK (token_auth_tag IS NULL OR octet_length(token_auth_tag)=16),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  CHECK (status='revoked' OR (token_ciphertext IS NOT NULL AND token_nonce IS NOT NULL AND token_auth_tag IS NOT NULL)),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   last_sync_at timestamptz
@@ -43,8 +44,7 @@ CREATE TABLE IF NOT EXISTS accounting_export_outbox (
   accountant_transaction_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id,source_event_key),
-  CHECK (status='revoked' OR (token_ciphertext IS NOT NULL AND token_nonce IS NOT NULL AND token_auth_tag IS NOT NULL))
+  UNIQUE (tenant_id,source_event_key)
 );
 
 CREATE INDEX IF NOT EXISTS ix_accounting_export_outbox_pending
