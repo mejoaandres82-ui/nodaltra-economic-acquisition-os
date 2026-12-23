@@ -6,10 +6,15 @@ import { resolve } from "node:path";
 import pg from "pg";
 import { detectDelimiter,parseDelimited,rowsToObjects,parseLocaleNumber } from "../src/agri/csv.mjs";
 
-const args=Object.fromEntries(process.argv.slice(2).reduce((all,arg,index,array)=>{
-  if (arg.startsWith("--")) all.push([arg.slice(2),array[index+3]&&!array[index+3].startsWith("--")?array[index+3]:true]);
-  return all;
-},[]));
+const args={};
+const argv=process.argv.slice(2);
+for (let i=0;i<argv.length;i++) {
+  const item=argv[i];
+  if (!item.startsWith("--")) continue;
+  const key=item.slice(2);
+  const value=argv[i+1] && !argv[i+1].startsWith("--") ? argv[++i] : true;
+  args[key]=value;
+}
 const file=args.file;
 const mappingPath=args.mapping;
 if (!file||!mappingPath) {
