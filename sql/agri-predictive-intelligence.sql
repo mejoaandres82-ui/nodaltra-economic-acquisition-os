@@ -64,8 +64,8 @@ CREATE POLICY predictive_model_runs_tenant_isolation ON predictive_model_runs
   WITH CHECK (tenant_id=nodaltra_current_tenant_id());
 
 
--- Short-range weather forecast cache. The data are public; each workspace keeps
--- its own cache rows and request history to respect provider throttling policies.
+-- Short-range weather forecast cache. Public provider data are shared across tenants
+-- by point so multiple workspaces do not exceed the provider's request interval.
 CREATE TABLE IF NOT EXISTS predictive_weather_forecast_cache (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid REFERENCES saas_tenants(id) ON DELETE SET NULL,
@@ -103,8 +103,9 @@ ALTER TABLE predictive_weather_forecast_cache
 ALTER TABLE predictive_weather_forecast_cache
   ADD CONSTRAINT predictive_weather_forecast_cache_location_provider_unique UNIQUE(location_key,provider_code);
 
-CREATE INDEX IF NOT EXISTS predictive_weather_cache_expiry_idx
-  ON predictive_weather_forecast_cache(tenant_id,expires_at);
+DROP INDEX IF EXISTS predictive_weather_cache_expiry_idx;
+CREATE INDEX predictive_weather_cache_expiry_idx
+  ON predictive_weather_forecast_cache(expires_at);
 
 ALTER TABLE predictive_weather_forecast_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE predictive_weather_forecast_cache FORCE ROW LEVEL SECURITY;
