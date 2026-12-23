@@ -119,6 +119,71 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       return send(res,200,{dashboard:await dashboard(client)});
     }
 
+
+    if (method==="GET" && path==="/api/v1/sites") {
+      const {rows}=await client.query(
+        "SELECT s.*,p.display_name AS producer_name FROM production_sites s JOIN producers p ON p.id=s.producer_id AND p.tenant_id=s.tenant_id ORDER BY s.created_at DESC LIMIT 300"
+      );
+      return send(res,200,{sites:rows});
+    }
+    if (method==="GET" && path==="/api/v1/field-seasons") {
+      const {rows}=await client.query(
+        "SELECT fs.*,p.display_name AS producer_name,ps.name AS site_name FROM field_seasons fs "+
+        "JOIN producers p ON p.id=fs.producer_id AND p.tenant_id=fs.tenant_id "+
+        "JOIN production_sites ps ON ps.id=fs.site_id AND ps.tenant_id=fs.tenant_id ORDER BY fs.created_at DESC LIMIT 300"
+      );
+      return send(res,200,{seasons:rows});
+    }
+    if (method==="GET" && path==="/api/v1/buyer-requirements") {
+      const {rows}=await client.query(
+        "SELECT r.*,b.display_name AS buyer_name FROM buyer_requirements r "+
+        "JOIN buyers b ON b.id=r.buyer_id AND b.tenant_id=r.tenant_id ORDER BY r.created_at DESC LIMIT 300"
+      );
+      return send(res,200,{requirements:rows});
+    }
+    if (method==="GET" && path==="/api/v1/orders") {
+      const {rows}=await client.query(
+        "SELECT o.*,b.display_name AS buyer_name,l.commodity,l.unit,p.display_name AS producer_name "+
+        "FROM orders o JOIN buyers b ON b.id=o.buyer_id AND b.tenant_id=o.tenant_id "+
+        "JOIN offers f ON f.id=o.offer_id AND f.tenant_id=o.tenant_id "+
+        "JOIN production_lots l ON l.id=f.production_lot_id AND l.tenant_id=f.tenant_id "+
+        "JOIN producers p ON p.id=l.producer_id AND p.tenant_id=l.tenant_id "+
+        "ORDER BY o.created_at DESC LIMIT 300"
+      );
+      return send(res,200,{orders:rows});
+    }
+    if (method==="GET" && path==="/api/v1/animals") {
+      const {rows}=await client.query(
+        "SELECT a.*,p.display_name AS producer_name,l.commodity AS lot_commodity FROM livestock_animals a "+
+        "JOIN producers p ON p.id=a.producer_id AND p.tenant_id=a.tenant_id "+
+        "LEFT JOIN production_lots l ON l.id=a.production_lot_id AND l.tenant_id=a.tenant_id "+
+        "ORDER BY a.created_at DESC LIMIT 500"
+      );
+      return send(res,200,{animals:rows});
+    }
+    if (method==="GET" && path==="/api/v1/settlements") {
+      const {rows}=await client.query(
+        "SELECT s.*,o.status AS order_status,b.display_name AS buyer_name,"+
+        "COALESCE((SELECT SUM(p.amount_mxn) FROM settlement_payments p WHERE p.settlement_id=s.id AND p.status='confirmed'),0)::numeric AS paid_amount_mxn "+
+        "FROM commercial_settlements s JOIN orders o ON o.id=s.order_id AND o.tenant_id=s.tenant_id "+
+        "JOIN buyers b ON b.id=o.buyer_id AND b.tenant_id=o.tenant_id "+
+        "ORDER BY s.created_at DESC LIMIT 300"
+      );
+      return send(res,200,{settlements:rows});
+    }
+    if (method==="GET" && path==="/api/v1/carriers") {
+      const {rows}=await client.query("SELECT * FROM carrier_profiles ORDER BY created_at DESC LIMIT 300");
+      return send(res,200,{carriers:rows});
+    }
+    if (method==="GET" && path==="/api/v1/freight-quotes") {
+      const {rows}=await client.query("SELECT * FROM freight_quotes ORDER BY created_at DESC LIMIT 300");
+      return send(res,200,{quotes:rows});
+    }
+    if (method==="GET" && path==="/api/v1/regulatory-documents") {
+      const {rows}=await client.query("SELECT * FROM regulatory_documents ORDER BY created_at DESC LIMIT 300");
+      return send(res,200,{documents:rows});
+    }
+
     if (method==="GET" && path==="/api/v1/producers") {
       return send(res,200,{producers:await listProducers(client)});
     }
