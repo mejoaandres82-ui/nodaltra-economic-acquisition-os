@@ -76,7 +76,7 @@ export async function fetchNasaPowerDaily({
   url.searchParams.set("community", "AG");
   url.searchParams.set("longitude", String(lon));
   url.searchParams.set("latitude", String(lat));
-  if (Number.isFinite(Number(elevationM))) url.searchParams.set("site-elevation", String(Number(elevationM)));
+  if (elevationM!==null && elevationM!==undefined && Number.isFinite(Number(elevationM))) url.searchParams.set("site-elevation", String(Number(elevationM)));
   url.searchParams.set("start", compactDate(startDate));
   url.searchParams.set("end", compactDate(endDate));
   url.searchParams.set("format", "JSON");
@@ -99,7 +99,7 @@ export async function fetchNasaPowerDaily({
     fetchedAt: new Date().toISOString(),
     latitude: lat,
     longitude: lon,
-    elevationM: Number.isFinite(Number(elevationM)) ? Number(elevationM) : null,
+    elevationM: elevationM!==null && elevationM!==undefined && Number.isFinite(Number(elevationM)) ? Number(elevationM) : null,
     startDate,
     endDate,
     recordCount: records.length,
