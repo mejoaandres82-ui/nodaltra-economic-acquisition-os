@@ -456,7 +456,7 @@ CREATE TABLE IF NOT EXISTS official_production_statistics (
   CHECK (damaged_area_ha IS NULL OR damaged_area_ha >= 0),
   CHECK (production_volume IS NULL OR production_volume >= 0),
   CHECK (producer_price_mxn IS NULL OR producer_price_mxn >= 0),
-  UNIQUE (tenant_id,source_code,reference_year,row_key)
+  UNIQUE (source_code,reference_year,row_key)
 );
 
 CREATE TABLE IF NOT EXISTS settlement_payments (
