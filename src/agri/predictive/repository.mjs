@@ -126,7 +126,7 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     " SUM(harvested_area_ha) AS harvested_area_ha,"+
     " COUNT(production_volume)::integer AS production_volume_count,"+
     " SUM(production_volume) AS production_volume,"+
-    " COUNT(yield_value)::integer AS yield_count,"+
+    " COUNT(yield_value)::integer AS yield_count,MAX(yield_value) AS single_yield_value,"+
     " SUM(yield_value*harvested_area_ha) AS weighted_yield_sum,"+
     " MIN(source_url) AS source_url,MIN(source_file_sha256) AS source_file_sha256"+
     " FROM official_production_statistics"+
