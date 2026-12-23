@@ -521,7 +521,9 @@ export async function createMarketplaceShipment(client, input, tenantId, userId,
 
 export async function listMarketplaceShipments(client, tenantId) {
   const { rows } = await client.query(
-    "SELECT s.*,o.commodity,o.production_kind,o.quantity,o.unit,o.status AS order_status,o.seller_display_name,o.buyer_display_name " +
+    "SELECT s.*,o.commodity,o.production_kind,o.quantity,o.unit,o.status AS order_status,o.seller_display_name,o.buyer_display_name, " +
+    "(s.seller_tenant_id=$1) AS is_seller,(s.buyer_tenant_id=$1) AS is_buyer, " +
+    "(SELECT e.quality_disposition FROM marketplace_shipment_events e WHERE e.shipment_id=s.id AND e.event_type='delivered' ORDER BY e.occurred_at DESC LIMIT 1) AS receipt_disposition " +
     "FROM marketplace_shipments s JOIN marketplace_orders o ON o.id=s.marketplace_order_id " +
     "WHERE s.seller_tenant_id=$1 OR s.buyer_tenant_id=$1 ORDER BY s.created_at DESC LIMIT 250",
     [tenantId]
