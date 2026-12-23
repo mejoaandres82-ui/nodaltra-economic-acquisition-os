@@ -32,7 +32,8 @@ Las rutas mutables requieren owner/admin/operator; acciones de verificación y a
 - Access token: HMAC SHA-256, issuer/audience, expiración.
 - Navegador: cookie HttpOnly, SameSite=Strict, Secure en producción.
 - Integraciones: Bearer token válido.
-- Mutaciones con cookie: verificación de Origin; no se habilita CORS abierto.
+- Mutaciones autenticadas con cookie: validación ejecutada de Origin same-host; peticiones cookie sin Origin se rechazan. No se habilita CORS abierto.
+- Logout: POST /api/v1/auth/logout expira la cookie sin devolver el token al navegador.
 - Logout: expiración de cookie en navegador.
 
 La sesión actual tiene vida de 12 horas. No se ofrece todavía revocación individual de todos los tokens emitidos; rotar \`SAAS_JWT_SECRET\` invalida todas las sesiones. Añadir rotación, sesiones revocables y MFA antes de operar con datos altamente sensibles.
@@ -48,6 +49,8 @@ El rol de aplicación NO debe tener \`SUPERUSER\`, \`BYPASSRLS\` ni ser propieta
 - \`rolbypassrls = false\`
 - el rol no es propietario de las tablas RLS.
 - el rol sólo tiene los permisos necesarios.
+
+El workflow de CI ejecuta PostgreSQL real y comprueba con tres tenants que los datos privados del productor quedan aislados, las ofertas publicadas son visibles y sólo los dos participantes pueden leer una orden y sus eventos. Repite además las migraciones para verificar idempotencia. Ejecuta también estas pruebas en staging con el rol real de aplicación.
 
 Ejecuta pruebas con tenant A y B:
 1. A no puede leer ni escribir lotes, productores, compradores o eventos privados de B.
