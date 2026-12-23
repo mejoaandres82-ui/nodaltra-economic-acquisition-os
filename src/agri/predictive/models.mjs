@@ -156,8 +156,12 @@ function threeMonthWaterBalanceAnomaly(rows) {
   const values=[...monthly.values()].sort((a,b)=>a.year-b.year||a.month-b.month)
     .map(item=>({
       year:item.year,month:item.month,
-      balance:item.days>=20&&item.precipitation.length>=20&&item.et0.length>=20
-        ?item.precipitation.reduce((x,y)=>x+y,0)-item.et0.reduce((x,y)=>x+y,0):null
+      balance:(()=>{
+        const expectedDays=new Date(Date.UTC(item.year,item.month,0)).getUTCDate();
+        const minimumCoverage=Math.ceil(expectedDays*0.8);
+        return item.days>=minimumCoverage&&item.precipitation.length>=minimumCoverage&&item.et0.length>=minimumCoverage
+          ?item.precipitation.reduce((x,y)=>x+y,0)-item.et0.reduce((x,y)=>x+y,0):null;
+      })()
     }));
   const windows=[];
   for(let i=2;i<values.length;i++){
@@ -202,8 +206,11 @@ function seasonalClimateFeatures(rows, year, cropCycle) {
     if (winter) return (row.year===year-1&&row.month>=11)||(row.year===year&&row.month<=4);
     return row.year===year&&row.month>=from&&row.month<=to;
   });
-  if(selected.length<120)return {precipitationMm:null,referenceEt0Mm:null,gddBase10:null,hotDays35:null};
+  if(selected.length<145)return {precipitationMm:null,referenceEt0Mm:null,gddBase10:null,hotDays35:null};
   const summary=summarizeWindow(selected);
+  if(summary.rainCoveragePct<80||summary.et0CoveragePct<80||summary.gddCoveragePct<80) {
+    return {precipitationMm:null,referenceEt0Mm:null,gddBase10:null,hotDays35:null};
+  }
   return {
     precipitationMm:summary.precipitationMm,
     referenceEt0Mm:summary.referenceEt0Mm,
@@ -377,7 +384,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   const yearly=years.map(year=>{
     const rows=derived.filter(x=>x.year===year&&x.month>=5&&x.month<=10);
     return {year,...summarizeWindow(rows)};
-  }).filter(item=>item.days>=120);
+  }).filter(item=>item.days>=145&&item.rainCoveragePct>=80&&item.et0CoveragePct>=80&&item.gddCoveragePct>=80);
   const completeSeasonYears=yearly.length;
   const annualRain=yearly.map(x=>x.precipitationMm);
   const annualGdd=yearly.map(x=>x.growingDegreeDaysBase10);
