@@ -137,47 +137,65 @@ function quantityInKg(quantity, unit) {
 }
 export function matchSupplyToDemand(lots, requirements) {
   const matches = [];
+  const toComparable = (quantity, fromUnit, toUnit) => {
+    if (fromUnit === toUnit) return Number(quantity);
+    if (fromUnit === "kg" && toUnit === "ton") return Number(quantity) / 1000;
+    if (fromUnit === "ton" && toUnit === "kg") return Number(quantity) * 1000;
+    return null;
+  };
+  const overlaps = (aStart,aEnd,bStart,bEnd) => {
+    const a0=aStart?Date.parse(aStart):null, a1=aEnd?Date.parse(aEnd):null;
+    const b0=bStart?Date.parse(bStart):null, b1=bEnd?Date.parse(bEnd):null;
+    if(a0!==null&&Number.isNaN(a0)||a1!==null&&Number.isNaN(a1)||b0!==null&&Number.isNaN(b0)||b1!==null&&Number.isNaN(b1))return false;
+    if(a1!==null&&b0!==null&&a1<b0)return false;
+    if(b1!==null&&a0!==null&&b1<a0)return false;
+    return true;
+  };
   for (const lot of lots) {
     const available = Number(lot.availableQuantity ?? lot.available_quantity ?? 0) -
       Number(lot.reservedQuantity ?? lot.reserved_quantity ?? 0);
-    if (available <= 0) continue;
+    if (!Number.isFinite(available) || available <= 0) continue;
     for (const req of requirements) {
-      if (String(lot.commodity).trim().toLocaleLowerCase("es-MX") !== String(req.commodity).trim().toLocaleLowerCase("es-MX")) continue;
+      if (String(lot.commodity).toLocaleLowerCase("es-MX") !== String(req.commodity).toLocaleLowerCase("es-MX")) continue;
       if ((lot.productionKind ?? lot.production_kind) !== (req.productionKind ?? req.production_kind)) continue;
       const lotUnit = lot.unit;
       const reqUnit = req.unit;
-      const lotKg = quantityInKg(available, lotUnit);
-      const reqKg = quantityInKg(Number(req.quantity), reqUnit);
-      if (lotUnit !== reqUnit && (lotKg === null || reqKg === null)) continue;
-      const availableComparable = lotUnit === reqUnit ? available : lotKg;
-      const requiredComparable = lotUnit === reqUnit ? Number(req.quantity) : reqKg;
-      if (availableComparable < requiredComparable) continue;
-      const grade = Number(lot.qualityGrade ?? lot.quality_grade ?? 0);
-      const minGrade = Number(req.minimumQuality ?? req.minimum_quality ?? 0);
-      if (minGrade && (!grade || grade < minGrade)) continue;
+      const requiredComparable = toComparable(req.quantity,reqUnit,lotUnit);
+      if (requiredComparable===null || requiredComparable<=0 || available<requiredComparable) continue;
+      const grade = Number(lot.qualityGrade ?? lot.quality_grade ?? NaN);
+      const minGrade = Number(req.minimumQuality ?? req.minimum_quality ?? NaN);
+      if (Number.isFinite(minGrade) && (!Number.isFinite(grade) || grade < minGrade)) continue;
+      if (!overlaps(
+        lot.availableFrom ?? lot.available_from,
+        lot.availableUntil ?? lot.available_until,
+        req.neededFrom ?? req.needed_from,
+        req.neededUntil ?? req.needed_until
+      )) continue;
       const price = Number(lot.unitPriceMxn ?? lot.unit_price_mxn ?? NaN);
       const target = Number(req.targetPriceMxn ?? req.target_price_mxn ?? NaN);
       if (Number.isFinite(target) && Number.isFinite(price) && price > target) continue;
-      const offerFrom=lot.availableFrom ?? lot.available_from;
-      const offerUntil=lot.availableUntil ?? lot.available_until;
-      const neededFrom=req.neededFrom ?? req.needed_from;
-      const neededUntil=req.neededUntil ?? req.needed_until;
-      if (offerUntil && neededFrom && new Date(offerUntil)<new Date(neededFrom)) continue;
-      if (offerFrom && neededUntil && new Date(offerFrom)>new Date(neededUntil)) continue;
-      const dateWindowKnown=Boolean(offerFrom||offerUntil) && Boolean(neededFrom||neededUntil);
-      const priceKnown=Number.isFinite(price);
-      const locationMatch=Boolean(
-        lot.state && req.destinationState && String(lot.state).toLowerCase()===String(req.destinationState).toLowerCase()
-      );
-      const score = clamp(55 + (grade && minGrade ? Math.min(20,(grade-minGrade)*5) : 0) +
-        (priceKnown && Number.isFinite(target) ? 10 : 0) + (dateWindowKnown ? 5 : 0) + (locationMatch ? 5 : 0),0,100);
+      const lotState=String(lot.state ?? lot.state_name ?? "").toLocaleLowerCase("es-MX");
+      const destination=String(req.destinationState ?? req.destination_state ?? "").toLocaleLowerCase("es-MX");
+      const locationMatch=lotState&&destination?lotState===destination:null;
+      const score = clamp(60 +
+        (Number.isFinite(grade)&&Number.isFinite(minGrade)?Math.min(20,Math.max(0,(grade-minGrade)*5)):0) +
+        (Number.isFinite(target)&&Number.isFinite(price)?10:0) +
+        (locationMatch===true?5:0),0,100);
       matches.push({
-        lotId:lot.id,offerId:lot.offerId ?? lot.offer_id ?? null,
-        requirementId:req.id,buyerId:req.buyerId ?? req.buyer_id ?? null,
+        lotId:lot.id ?? lot.lotId,
+        offerId:lot.offerId ?? lot.offer_id ?? lot.id,
+        publicOfferId:lot.publicOfferId ?? lot.public_offer_id ?? lot.id,
+        requirementId:req.id ?? req.requirementId,
+        buyerId:req.buyerId ?? req.buyer_id ?? null,
         buyerName:req.buyerName ?? req.buyer_name ?? null,
-        availableQuantity:available,requestedQuantity:Number(req.quantity),unit:lotUnit,
-        unitPriceMxn:priceKnown?price:null,priceCheckRequired:!priceKnown,
-        dateWindowKnown,locationMatch,matchScore:score
+        publicDemandId:req.publicDemandId ?? req.public_demand_id ?? null,
+        availableQuantity:available,
+        requestedQuantity:requiredComparable,
+        unit:lotUnit,
+        unitPriceMxn:Number.isFinite(price)?price:null,
+        priceCheckRequired:!Number.isFinite(target)||!Number.isFinite(price),
+        locationMatch,
+        matchScore:score
       });
     }
   }
