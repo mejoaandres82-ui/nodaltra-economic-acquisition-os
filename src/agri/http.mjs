@@ -131,7 +131,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       if (!requireRole(identity,adminRoles,send,res)) return;
       if (!uuid.test(producerVerify[1])) return send(res,400,invalid("Invalid producer ID."));
       const input=await readBody(req);
-      if (!input.evidenceUrl || !/^https?:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Verification evidence URL is required."));
+      if (!input.evidenceConfirmed || !input.evidenceUrl || !/^https:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Admin must confirm original producer evidence and provide its URL."));
       const updated=await client.query(
         "UPDATE producers SET verification_status='verified',verification_evidence_url=$2,verified_by=$3,verified_at=now(),updated_at=now() WHERE id=$1 RETURNING *",
         [producerVerify[1],String(input.evidenceUrl).slice(0,1000),identity.userId]
@@ -201,7 +201,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       if (!requireRole(identity,adminRoles,send,res)) return;
       if (!uuid.test(buyerVerify[1])) return send(res,400,invalid("Invalid buyer ID."));
       const input=await readBody(req);
-      if (!input.evidenceUrl || !/^https?:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Verification evidence URL is required."));
+      if (!input.evidenceConfirmed || !input.evidenceUrl || !/^https:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Admin must confirm original buyer evidence and provide its URL."));
       const updated=await client.query(
         "UPDATE buyers SET verification_status='verified',verification_evidence_url=$2,verified_by=$3,verified_at=now(),updated_at=now() WHERE id=$1 RETURNING *",
         [buyerVerify[1],String(input.evidenceUrl).slice(0,1000),identity.userId]
