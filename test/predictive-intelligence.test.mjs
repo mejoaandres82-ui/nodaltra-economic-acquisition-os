@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {deriveYieldUnitFromProductionUnit} from "../src/agri/predictive/siap-normalization.mjs";
 import {parseMetNoForecast,fetchMetNoForecast} from "../src/agri/predictive/metno-forecast.mjs";
-import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel,normalizeOfficialCropCycle} from "../src/agri/predictive/models.mjs";
+import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel,normalizeOfficialCropCycle,normalizeOfficialWaterModality} from "../src/agri/predictive/models.mjs";
 import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory,getOfficialMunicipalYields} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832,coordinateType:"municipal_headquarters"};
@@ -219,6 +219,14 @@ test("published buyer demand aggregation filters active Querétaro demand and pr
   assert.deepEqual(capturedParams[1],["maiz","maiz grano","maiz de grano"]);
 });
 
+test("SIAP water-modality aliases normalize temporal/rainfed and riego/irrigated",()=>{
+  assert.equal(normalizeOfficialWaterModality("Temporal"),"rainfed");
+  assert.equal(normalizeOfficialWaterModality("rainfed"),"rainfed");
+  assert.equal(normalizeOfficialWaterModality("Riego"),"irrigated");
+  assert.equal(normalizeOfficialWaterModality("irrigated"),"irrigated");
+  assert.equal(normalizeOfficialWaterModality("secano"),"rainfed");
+});
+
 test("SIAP cycle aliases normalize PV and OI without mixing crop calendars",()=>{
   assert.equal(normalizeOfficialCropCycle("PV"),"spring_summer");
   assert.equal(normalizeOfficialCropCycle("Primavera-Verano (PV)"),"spring_summer");
@@ -237,6 +245,11 @@ test("SIAP cohort query keeps crop cycle and water modality separate",async()=>{
   assert.ok(sql.includes("DISTINCT ON (reference_year,crop_cycle,water_modality)"));
   assert.ok(sql.includes("CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END"));
   assert.ok(sql.includes("lower(replace(yield_unit"));
+  assert.ok(sql.includes("SUM(yield_value*harvested_area_ha) AS weighted_yield_sum"));
+  assert.ok(sql.includes("MAX(yield_value) AS single_yield_value"));
+  assert.ok(sql.includes("WHEN source_record_count=1 THEN single_yield_value"));
+  assert.ok(sql.includes("harvested_area_count=source_record_count AND harvested_area_ha>0"));
+  assert.ok(sql.includes("COUNT(DISTINCT yield_unit)::integer AS yield_unit_count"));
   assert.deepEqual(params[3],["pv","spring_summer","primavera-verano","primavera verano","primavera-verano (pv)","primavera verano (pv)"]);
   assert.deepEqual(params[4],["rainfed","temporal"]);
 });
