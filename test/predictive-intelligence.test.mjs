@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {parseMetNoForecast,fetchMetNoForecast} from "../src/agri/predictive/metno-forecast.mjs";
-import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
+import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel,normalizeOfficialCropCycle} from "../src/agri/predictive/models.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory,getOfficialMunicipalYields} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832,coordinateType:"municipal_headquarters"};
 const samplePayload={
@@ -191,6 +191,28 @@ test("published buyer demand aggregation filters active Querétaro demand and pr
   assert.ok(capturedSql.includes("needed_until>=current_date"));
   assert.ok(capturedSql.includes("GROUP BY commodity,production_kind,unit,destination_municipality"));
   assert.deepEqual(capturedParams[1],["maiz","maiz grano","maiz de grano"]);
+});
+
+test("SIAP cycle aliases normalize PV and OI without mixing crop calendars",()=>{
+  assert.equal(normalizeOfficialCropCycle("PV"),"spring_summer");
+  assert.equal(normalizeOfficialCropCycle("Primavera-Verano (PV)"),"spring_summer");
+  assert.equal(normalizeOfficialCropCycle("OI"),"autumn_winter");
+  assert.equal(normalizeOfficialCropCycle("Otoño-Invierno"),"autumn_winter");
+  assert.equal(normalizeOfficialCropCycle("Perenne"),"perennial");
+});
+
+test("SIAP cohort query keeps crop cycle and water modality separate",async()=>{
+  let sql="",params=[];
+  const client={query:async(query,args)=>{sql=query;params=args;return {rows:[]};}};
+  await getOfficialMunicipalYields(client,{
+    tenantId:"11111111-1111-4111-8111-111111111111",
+    municipality:"Querétaro",crop:"Maíz",cropCycle:"PV",waterModality:"Temporal"
+  });
+  assert.ok(sql.includes("DISTINCT ON (reference_year,crop_cycle,water_modality)"));
+  assert.ok(sql.includes("CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END"));
+  assert.ok(sql.includes("lower(replace(yield_unit"));
+  assert.deepEqual(params[3],["pv","spring_summer","primavera-verano","primavera verano","primavera-verano (pv)","primavera verano (pv)"]);
+  assert.deepEqual(params[4],["rainfed","temporal"]);
 });
 
 test("SIAP crop aliases map maize grain and bean labels without introducing fodder categories",()=>{
