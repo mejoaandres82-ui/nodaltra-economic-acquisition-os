@@ -121,7 +121,7 @@
               <label>Productor<select name="producerId" id="site-producer-select" required></select></label><label>Nombre del sitio<input name="name" required></label>
               <label>Tipo<select name="siteType"><option value="field">Campo</option><option value="greenhouse">Invernadero</option><option value="ranch">Rancho</option><option value="barn">Establo</option><option value="apiary">Apiario</option><option value="packing">Empaque</option><option value="cold_storage">Cámara fría</option><option value="warehouse">Almacén</option><option value="other">Otro</option></select></label>
               <label>Estado<input name="state" value="Querétaro" required></label><label>Municipio<input name="municipality" required></label><label>Localidad<input name="locality"></label>
-              <label>Latitud<input name="latitude" type="number" step="any"></label><label>Longitud<input name="longitude" type="number" step="any"></label>
+              <label>Latitud<input name="latitude" type="number" step="any"></label><label>Longitud<input name="longitude" type="number" step="any"></label><label>Elevación (m s. n. m.)<input name="elevationM" type="number" min="-500" max="9000" step="1" placeholder="Altitud medida, opcional"></label>
               <div class="form-actions"><button class="button secondary">Guardar sitio</button></div>
             </form>
           </article>
@@ -407,16 +407,14 @@
       <section class="view" id="view-predictive">
         <div class="grid-two">
           <article class="panel">
-            <div class="panel-heading"><div><div class="eyebrow">REGIONAL AGROCLIMATE ENGINE</div><h2>Evaluar condiciones productivas</h2><p class="muted">Historial climático diario de diez años, cálculo ET0 FAO-56, escenarios municipales y recomendaciones trazables.</p></div></div>
+            <div class="panel-heading"><div><div class="eyebrow">REGIONAL AGROCLIMATE ENGINE</div><h2>Evaluar condiciones productivas</h2><p class="muted">Historial climático de treinta años, pronóstico de nueve días, ET0 FAO-56 y cohortes oficiales de rendimiento con controles de validación.</p></div></div>
             <form id="predictive-form" class="form-grid">
               <label>Municipio<select name="municipality" id="predictive-municipality-select" required></select></label>
-              <label>Cultivo para evaluación de rendimiento<input name="crop" placeholder="Ej. Maíz, Frijol (opcional)"></label>
-              <label>Ciclo agrícola (para separar cohortes SIAP)<select name="cropCycle"><option value="">Detectar / exigir selección si hay mezcla</option><option value="spring_summer">Primavera–verano</option><option value="autumn_winter">Otoño–invierno</option><option value="perennial">Perenne</option></select></label>
-              <label>Modalidad hídrica (para separar cohortes SIAP)<select name="waterModality"><option value="">Detectar / exigir selección si hay mezcla</option><option value="rainfed">Temporal</option><option value="irrigated">Riego</option></select></label>
+              <label class="span-two">Cohorte oficial de rendimiento (cultivo, código, variedad, ciclo y modalidad)<select name="cohortKey" id="predictive-cohort-select"><option value="">Solo evaluación climática</option></select></label>
               <label class="span-two">Temporada registrada (opcional)<select name="fieldSeasonId" id="predictive-season-select"><option value="">Solo análisis municipal</option></select></label>
               <div class="form-actions"><button class="button primary">Generar evaluación predictiva</button></div>
             </form>
-            <div class="notice">Las coordenadas actuales representan cabeceras municipales, no parcelas. El resultado no sustituye un pronóstico meteorológico de corto plazo ni una recomendación agronómica específica.</div>
+            <div class="notice">El análisis usa el punto de predio cuando hay GPS; de lo contrario usa una referencia municipal operativa. Si falta altitud medida, declara el proxy usado. Ninguno equivale al polígono completo de la parcela.</div>
           </article>
           <article class="panel">
             <div class="panel-heading"><div><div class="eyebrow">MODEL GOVERNANCE</div><h2>Fuentes y controles</h2></div></div>
@@ -424,7 +422,7 @@
               <div class="source-item"><span class="source-indicator"></span><div><strong>NASA POWER Daily</strong><small>Precipitación, temperatura, humedad, viento y radiación; datos históricos con retraso de publicación.</small></div></div>
               <div class="source-item"><span class="source-indicator"></span><div><strong>FAO-56 Penman–Monteith</strong><small>ET0 de referencia; no es evapotranspiración real del cultivo ni un programa de riego.</small></div></div>
               <div class="source-item"><span class="source-indicator"></span><div><strong>SIAP / SIACON</strong><small>Rendimientos municipales oficiales, solo cuando la serie está importada y tiene unidades verificadas.</small></div></div>
-              <div class="source-item"><span class="source-indicator"></span><div><strong>Backtesting cronológico</strong><small>Prueba con años posteriores; el sistema bloquea el rendimiento si no supera el baseline.</small></div></div>
+              <div class="source-item"><span class="source-indicator"></span><div><strong>MET Norway · pronóstico global</strong><small>Hasta nueve días; requiere METNO_CONTACT_EMAIL y atribución CC BY 4.0.</small></div></div><div class="source-item"><span class="source-indicator"></span><div><strong>Backtesting cronológico</strong><small>Prueba con años posteriores; bloquea el rendimiento si no supera el baseline.</small></div></div>
             </div>
             <div class="notice warning">No se publican predicciones de rendimiento sin datos suficientes y validación fuera de muestra. La plataforma nunca completa datos faltantes con valores inventados.</div>
           </article>
