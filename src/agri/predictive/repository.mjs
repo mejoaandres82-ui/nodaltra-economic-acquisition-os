@@ -57,7 +57,7 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
 function normalizeCropLabel(value) {
   return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
 }
-function officialCropAliases(value) {
+export function officialCropAliases(value) {
   const crop=normalizeCropLabel(value);
   if(["maiz","maiz grano","maiz de grano"].includes(crop)) return ["maiz","maiz grano","maiz de grano"];
   if(["frijol","frijol grano","frijol en grano"].includes(crop)) return ["frijol","frijol grano","frijol en grano"];
