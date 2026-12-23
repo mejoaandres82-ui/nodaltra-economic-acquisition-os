@@ -22,8 +22,7 @@ if (!file||!mappingPath) {
   process.stderr.write("Usage: node scripts/import-siap-csv.mjs --file <csv> --mapping <json>\n");
   process.exit(2);
 }
-const importDatabaseUrl=process.env.SIAP_IMPORT_DATABASE_URL||process.env.DATABASE_URL;
-if (!importDatabaseUrl) throw new Error("SIAP_IMPORT_DATABASE_URL (or DATABASE_URL for local import) is required.");
+const dryRun=args["dry-run"]===true;
 const mapping=JSON.parse(await readFile(resolve(mappingPath),"utf8"));
 const fileBytes=await readFile(resolve(file));
 const csvText=fileBytes.toString("utf8");
@@ -40,16 +39,35 @@ const columns=mapping.columns||{};
 for (const field of ["referenceYear","commodityName"]) {
   if (!columns[field]||!headers.includes(columns[field])) throw new Error("Map "+field+" to an exact CSV header. Available headers: "+headers.join(" | "));
 }
-if (columns.stateCode&&!headers.includes(columns.stateCode)) throw new Error("Mapped stateCode header was not found.");
-if (columns.municipalityCode&&!headers.includes(columns.municipalityCode)) throw new Error("Mapped municipalityCode header was not found.");
-if (columns.productionVolume&&!headers.includes(columns.productionVolume)) throw new Error("Mapped productionVolume header was not found.");
+const invalidMappings=Object.entries(columns).filter(([field,header])=>header&&!headers.includes(header));
+if(invalidMappings.length){
+  throw new Error("Mapped CSV headers not found: "+invalidMappings.map(([field,header])=>field+" -> "+header).join(", ")+". Available headers: "+headers.join(" | "));
+}
 const get=(row,key)=>columns[key]?row[columns[key]]??"":(mapping.constants?.[key]??"");
+if(dryRun){
+  const preview=records.slice(0,5).map(row=>Object.fromEntries(
+    ["referenceYear","stateName","municipalityName","commodityName","cropCycle","waterModality","productionUnit","yieldValue"]
+      .map(field=>[field,columns[field]?row[columns[field]]??null:(mapping.constants?.[field]??null)])
+  ));
+  process.stdout.write(JSON.stringify({
+    dryRun:true,file:resolve(file),fileSha256:fileSha,recordCount:records.length,
+    delimiter:delimiter==="\\t"?"TAB":delimiter,headers,
+    mappingStatus:mapping.mappingStatus||"UNMARKED",
+    mappedColumns:columns,preview
+  },null,2)+"\\n");
+  process.exit(0);
+}
+if(mapping.mappingStatus!=="VERIFIED_AGAINST_OFFICIAL_DICTIONARY"){
+  throw new Error("Import blocked: mappingStatus must be VERIFIED_AGAINST_OFFICIAL_DICTIONARY after comparing every header with the official SIAP dictionary. Run --dry-run first; do not guess column names.");
+}
+const importDatabaseUrl=process.env.SIAP_IMPORT_DATABASE_URL||process.env.DATABASE_URL;
+if(!importDatabaseUrl)throw new Error("SIAP_IMPORT_DATABASE_URL (or DATABASE_URL for local import) is required.");
 const number=(row,key)=>parseLocaleNumber(get(row,key),{
   decimalSeparator:mapping.decimalSeparator||".",
   thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===","?".":",")
 });
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
-  "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality","productionUnit"];
+  "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality","productionUnit","sourceRowNumber"];
 const pool=new pg.Pool({connectionString:importDatabaseUrl,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
 const client=await pool.connect();
 let runId=null,imported=0,skipped=0;
@@ -81,7 +99,8 @@ try {
         varietyOrSpecies:String(get(row,"varietyOrSpecies")).trim()||null,
         cropCycle:String(get(row,"cropCycle")).trim()||null,
         waterModality:String(get(row,"waterModality")).trim()||null,
-        productionUnit:String(get(row,"productionUnit")).trim()||null
+        productionUnit:String(get(row,"productionUnit")).trim()||null,
+        sourceRowNumber:String(get(row,"sourceRowNumber")).trim()||String(row.__rowNumber??"")
       };
       const rowKey=createHash("sha256").update(sourceFields.map(k=>String(fields[k]??"")).join("|")).digest("hex");
       const values=[
