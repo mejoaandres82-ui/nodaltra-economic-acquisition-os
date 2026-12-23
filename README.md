@@ -179,7 +179,7 @@ La rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de intelig
 - `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz", "cropCycle": "spring_summer", "waterModality": "rainfed" }`
 - `GET /api/v1/predictive/runs`
 
-El primer modelo usa datos diarios históricos NASA POWER (cierre mensual), ET0 de referencia FAO-56 y seis recomendaciones regionales. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.
+El primer modelo usa datos diarios históricos NASA POWER (cierre mensual), ET0 de referencia FAO-56 y seis recomendaciones agroclimáticas más una señal comercial B2B publicada. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.
 
 ## Integración NODALTRA Accountant
 
