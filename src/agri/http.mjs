@@ -303,7 +303,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
           "INSERT INTO economic_indicators(tenant_id,source_code,source_url,indicator_code,indicator_name,period,geography,value,unit,published_at) " +
           "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL) " +
           "ON CONFLICT(tenant_id,source_code,indicator_code,period,geography) DO UPDATE SET value=EXCLUDED.value,unit=EXCLUDED.unit,imported_at=now() RETURNING *",
-          [identity.tenantId,item.code,item.sourceUrl,item.indicatorId,series.indicatorName,series.period,series.geography,series.value,series.unit]
+          [null,item.code,item.sourceUrl,item.indicatorId,series.indicatorName,series.period,series.geography,series.value,series.unit]
         );
         imported.push(result.rows[0]);
       }
