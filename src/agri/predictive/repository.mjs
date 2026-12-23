@@ -147,6 +147,8 @@ export async function listOfficialCropCohorts(client,{tenantId,municipality}) {
     "FROM official_production_statistics "+
     "WHERE (tenant_id IS NULL OR tenant_id=$1) AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
     "AND geography_level='municipality' AND production_kind='crop' "+
+    "AND commodity_code IS NOT NULL AND NULLIF(trim(variety_or_species),'') IS NOT NULL "+
+    "AND crop_cycle IS NOT NULL AND water_modality IS NOT NULL "+
     "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
     "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
     "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
