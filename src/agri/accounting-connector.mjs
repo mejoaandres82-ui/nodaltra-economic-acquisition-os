@@ -1,12 +1,16 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-function isoDate(value) {
+export function isoDate(value) {
   if(value instanceof Date) {
     if(!Number.isFinite(value.getTime())) throw new Error("A valid accounting date is required.");
     return value.toISOString().slice(0,10);
   }
   const raw=String(value??"").trim();
-  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return raw;
+  if(raw.length===10 && raw[4]==="-" && raw[7]==="-" && [...raw].every((ch,i)=>[4,7].includes(i)||/[0-9]/.test(ch))) {
+    const parsedDate=new Date(raw+"T00:00:00.000Z");
+    if(!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0,10)!==raw) throw new Error("A valid accounting date is required.");
+    return raw;
+  }
   const parsed=new Date(raw);
   if(!Number.isFinite(parsed.getTime())) throw new Error("A valid accounting date is required.");
   return parsed.toISOString().slice(0,10);
@@ -129,7 +133,7 @@ export async function syncAccountingOutbox(client,tenantId) {
       [event.id,tenantId]);
     try {
       const response=await fetch(accountantUrl,{
-        method:"POST",signal:AbortSignal.timeout(10000),
+        method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
         headers:{"Authorization":"Bearer "+bearer,"Content-Type":"application/json"},
         body:JSON.stringify({
           sourceTenantId:tenantId,externalEventId:event.id,eventType:event.event_type,
