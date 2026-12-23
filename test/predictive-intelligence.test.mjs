@@ -82,6 +82,38 @@ test("MET Norway parser aggregates variable hourly/six-hour precipitation period
   assert.equal(result.alerts.length,0);
 });
 
+test("MET Norway reuses a fresh shared forecast cache even before contact email is configured",async()=>{
+  let calls=0;
+  const now=new Date();
+  const payload={status:"available",provider:"MET_NORWAY_LOCATIONFORECAST_2",forecastDays:[],forecastStart:"2026-12-23",forecastEnd:"2026-12-31"};
+  const client={query:async(sql)=>{
+    assert.ok(sql.startsWith("SELECT payload"));
+    calls++;
+    return {rows:[{
+      payload,fetched_at:new Date(now.getTime()-3600000),
+      expires_at:new Date(now.getTime()+3*3600000),model_updated_at:"2026-12-23T00:00:00Z"
+    }]};
+  }};
+  const result=await getMetNoForecastCached(client,{location,contactEmail:"",now});
+  assert.equal(result.status,"available");
+  assert.equal(result.cache.hit,true);
+  assert.equal(result.cache.stale,undefined);
+  assert.equal(calls,1);
+});
+
+test("MET Norway preserves stale shared weather when refresh is not configured",async()=>{
+  const now=new Date();
+  const payload={status:"available",provider:"MET_NORWAY_LOCATIONFORECAST_2",forecastDays:[]};
+  const client={query:async()=>({rows:[{
+    payload,fetched_at:new Date(now.getTime()-8*3600000),
+    expires_at:new Date(now.getTime()-4*3600000),model_updated_at:"2026-12-23T00:00:00Z"
+  }]})};
+  const result=await getMetNoForecastCached(client,{location,contactEmail:"",now});
+  assert.equal(result.status,"available");
+  assert.equal(result.cache.stale,true);
+  assert.match(result.cache.refreshError,/not configured/i);
+});
+
 test("MET Norway forecast cache is shared across tenants and keyed by point, not altitude",async()=>{
   let cached=null,fetchCalls=0,insertArgs=null;
   const client={query:async(sql,args)=>{
