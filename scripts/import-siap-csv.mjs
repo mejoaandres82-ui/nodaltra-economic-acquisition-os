@@ -83,7 +83,7 @@ try {
     [sourceCode,mapping.sourceUrl,mapping.datasetVersion,mapping.geography||null,mapping.period||null,fileSha,records.length]
   );
   runId=run.rows[0].id;
-  for (const row of records) {
+  for (const [rowIndex,row] of records.entries()) {
     try {
       const referenceYear=Number(get(row,"referenceYear"));
       if (!Number.isInteger(referenceYear)||referenceYear<1980||referenceYear>2100) throw new Error("referenceYear invalid.");
@@ -103,7 +103,7 @@ try {
         cropCycle:String(get(row,"cropCycle")).trim()||null,
         waterModality:String(get(row,"waterModality")).trim()||null,
         productionUnit:String(get(row,"productionUnit")).trim()||null,
-        sourceRowNumber:String(get(row,"sourceRowNumber")).trim()||String(row.__rowNumber??"")
+        sourceRowNumber:String(get(row,"sourceRowNumber")).trim()||String(row.__rowNumber??rowIndex+2)
       };
       const rowKey=createHash("sha256").update(sourceFields.map(k=>String(fields[k]??"")).join("|")).digest("hex");
       const values=[
