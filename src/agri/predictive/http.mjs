@@ -16,7 +16,7 @@ const municipalities=JSON.parse(await readFile(new URL("../../../config/queretar
 const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 const municipalityByName=new Map(municipalities.map(item=>[normalizeMunicipality(item.municipality),item]));
 const normalizeWaterModality=value=>{
-  const label=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+  const label=String(value||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
   if(["rainfed","temporal","secano"].includes(label))return "rainfed";
   if(["irrigated","riego","irrigado"].includes(label))return "irrigated";
   return label;
