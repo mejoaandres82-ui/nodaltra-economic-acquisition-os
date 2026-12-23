@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1018">
+  <meta name="description" content="NODALTRA Agro & Livestock OS">
+  <title>NODALTRA — Agro & Livestock OS</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="auth-shell" class="auth-shell">
+    <section class="auth-brand">
+      <div class="brand-mark">N</div><div class="eyebrow">AGRICULTURAL & LIVESTOCK INTELLIGENCE</div>
+      <h1>La producción<br><em>conectada.</em></h1>
+      <p>Del lote al comprador. Del riesgo a la decisión. Una operación verificable para cada empresa de la cadena agropecuaria.</p>
+      <div class="auth-foot">NODALTRA / AGRO & LIVESTOCK OS <span>QRO · MX</span></div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="eyebrow">WORKSPACE ACCESS</div><h2>Accede a tu operación</h2>
+        <p class="muted">Cada empresa conserva sus productores, inventario, compradores y trazabilidad aislados.</p>
+        <div id="setup-notice" class="notice hidden"></div>
+        <form id="login-form" class="form-stack">
+          <label>Workspace / identificador<input name="tenantSlug" required placeholder="mi-empresa"></label>
+          <label>Correo electrónico<input name="email" type="email" required autocomplete="username"></label>
+          <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="button primary">Entrar al workspace ↗</button>
+        </form>
+        <details id="bootstrap-details" class="auth-details hidden"><summary>Crear el primer workspace</summary>
+          <p class="micro">Sólo está disponible antes del primer tenant. Requiere el secreto inicial del servidor.</p>
+          <form id="bootstrap-form" class="form-stack">
+            <label>Nombre de la empresa<input name="tenantName" required></label>
+            <label>Identificador único<input name="tenantSlug" required pattern="[a-z0-9][a-z0-9-]{2,47}"></label>
+            <label>Nombre del owner<input name="displayName" required></label>
+            <label>Correo electrónico<input name="email" type="email" required></label>
+            <label>Contraseña (12+ caracteres)<input name="password" type="password" minlength="12" required></label>
+            <label>Secreto inicial<input name="bootstrapSecret" type="password" required></label>
+            <button class="button primary">Crear workspace</button>
+          </form>
+        </details>
+        <details id="register-details" class="auth-details hidden"><summary>Registrar otra empresa / workspace</summary>
+          <p class="micro">El administrador debe habilitar el registro con SAAS_TENANT_REGISTRATION_SECRET.</p>
+          <form id="register-form" class="form-stack">
+            <label>Nombre de la empresa<input name="tenantName" required></label>
+            <label>Identificador único<input name="tenantSlug" required pattern="[a-z0-9][a-z0-9-]{2,47}"></label>
+            <label>Nombre del owner<input name="displayName"></label>
+            <label>Correo electrónico<input name="email" type="email" required></label>
+            <label>Contraseña (12+ caracteres o contraseña existente)<input name="password" type="password" minlength="12" required></label>
+            <label>Secreto de registro<input name="registrationSecret" type="password" required></label>
+            <button class="button secondary">Registrar workspace</button>
+          </form>
+        </details>
+        <div id="auth-error" class="error-text" role="alert"></div>
+        <div class="auth-meta"><span class="status-dot"></span> Conexión autenticada · PostgreSQL RLS</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark small-mark">N</div><div><strong>NODALTRA</strong><small>AGRO & LIVESTOCK OS</small></div></div>
+      <div class="tenant-card"><span class="eyebrow">WORKSPACE ACTIVO</span><strong id="tenant-name">—</strong><small id="tenant-role">—</small></div>
+      <nav class="navigation">
+        <span class="nav-caption">OPERACIÓN</span>
+        <button class="nav-link active" data-view="overview">◈ Resumen</button>
+        <button class="nav-link" data-view="producers">⌂ Productores y predios</button>
+        <button class="nav-link" data-view="production">▦ Producción e inventario</button>
+        <button class="nav-link" data-view="losses">⌁ Mermas y riesgos</button>
+        <button class="nav-link" data-view="livestock">♧ Pecuario</button>
+        <span class="nav-caption">MERCADO Y CADENA</span>
+        <button class="nav-link" data-view="buyers">◎ Compradores</button>
+        <button class="nav-link" data-view="market">⇄ Mercado B2B</button>
+        <button class="nav-link" data-view="logistics">⌖ Logística y cobro</button>
+        <span class="nav-caption">INTELIGENCIA</span>
+        <button class="nav-link" data-view="economy">◌ Inteligencia económica</button>
+        <button class="nav-link" data-view="compliance">▤ Documentos y trazabilidad</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="connection"><span class="status-dot"></span><span id="connection-status">Verificando conexión</span></div><button id="logout-button" class="logout-button">Cerrar sesión ↗</button></div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><div><div class="eyebrow" id="view-kicker">CONTROL ROOM / AGROECONOMÍA</div><h1 id="view-title">Resumen operativo</h1><p id="view-subtitle">Visibilidad sobre producción, riesgo, demanda y cumplimiento.</p></div><div class="topbar-right"><div class="date-label"><span class="status-dot"></span> OPERACIÓN ACTIVA</div><div class="avatar" id="user-avatar">N</div></div></header>
+
+      <section class="view active" id="view-overview">
+        <div class="metric-grid">
+          <article class="metric-card"><span>PRODUCTORES</span><strong id="metric-producers">—</strong><small>En este workspace</small></article>
+          <article class="metric-card"><span>LOTES ACTIVOS</span><strong id="metric-lots">—</strong><small>Producción y disponibilidad</small></article>
+          <article class="metric-card"><span>VOLUMEN DISPONIBLE</span><strong id="metric-volume">—</strong><small>Unidades originales</small></article>
+          <article class="metric-card"><span>COMPRADORES</span><strong id="metric-buyers">—</strong><small>Perfiles registrados</small></article>
+          <article class="metric-card"><span>OFERTAS PUBLICADAS</span><strong id="metric-offers">—</strong><small>Oferta comercial</small></article>
+          <article class="metric-card"><span>ÓRDENES ABIERTAS</span><strong id="metric-orders">—</strong><small>Solicitadas / aceptadas</small></article>
+          <article class="metric-card"><span>EMBARQUES ACTIVOS</span><strong id="metric-shipments">—</strong><small>Preparación / tránsito</small></article>
+          <article class="metric-card"><span>LOTES EN RIESGO ALTO</span><strong id="metric-risk">—</strong><small>Últimos 30 días</small></article>
+        </div>
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">CONTROL DE PRODUCCIÓN</div><h2>Atención operativa</h2></div></div><div id="overview-alerts" class="empty-state">Cargando...</div></article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">DATA INTELLIGENCE</div><h2>Fuentes disponibles</h2></div></div><div id="overview-sources" class="source-list">Cargando...</div></article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">ACTIVATION PATH</div><h2>Ruta para activar la operación</h2><p class="muted">No se precargan productores, precios ni inventarios ficticios.</p></div></div>
+          <div class="activation-grid"><div><b>01</b><strong>Productores</strong><small>Identidad, predio y evidencia.</small></div><div><b>02</b><strong>Producción</strong><small>Lotes, ciclos, volúmenes reales.</small></div><div><b>03</b><strong>Mermas</strong><small>Riesgo y pérdida real por separado.</small></div><div><b>04</b><strong>Demanda B2B</strong><small>Compradores, requisitos, ofertas.</small></div><div><b>05</b><strong>Entrega y cobro</strong><small>Transporte, trazabilidad y liquidación.</small></div></div>
+        </article>
+      </section>
+
+      <section class="view" id="view-producers">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">SUPPLY NETWORK</div><h2>Registrar productor</h2><p class="muted">Inicia como no verificado hasta revisión humana.</p></div></div>
+            <form id="producer-form" class="form-grid">
+              <label>Razón social<input name="legalName" required></label><label>Nombre operativo<input name="displayName"></label>
+              <label>Tipo<select name="producerType"><option value="agricultural">Agrícola</option><option value="livestock">Pecuario</option><option value="mixed">Mixto</option></select></label>
+              <label>Estado<input name="state" value="Querétaro" required></label><label>Municipio<input name="municipality" required></label><label>Localidad<input name="locality"></label>
+              <label>Correo<input name="email" type="email"></label><label>Teléfono<input name="phone"></label><label>RFC<input name="taxId"></label>
+              <div class="form-actions"><button class="button primary">Guardar productor</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PRODUCTION SITES</div><h2>Registrar predio o sitio</h2></div></div>
+            <form id="site-form" class="form-grid">
+              <label>Productor<select name="producerId" id="site-producer-select" required></select></label><label>Nombre del sitio<input name="name" required></label>
+              <label>Tipo<select name="siteType"><option value="field">Campo</option><option value="greenhouse">Invernadero</option><option value="ranch">Rancho</option><option value="barn">Establo</option><option value="apiary">Apiario</option><option value="packing">Empaque</option><option value="cold_storage">Cámara fría</option><option value="warehouse">Almacén</option><option value="other">Otro</option></select></label>
+              <label>Estado<input name="state" value="Querétaro" required></label><label>Municipio<input name="municipality" required></label><label>Localidad<input name="locality"></label>
+              <label>Latitud<input name="latitude" type="number" step="any"></label><label>Longitud<input name="longitude" type="number" step="any"></label>
+              <div class="form-actions"><button class="button secondary">Guardar sitio</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">FIRST-PARTY REGISTRY</div><h2>Productores</h2></div><button class="button quiet" data-refresh="producers">Actualizar</button></div><div class="table-wrap"><table><thead><tr><th>Productor</th><th>Tipo</th><th>Ubicación</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="producer-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PRODUCTION FOOTPRINT</div><h2>Predios y sitios</h2></div></div><div class="table-wrap"><table><thead><tr><th>Sitio</th><th>Productor</th><th>Tipo</th><th>Ubicación</th></tr></thead><tbody id="site-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-production">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">FIELD SEASON</div><h2>Temporada de cultivo</h2></div></div>
+            <form id="season-form" class="form-grid">
+              <label>Sitio<select name="siteId" id="season-site-select" required></select></label><label>Productor<select name="producerId" id="season-producer-select" required></select></label>
+              <label>Código de temporada<input name="seasonCode" required></label><label>Cultivo<input name="crop" required></label><label>Variedad<input name="variety"></label>
+              <label>Superficie (ha)<input name="areaHectares" type="number" min="0.0001" step="any" required></label>
+              <label>Ciclo<select name="cycle"><option value="spring_summer">Primavera-verano</option><option value="autumn_winter">Otoño-invierno</option><option value="perennial">Perenne</option><option value="protected">Protegida</option></select></label>
+              <label>Sistema<select name="productionSystem"><option value="open_field">Campo abierto</option><option value="greenhouse">Invernadero</option><option value="shade_house">Malla sombra</option><option value="hydroponic">Hidroponía</option><option value="orchard">Huerto</option><option value="other">Otro</option></select></label>
+              <label>Riego<select name="irrigationMethod"><option value="rainfed">Temporal</option><option value="gravity">Gravedad</option><option value="drip">Goteo</option><option value="sprinkler">Aspersión</option><option value="micro_sprinkler">Microaspersión</option><option value="other">Otro</option></select></label>
+              <label>Siembra<input name="plantedAt" type="date"></label><label>Inicio cosecha<input name="expectedHarvestStart" type="date"></label><label>Fin cosecha<input name="expectedHarvestEnd" type="date"></label>
+              <div class="form-actions"><button class="button primary">Crear temporada</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PRODUCTION LOT</div><h2>Registrar lote</h2><p class="muted">Disponibilidad significa cantidad verificada físicamente.</p></div></div>
+            <form id="lot-form" class="form-grid">
+              <label>Productor<select name="producerId" id="lot-producer-select" required></select></label><label>Predio<select name="siteId" id="lot-site-select"></select></label>
+              <label>Código de lote<input name="lotCode" required></label><label>Tipo<select name="productionKind"><option value="crop">Cultivo</option><option value="livestock">Ganado vivo</option><option value="animal_product">Producto animal</option></select></label>
+              <label>Producto / especie<input name="commodity" required></label><label>Variedad / raza<input name="varietyOrBreed"></label>
+              <label>Unidad<select name="unit"><option value="kg">kg</option><option value="ton">ton</option><option value="piece">pieza</option><option value="head">cabeza</option><option value="liter">litro</option><option value="box">caja</option><option value="crate">huacal</option><option value="dozen">docena</option><option value="hive">colmena</option></select></label>
+              <label>Producción planeada<input name="plannedQuantity" type="number" min="0" step="any"></label><label>Producción real<input name="actualQuantity" type="number" min="0" step="any" value="0"></label>
+              <label>Disponible verificado<input name="availableQuantity" type="number" min="0" step="any" required></label><label>Calidad 1–5<input name="qualityGrade" type="number" min="1" max="5"></label>
+              <label>Cosecha esperada<input name="expectedHarvestAt" type="date"></label><label>Caducidad<input name="expiresAt" type="date"></label>
+              <div class="form-actions"><button class="button primary">Crear lote</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">HARVEST CONTROL</div><h2>Registrar cosecha conciliada</h2><p class="muted">Vendible + rechazado + perdido debe igualar el bruto.</p></div></div>
+          <form id="harvest-form" class="form-grid compact-grid">
+            <label>Lote<select name="productionLotId" id="harvest-lot-select" required></select></label><label>Bruto<input name="grossQuantity" type="number" min="0" step="any" required></label>
+            <label>Vendible<input name="saleableQuantity" type="number" min="0" step="any" required></label><label>Rechazo<input name="rejectedQuantity" type="number" min="0" step="any" value="0"></label>
+            <label>Pérdida<input name="lostQuantity" type="number" min="0" step="any" value="0"></label><label>Unidad<input name="unit" required></label>
+            <label>Método<input name="harvestMethod"></label><label>Evidencia URL<input name="evidenceUrl" type="url"></label>
+            <div class="form-actions"><button class="button secondary">Guardar cosecha</button></div>
+          </form>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LOT INVENTORY</div><h2>Lotes y disponibilidad</h2><button class="button quiet" data-refresh="lots">Actualizar</button></div></div><div class="table-wrap"><table><thead><tr><th>Lote / producto</th><th>Productor</th><th>Estado</th><th>Disponible</th><th>Reservado</th><th>Unidad</th><th>Acción</th></tr></thead><tbody id="lot-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">FIELD SEASONS</div><h2>Temporadas y pronóstico</h2></div></div><div class="table-wrap"><table><thead><tr><th>Temporada</th><th>Cultivo</th><th>Área</th><th>Estado</th><th>Pronóstico</th></tr></thead><tbody id="season-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-losses">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">RISK SCREENING / RULES V1</div><h2>Evaluar riesgo de merma</h2><p class="muted">Puntaje operativo heurístico, no probabilidad estadística.</p></div></div>
+            <form id="risk-form" class="form-grid">
+              <label>Lote<select name="lotId" id="risk-lot-select" required></select></label><label>Días hasta caducidad<input name="daysToExpiry" type="number" step="any"></label>
+              <label>Cobertura de almacenamiento<input name="storageCoverageRatio" type="number" min="0" step="any"></label><label>Demanda comprometida (0–1)<input name="committedDemandRatio" type="number" min="0" max="1" step="any"></label>
+              <label>Retraso de transporte (días)<input name="transportDelayDays" type="number" min="0" step="any"></label><label>Alimento disponible (días)<input name="feedCoverDays" type="number" min="0" step="any"></label>
+              <label>Mortalidad 30 días (%)<input name="mortality30dPct" type="number" min="0" max="100" step="any"></label><div class="form-actions"><button class="button primary">Calcular riesgo</button></div>
+            </form><div id="risk-result" class="inline-result"></div>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">OBSERVED LOSS</div><h2>Registrar pérdida real</h2><p class="muted">Etapa, causa, cantidad y efecto físico separados.</p></div></div>
+            <form id="loss-form" class="form-grid">
+              <label>Lote<select name="productionLotId" id="loss-lot-select" required></select></label><label>Etapa<select name="stage"><option value="preharvest">Pre-cosecha</option><option value="harvest">Cosecha</option><option value="on_farm_handling">Manejo en predio</option><option value="packing">Empaque</option><option value="storage">Almacenamiento</option><option value="transport">Transporte</option><option value="processing">Procesamiento</option><option value="buyer_rejection">Rechazo comprador</option></select></label>
+              <label>Causa<select name="causeCategory"><option value="weather">Clima</option><option value="pest">Plaga</option><option value="disease">Enfermedad</option><option value="water">Agua</option><option value="labour">Mano de obra</option><option value="handling">Manejo</option><option value="quality">Calidad</option><option value="storage">Almacenamiento</option><option value="transport">Transporte</option><option value="market">Mercado</option><option value="theft">Robo</option><option value="other">Otro</option></select></label>
+              <label>Detalle<input name="causeDetail" required></label><label>Cantidad perdida<input name="quantityLost" type="number" min="0.001" step="any" required></label><label>Unidad<input name="unit" required placeholder="Debe coincidir con el lote"></label>
+              <label>Valor estimado MXN<input name="estimatedValueLostMxn" type="number" min="0" step="0.01"></label><label>Disposición<select name="disposition"><option value="unknown">Sin determinar</option><option value="discarded">Desechada</option><option value="composted">Compostada</option><option value="animal_feed">Alimento animal</option><option value="processed">Procesada</option><option value="donated">Donada</option><option value="discounted_sale">Venta con descuento</option><option value="recovered">Recuperada</option></select></label>
+              <label>Impacto en inventario<select name="inventoryImpact"><option value="not_on_hand">No estaba en inventario</option><option value="on_hand">Reducir inventario actual</option></select></label>
+              <label>Evidencia URL<input name="evidenceUrl" type="url"></label><label>Acción correctiva<input name="correctiveAction"></label>
+              <div class="form-actions"><button class="button secondary">Guardar merma</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LOSS MONITOR</div><h2>Alertas de lotes</h2><button class="button quiet" data-refresh="losses">Actualizar</button></div></div><div class="table-wrap"><table><thead><tr><th>Lote</th><th>Productor</th><th>Riesgo</th><th>Score</th><th>Volumen expuesto</th><th>Fecha</th></tr></thead><tbody id="risk-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LOSS REGISTER</div><h2>Pérdidas registradas</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Etapa</th><th>Causa</th><th>Cantidad</th><th>Disposición</th><th>Fecha</th></tr></thead><tbody id="loss-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-livestock">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">HERD & ANIMAL REGISTER</div><h2>Registrar animal</h2></div></div>
+            <form id="animal-form" class="form-grid">
+              <label>Productor<select name="producerId" id="animal-producer-select" required></select></label><label>Lote productivo<select name="productionLotId" id="animal-lot-select"></select></label>
+              <label>Especie<select name="species"><option value="bovine">Bovino</option><option value="porcine">Porcino</option><option value="ovine">Ovino</option><option value="caprine">Caprino</option><option value="poultry">Aves</option><option value="turkey">Pavo</option><option value="bee">Abejas</option><option value="other">Otro</option></select></label>
+              <label>ID oficial<input name="officialIdentifier"></label><label>Sistema<input name="officialIdentifierSystem" placeholder="SINIIGA / otro"></label><label>Raza<input name="breed"></label>
+              <label>Sexo<select name="sex"><option value="unknown">No especificado</option><option value="female">Hembra</option><option value="male">Macho</option></select></label><label>Fecha nacimiento<input name="birthDate" type="date"></label><label>Peso vivo kg<input name="weightKg" type="number" min="0" step="any"></label><label>Ubicación actual<input name="currentLocation"></label>
+              <div class="form-actions"><button class="button primary">Registrar animal</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">HEALTH & BIOSECURITY</div><h2>Evento sanitario</h2><p class="muted">NODALTRA registra; el diagnóstico corresponde al veterinario.</p></div></div>
+            <form id="health-form" class="form-grid">
+              <label>Animal<select name="animalId" id="health-animal-select" required></select></label><label>Evento<select name="eventType"><option value="vaccination">Vacunación</option><option value="treatment">Tratamiento</option><option value="veterinary_visit">Visita veterinaria</option><option value="test_result">Prueba</option><option value="reproductive_event">Reproducción</option><option value="mortality">Mortalidad</option><option value="weight_check">Pesaje</option><option value="other">Otro</option></select></label>
+              <label>Producto / procedimiento<input name="productOrProcedure"></label><label>Ingrediente activo<input name="activeIngredient"></label><label>Dosis<input name="dosage"></label><label>Lote medicamento<input name="batchNumber"></label>
+              <label>Retiro (días)<input name="withdrawalDays" type="number" min="0" step="1"></label><label>Veterinario<input name="veterinarianName"></label><label>Cédula<input name="professionalLicense"></label><label>Resultado / nota<input name="outcome"></label><label>Evidencia URL<input name="evidenceUrl" type="url"></label>
+              <div class="form-actions"><button class="button secondary">Guardar evento</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">ANIMAL TRACEABILITY</div><h2>Animales registrados</h2></div></div><div class="table-wrap"><table><thead><tr><th>Identificador</th><th>Especie</th><th>Productor</th><th>Raza</th><th>Peso</th><th>Estado</th></tr></thead><tbody id="animal-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-buyers">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">BUYER NETWORK</div><h2>Registrar comprador</h2></div></div>
+            <form id="buyer-form" class="form-grid">
+              <label>Razón social<input name="legalName" required></label><label>Nombre operativo<input name="displayName"></label>
+              <label>Tipo<select name="buyerType"><option value="processor">Procesador</option><option value="wholesaler">Mayorista</option><option value="retailer">Retailer</option><option value="distributor">Distribuidor</option><option value="exporter">Exportador</option><option value="institution">Institución</option><option value="other">Otro</option></select></label>
+              <label>Contacto<input name="contactName"></label><label>Correo<input name="email" type="email"></label><label>Teléfono<input name="phone"></label>
+              <label>Estado<input name="state" value="Querétaro" required></label><label>Municipio<input name="municipality" required></label><label>RFC<input name="taxId"></label>
+              <div class="form-actions"><button class="button primary">Guardar comprador</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">DEMAND REGISTRY</div><h2>Capturar requerimiento</h2><p class="muted">Sólo buyers verificados participan en matching.</p></div></div>
+            <form id="demand-form" class="form-grid">
+              <label>Comprador<select name="buyerId" id="demand-buyer-select" required></select></label><label>Producto<input name="commodity" required></label>
+              <label>Tipo<select name="productionKind"><option value="crop">Agrícola</option><option value="livestock">Ganado vivo</option><option value="animal_product">Producto animal</option></select></label>
+              <label>Cantidad<input name="quantity" type="number" min="0.001" step="any" required></label><label>Unidad<select name="unit"><option value="kg">kg</option><option value="ton">ton</option><option value="head">cabeza</option><option value="liter">litro</option><option value="box">caja</option><option value="crate">huacal</option></select></label>
+              <label>Calidad mínima<input name="minimumQuality" type="number" min="1" max="5"></label><label>Precio objetivo MXN<input name="targetPriceMxn" type="number" min="0" step="0.01"></label>
+              <label>Desde<input name="neededFrom" type="date"></label><label>Hasta<input name="neededUntil" type="date"></label><label>Estado destino<input name="destinationState" value="Querétaro" required></label><label>Municipio destino<input name="destinationMunicipality" required></label>
+              <div class="form-actions"><button class="button secondary">Registrar demanda</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">BUYER REGISTRY</div><h2>Compradores</h2></div></div><div class="table-wrap"><table><thead><tr><th>Comprador</th><th>Tipo</th><th>Ubicación</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="buyer-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">OPEN DEMAND</div><h2>Requerimientos</h2></div></div><div class="table-wrap"><table><thead><tr><th>Comprador</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Destino</th><th>Estado</th></tr></thead><tbody id="demand-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-market">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">SELL-SIDE SUPPLY</div><h2>Publicar oferta B2B</h2><p class="muted">Requiere productor verificado y lote listo/cosechado/almacenado.</p></div></div>
+            <form id="offer-form" class="form-grid">
+              <label>Lote<select name="productionLotId" id="offer-lot-select" required></select></label><label>Cantidad<input name="quantity" type="number" min="0.001" step="any" required></label>
+              <label>Precio unitario MXN<input name="unitPriceMxn" type="number" min="0" step="0.01" required></label><label>Calidad mínima<input name="minimumQuality" type="number" min="1" max="5"></label>
+              <label>Desde<input name="availableFrom" type="date"></label><label>Hasta<input name="availableUntil" type="date"></label><label>Términos de entrega<input name="deliveryTerms"></label>
+              <div class="form-actions"><button class="button primary">Publicar oferta</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">MATCH ENGINE</div><h2>Coincidencias</h2><p class="muted">Producto, calidad, cantidad, precio, fechas y destino.</p></div><button class="button quiet" data-refresh="matches">Ejecutar matching</button></div><div id="match-rows" class="match-list"></div></article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PUBLISHED SUPPLY</div><h2>Ofertas</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Estado</th><th>Vigencia</th></tr></thead><tbody id="offer-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">ORDER BOOK</div><h2>Órdenes</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Comprador</th><th>Cantidad</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="order-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-logistics">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">CARRIER NETWORK</div><h2>Registrar transportista</h2></div></div>
+            <form id="carrier-form" class="form-grid">
+              <label>Razón social<input name="legalName" required></label><label>Contacto<input name="contactName"></label><label>Teléfono<input name="phone"></label><label>Correo<input name="email" type="email"></label>
+              <label>Vehículos (coma separada)<input name="vehicleTypesText"></label><label>Regiones (coma separada)<input name="regionsText"></label>
+              <label>Cadena fría<select name="coldChainCapable"><option value="false">No</option><option value="true">Sí, documentada</option></select></label><label>Seguro / póliza<input name="insuranceReference"></label>
+              <div class="form-actions"><button class="button primary">Guardar transportista</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">SHIPMENT PLANNING</div><h2>Crear embarque</h2><p class="muted">La orden debe estar aceptada o confirmada.</p></div></div>
+            <form id="shipment-form" class="form-grid">
+              <label>Orden<select name="orderId" id="shipment-order-select" required></select></label><label>Transportista<input name="carrierName"></label><label>Vehículo<input name="vehicleReference"></label>
+              <label>Salida planeada<input name="plannedDispatchAt" type="datetime-local"></label><label>ETA<input name="estimatedArrivalAt" type="datetime-local"></label>
+              <label>Cadena fría<select name="coldChainRequired"><option value="false">No</option><option value="true">Sí</option></select></label><label>Temp. mínima °C<input name="minTemperatureC" type="number" step="0.1"></label><label>Temp. máxima °C<input name="maxTemperatureC" type="number" step="0.1"></label>
+              <div class="form-actions"><button class="button secondary">Crear embarque</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">TRACK & TRACE</div><h2>Registrar evento logístico</h2><p class="muted">Despacho antes de entrega. Una excursión térmica obliga a revisión.</p></div></div>
+          <form id="shipment-event-form" class="form-grid compact-grid">
+            <label>Embarque<select name="shipmentId" id="shipment-select" required></select></label><label>Evento<select name="eventType"><option value="ready">Listo</option><option value="dispatched">Despachado</option><option value="checkpoint">Punto de control</option><option value="temperature_reading">Lectura de temperatura</option><option value="delay">Retraso</option><option value="incident">Incidente</option><option value="delivered">Entregado</option><option value="cancelled">Cancelado antes de despacho</option></select></label>
+            <label>Temperatura °C<input name="temperatureC" type="number" step="0.1"></label><label>Disposición calidad<select name="qualityDisposition"><option value="">No aplica</option><option value="accepted">Aceptado</option><option value="rejected">Rechazado</option><option value="quarantined">Cuarentena</option></select></label>
+            <label>Evidencia URL<input name="evidenceUrl" type="url"></label><label>Notas<input name="notes"></label><div class="form-actions"><button class="button secondary">Registrar evento</button></div>
+          </form>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">SETTLEMENT CONTROL</div><h2>Liquidación y pago</h2></div></div>
+          <form id="settlement-form" class="form-grid compact-grid">
+            <label>Orden<select name="orderId" id="settlement-order-select" required></select></label><label>Bruto MXN<input name="grossAmountMxn" type="number" min="0" step="0.01" required></label>
+            <label>Deducciones MXN<input name="deductionsMxn" type="number" min="0" step="0.01" value="0"></label><label>Logística MXN<input name="logisticsAmountMxn" type="number" min="0" step="0.01" value="0"></label><label>Fecha esperada<input name="dueAt" type="date"></label>
+            <div class="form-actions"><button class="button primary">Crear liquidación</button></div>
+          </form>
+          <div class="divider-line"></div>
+          <form id="payment-form" class="form-grid compact-grid">
+            <label>Liquidación<select name="settlementId" id="settlement-select" required></select></label><label>Pago recibido MXN<input name="amountMxn" type="number" min="0.01" step="0.01" required></label>
+            <label>Referencia<input name="paymentReference"></label><label>Método<input name="paymentMethod"></label><label>Evidencia URL<input name="evidenceUrl" type="url"></label><div class="form-actions"><button class="button secondary">Registrar pago parcial / total</button></div>
+          </form>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">TRANSPORT & SETTLEMENTS</div><h2>Embarques</h2></div></div><div class="table-wrap"><table><thead><tr><th>Embarque</th><th>Estado</th><th>ETA</th><th>Cadena fría</th></tr></thead><tbody id="shipment-rows"></tbody></table></div><div class="divider-line"></div><div class="table-wrap"><table><thead><tr><th>Comprador</th><th>Bruto</th><th>Pagado</th><th>Neto</th><th>Estado</th></tr></thead><tbody id="settlement-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-economy">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">MARKET OBSERVATION</div><h2>Registrar referencia o cotización</h2><p class="muted">Estadística, referencia mayorista y cotización real no son lo mismo.</p></div></div>
+            <form id="market-form" class="form-grid">
+              <label>Fuente<select name="sourceCode"><option value="SIAP_AGRICULTURE_CLOSE">SIAP histórico agrícola</option><option value="SIAP_LIVESTOCK_CLOSE">SIAP histórico pecuario</option><option value="SNIIM_WHOLESALE_REFERENCE">SNIIM mayorista</option><option value="PRODUCER_QUOTE">Cotización productor</option><option value="BUYER_QUOTE">Cotización comprador</option><option value="INEGI_INPC">INEGI INPC</option></select></label>
+              <label>Producto / especie<input name="commodity" required></label><label>Tipo<select name="productionKind"><option value="crop">Agrícola</option><option value="livestock">Pecuario</option><option value="animal_product">Producto animal</option></select></label>
+              <label>Mercado<input name="marketName"></label><label>Estado<input name="state"></label><label>Fecha observada<input name="observedOn" type="date" required></label>
+              <label>Precio mínimo MXN<input name="priceMinMxn" type="number" min="0" step="0.01"></label><label>Precio típico MXN<input name="priceTypicalMxn" type="number" min="0" step="0.01"></label><label>Precio máximo MXN<input name="priceMaxMxn" type="number" min="0" step="0.01"></label>
+              <label>Unidad<input name="unit" required></label><label>URL de evidencia<input name="sourceUrl" type="url" required></label><div class="form-actions"><button class="button primary">Guardar observación</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">OFFICIAL DATA CONNECTORS</div><h2>INEGI</h2><button class="button quiet" id="refresh-inegi">Verificar conexión</button></div></div><p class="muted">El token y los IDs se configuran en el servidor. No se asumen conectados.</p><div id="inegi-status" class="source-list">Aún no verificado.</div><div class="divider-line"></div><button class="button secondary" id="import-inegi">Importar series configuradas</button><div id="inegi-import-result" class="inline-result"></div></article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PUBLIC STATISTICS</div><h2>Producción oficial SIAP</h2><p class="muted">Datos históricos importados, no inventario actual.</p></div><button class="button quiet" data-refresh="official">Actualizar</button></div><div class="table-wrap"><table><thead><tr><th>Año</th><th>Producto</th><th>Estado / municipio</th><th>Producción</th><th>Rendimiento</th><th>PMR MXN</th><th>Fuente</th></tr></thead><tbody id="official-rows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LOCAL MARKET SIGNALS</div><h2>Observaciones y cotizaciones</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Fuente</th><th>Fecha</th><th>Precio típico</th><th>Unidad</th><th>Mercado</th></tr></thead><tbody id="market-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-compliance">
+        <div class="grid-two">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">REGULATORY REGISTER</div><h2>Registrar documento</h2><p class="muted">NODALTRA guarda referencias; no emite certificados.</p></div></div>
+            <form id="document-form" class="form-grid">
+              <label>Tipo de entidad<select name="entityType"><option value="producer">Productor</option><option value="production_site">Predio</option><option value="production_lot">Lote</option><option value="animal">Animal</option><option value="buyer">Comprador</option><option value="order">Orden</option><option value="shipment">Embarque</option><option value="carrier">Transportista</option></select></label>
+              <label>ID entidad<input name="entityId" required></label><label>Documento<select name="documentType"><option value="producer_registration">Registro productor</option><option value="PGN">PGN</option><option value="SINIIGA">SINIIGA</option><option value="REEMO">REEMO</option><option value="SINAMOPE">SINAMOPE</option><option value="zoosanitary_certificate">Certificado zoosanitario</option><option value="phytosanitary_certificate">Certificado fitosanitario</option><option value="CFDI">CFDI</option><option value="carta_porte">Carta Porte</option><option value="food_safety">Inocuidad</option><option value="water_concession">Concesión de agua</option><option value="land_rights">Tenencia / derechos</option><option value="buyer_contract">Contrato</option><option value="other">Otro</option></select></label>
+              <label>Autoridad / emisor<input name="authorityName"></label><label>Referencia oficial<input name="externalReference"></label><label>Fecha emisión<input name="issuedAt" type="date"></label><label>Vigencia hasta<input name="validUntil" type="date"></label><label>Evidencia URL<input name="evidenceUrl" type="url"></label>
+              <div class="form-actions"><button class="button primary">Guardar documento pendiente</button></div>
+            </form>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">AUDIT & TRACEABILITY</div><h2>Consultar trazabilidad</h2></div></div>
+            <form id="trace-form" class="form-grid compact-grid"><label>Lote<select name="lotId" id="trace-lot-select" required></select></label><div class="form-actions"><button class="button secondary">Consultar eventos</button></div></form><div id="trace-events" class="timeline empty-state">Selecciona un lote.</div>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><div class="eyebrow">DOCUMENT CONTROL</div><h2>Documentos y revisión</h2></div></div><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Entidad</th><th>Referencia</th><th>Vigencia</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="document-rows"></tbody></table></div><div class="divider-line"></div><div class="notice warning">SINIIGA, REEMO, SINAMOPE, certificados y CFDI/Carta Porte deben validarse contra el emisor. Un registro interno no equivale a autorización oficial.</div></article>
+      </section>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <footer class="app-footer">NODALTRA AGRO & LIVESTOCK OS <span>CONTROLLED DATA · TRACEABLE OPERATIONS · MULTI-TENANT</span></footer>
+    </main>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
