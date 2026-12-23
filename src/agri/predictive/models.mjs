@@ -199,10 +199,10 @@ function threeMonthWaterBalanceAnomaly(rows) {
 }
 
 export function normalizeOfficialCropCycle(value) {
-  const cycle=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")
-    .toLowerCase().trim().replace(/\\s+/g," ");
-  if(["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)","primavera-verano (pv)"].includes(cycle)||/\\bpv\\b/.test(cycle))return "spring_summer";
-  if(["oi","autumn_winter","otono-invierno","otono invierno","otono-invierno (oi)","otono invierno (oi)"].includes(cycle)||/\\boi\\b/.test(cycle))return "autumn_winter";
+  const cycle=String(value||"").normalize("NFD").replace(/\p{M}/gu,"")
+    .toLowerCase().trim().replace(/\s+/g," ");
+  if(["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)","primavera-verano (pv)"].includes(cycle)||/\bpv\b/.test(cycle))return "spring_summer";
+  if(["oi","autumn_winter","otono-invierno","otono invierno","otono-invierno (oi)","otono invierno (oi)"].includes(cycle)||/\boi\b/.test(cycle))return "autumn_winter";
   if(["perennial","perenne"].includes(cycle))return "perennial";
   return cycle;
 }
