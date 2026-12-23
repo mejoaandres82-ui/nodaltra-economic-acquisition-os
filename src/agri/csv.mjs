@@ -1,0 +1,71 @@
+export function detectDelimiter(text) {
+  const firstLine=String(text??"").split(/\r?\n/,1)[0]||"";
+  const candidates=[",",";","\t","|"];
+  let best=",",bestCount=-1;
+  for (const delimiter of candidates) {
+    let quoted=false,count=0;
+    for (let i=0;i<firstLine.length;i++) {
+      const ch=firstLine[i];
+      if (ch==='"') {
+        if (quoted && firstLine[i+1]==='"') i++;
+        else quoted=!quoted;
+      } else if (ch===delimiter && !quoted) count++;
+    }
+    if (count>bestCount) { best=delimiter; bestCount=count; }
+  }
+  return best;
+}
+
+export function parseDelimited(text,delimiter=detectDelimiter(text)) {
+  const rows=[];
+  let row=[],field="",quoted=false;
+  const source=String(text??"").replace(/^\uFEFF/,"");
+  for (let i=0;i<source.length;i++) {
+    const ch=source[i];
+    if (quoted) {
+      if (ch==='"' && source[i+1]==='"') { field+='"'; i++; }
+      else if (ch==='"') quoted=false;
+      else field+=ch;
+      continue;
+    }
+    if (ch==='"' && field.length===0) { quoted=true; continue; }
+    if (ch===delimiter) { row.push(field); field=""; continue; }
+    if (ch==="\n" || ch==="\r") {
+      if (ch==="\r" && source[i+1]==="\n") i++;
+      row.push(field); field="";
+      if (row.some(cell=>cell.trim()!=="")) rows.push(row);
+      row=[];
+      continue;
+    }
+    field+=ch;
+  }
+  if (quoted) throw new Error("CSV ended inside a quoted field.");
+  if (field.length>0 || row.length>0) {
+    row.push(field);
+    if (row.some(cell=>cell.trim()!=="")) rows.push(row);
+  }
+  return rows;
+}
+
+export function rowsToObjects(rows) {
+  if (!rows.length) return {headers:[],records:[]};
+  const headers=rows[0].map((value,index)=>String(value??"").trim()||"column_"+(index+1));
+  const records=rows.slice(1).map((values,index)=>{
+    const record={};
+    for (let i=0;i<headers.length;i++) record[headers[i]]=String(values[i]??"").trim();
+    return {...record,__rowNumber:index+2};
+  });
+  return {headers,records};
+}
+
+export function parseLocaleNumber(value,{decimalSeparator=".",thousandsSeparator=decimalSeparator===","?".":","}={}) {
+  const raw=String(value??"").trim();
+  if (!raw) return null;
+  let normalized=raw.replace(/\s/g,"");
+  if (thousandsSeparator) normalized=normalized.split(thousandsSeparator).join("");
+  if (decimalSeparator!==".") normalized=normalized.replace(decimalSeparator,".");
+  if (!/^-?\d+(?:\.\d+)?$/.test(normalized)) throw new Error("Invalid numeric value: "+raw);
+  const number=Number(normalized);
+  if (!Number.isFinite(number)) throw new Error("Non-finite numeric value: "+raw);
+  return number;
+}
