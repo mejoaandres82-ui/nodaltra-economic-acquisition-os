@@ -1267,3 +1267,57 @@ BEGIN
   END LOOP;
 END $$;
 
+
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_order_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE listing public_marketplace_offers%ROWTYPE;
+DECLARE buyer buyers%ROWTYPE;
+DECLARE requirement buyer_requirements%ROWTYPE;
+DECLARE requirement_reserved numeric(14,3);
+DECLARE requirement_fulfilled numeric(14,3);
+BEGIN
+  IF NEW.buyer_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'A marketplace order must be initiated by its buyer tenant.';
+  END IF;
+  IF NEW.seller_tenant_id = NEW.buyer_tenant_id THEN
+    RAISE EXCEPTION 'Cross-tenant marketplace orders require two different workspaces.';
+  END IF;
+  SELECT * INTO listing FROM public_marketplace_offers
+   WHERE tenant_id=NEW.seller_tenant_id AND offer_id=NEW.seller_offer_id
+     AND production_lot_id=NEW.seller_lot_id AND publication_status='published';
+  IF NOT FOUND OR listing.available_quantity < NEW.quantity THEN
+    RAISE EXCEPTION 'Published seller offer is unavailable or has insufficient visible quantity.';
+  END IF;
+  IF NEW.commodity IS DISTINCT FROM listing.commodity
+     OR NEW.production_kind IS DISTINCT FROM listing.production_kind
+     OR NEW.unit IS DISTINCT FROM listing.unit
+     OR NEW.unit_price_mxn IS DISTINCT FROM listing.unit_price_mxn
+     OR NEW.seller_display_name IS DISTINCT FROM listing.producer_display_name THEN
+    RAISE EXCEPTION 'Marketplace order snapshot does not match the published seller offer.';
+  END IF;
+  SELECT * INTO buyer FROM buyers WHERE id=NEW.buyer_id AND tenant_id=NEW.buyer_tenant_id
+    AND verification_status='verified';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Marketplace buyer must be verified.'; END IF;
+  IF NEW.buyer_display_name IS DISTINCT FROM buyer.display_name THEN
+    RAISE EXCEPTION 'Buyer display name does not match the verified buyer record.';
+  END IF;
+  IF NEW.buyer_requirement_id IS NOT NULL THEN
+    SELECT * INTO requirement FROM buyer_requirements
+      WHERE id=NEW.buyer_requirement_id AND tenant_id=NEW.buyer_tenant_id
+        AND buyer_id=NEW.buyer_id AND status='open';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Buyer requirement is not open or does not belong to the buyer.'; END IF;
+    IF requirement.commodity <> NEW.commodity OR requirement.production_kind <> NEW.production_kind THEN
+      RAISE EXCEPTION 'Buyer requirement does not match the marketplace order commodity.';
+    END IF;
+    IF requirement.unit=NEW.unit THEN
+      IF requirement.reserved_quantity+requirement.fulfilled_quantity > requirement.quantity THEN
+        RAISE EXCEPTION 'Buyer requirement reservation exceeds its requested quantity.';
+      END IF;
+    ELSIF NOT ((requirement.unit='kg' AND NEW.unit='ton') OR (requirement.unit='ton' AND NEW.unit='kg')) THEN
+      RAISE EXCEPTION 'Buyer requirement unit cannot be reconciled to the offer unit.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
