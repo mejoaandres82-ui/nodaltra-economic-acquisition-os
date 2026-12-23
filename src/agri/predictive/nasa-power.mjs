@@ -81,6 +81,7 @@ export async function fetchNasaPowerDaily({
     fetchedAt: new Date().toISOString(),
     latitude: lat,
     longitude: lon,
+    elevationM: Number.isFinite(Number(elevationM)) ? Number(elevationM) : null,
     startDate,
     endDate,
     recordCount: records.length,
