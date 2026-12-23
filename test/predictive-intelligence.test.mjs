@@ -83,10 +83,33 @@ test("municipality climate profile emits five evidence-linked recommendations",(
   }
   const result=buildRegionalClimateProfile({records,location,now:new Date("2026-12-23T12:00:00Z")});
   assert.equal(result.status,"limited_data");
-  assert.equal(result.recommendations.length,5);
+  assert.equal(result.recommendations.length,6);
+  assert.equal(result.waterBalanceAnomaly.status,"insufficient_data");
   assert.ok(result.recommendations.every(item=>item.evidence.length>0&&item.action.length>30));
   assert.equal(result.location.coordinateType,"municipal_headquarters");
   assert.ok(result.limitation || result.limitations.length>0);
+});
+
+test("water-balance anomaly compares the same three-month calendar window across at least eight years",()=>{
+  const records=[];
+  for(let year=2016;year<=2025;year++){
+    for(let month=1;month<=12;month++){
+      const days=new Date(Date.UTC(year,month,0)).getUTCDate();
+      const rain=month>=5&&month<=10?2+(year-2016)*0.25:0.2;
+      for(let day=1;day<=days;day++){
+        records.push({
+          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),
+          precipitationMm:rain,temperatureMeanC:22,temperatureMaxC:29,temperatureMinC:15,
+          relativeHumidityPct:55,windSpeed2mMs:1.2,solarRadiationMjm2:19
+        });
+      }
+    }
+  }
+  const result=buildRegionalClimateProfile({records,location});
+  assert.equal(result.recommendations.length,6);
+  assert.equal(result.waterBalanceAnomaly.status,"exploratory");
+  assert.ok(Number.isFinite(result.waterBalanceAnomaly.zScore));
+  assert.ok(result.recommendations.some(item=>item.id==="regional_water_anomaly"));
 });
 
 test("regional yield model refuses to predict from insufficient verified SIAP rows",()=>{
