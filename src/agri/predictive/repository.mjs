@@ -117,19 +117,46 @@ function officialWaterAliases(value) {
 
 export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null}) {
   const {rows}=await client.query(
-    "SELECT DISTINCT ON (reference_year,crop_cycle,water_modality) reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
-    "FROM official_production_statistics "+
-    "WHERE (tenant_id IS NULL OR tenant_id=$1) "+
-    "AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
-    "AND geography_level='municipality' "+
-    "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
-    "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
-    "AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[]) "+
-    "AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[])) "+
-    "AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[])) "+
-    "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
-    "AND lower(replace(yield_unit,' ','')) IN ('kg/ha','kgha-1','kgha^-1','kghectarea','t/ha','ton/ha','ton/ha-1','tha-1','t/ha-1','toneladas/ha','toneladas/hectarea') "+
-    "ORDER BY reference_year ASC,crop_cycle,water_modality,CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END",
+    "WITH cohort_rows AS ("+
+    " SELECT reference_year,crop_cycle,water_modality,source_code,"+
+    " COUNT(*)::integer AS source_record_count,"+
+    " COUNT(DISTINCT yield_unit)::integer AS yield_unit_count,"+
+    " MIN(yield_unit) AS yield_unit,"+
+    " COUNT(harvested_area_ha)::integer AS harvested_area_count,"+
+    " SUM(harvested_area_ha) AS harvested_area_ha,"+
+    " COUNT(production_volume)::integer AS production_volume_count,"+
+    " SUM(production_volume) AS production_volume,"+
+    " COUNT(yield_value)::integer AS yield_count,"+
+    " SUM(yield_value*harvested_area_ha) AS weighted_yield_sum,"+
+    " MIN(source_url) AS source_url,MIN(source_file_sha256) AS source_file_sha256"+
+    " FROM official_production_statistics"+
+    " WHERE (tenant_id IS NULL OR tenant_id=$1)"+
+    " AND source_code IN ('SIAP_AGRICULTURA','SIACON')"+
+    " AND geography_level='municipality'"+
+    " AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro'"+
+    " AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun'))"+
+    " AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[])"+
+    " AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[]))"+
+    " AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[]))"+
+    " AND yield_value IS NOT NULL AND yield_unit IS NOT NULL"+
+    " AND lower(replace(yield_unit,' ','')) IN ('kg/ha','kgha-1','kgha^-1','kghectarea','t/ha','ton/ha','ton/ha-1','tha-1','t/ha-1','toneladas/ha','toneladas/hectarea')"+
+    " GROUP BY reference_year,crop_cycle,water_modality,source_code"+
+    "), municipal_yields AS ("+
+    " SELECT reference_year,crop_cycle,water_modality,source_code,yield_unit,source_url,source_file_sha256,"+
+    " CASE"+
+    " WHEN yield_unit_count<>1 OR yield_count<>source_record_count THEN NULL"+
+    " WHEN source_record_count=1 THEN weighted_yield_sum/NULLIF(harvested_area_ha,0)"+
+    " WHEN harvested_area_count=source_record_count AND harvested_area_ha>0 THEN weighted_yield_sum/harvested_area_ha"+
+    " ELSE NULL END AS yield_value,"+
+    " source_record_count,harvested_area_ha"+
+    " FROM cohort_rows"+
+    ")"+
+    " SELECT DISTINCT ON (reference_year,crop_cycle,water_modality)"+
+    " reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256,"+
+    " source_record_count,harvested_area_ha"+
+    " FROM municipal_yields WHERE yield_value IS NOT NULL"+
+    " ORDER BY reference_year,crop_cycle,water_modality,"+
+    " CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END",
     [tenantId,municipality,officialCropAliases(crop),officialCycleAliases(cropCycle),officialWaterAliases(waterModality)]
   );
   return rows;
