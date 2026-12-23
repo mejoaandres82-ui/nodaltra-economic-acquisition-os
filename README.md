@@ -30,7 +30,7 @@ Implementado en código:
 - Marketplace B2B bilateral implementado: publicación explícita, matching por comprador/vendedor, solicitud, aceptación/rechazo, reservas, confirmación, embarque, recepción, conciliación y liquidación/pagos.
 - Catálogo de fuentes oficiales y mecanismo de importación de CSV SIAP con hash, metadatos y validación explícita de encabezados.
 - Pruebas unitarias de reglas, matching, autenticación, seguridad HTTP, parseo CSV y ciclo B2B.
-- CI con PostgreSQL 16: aplica ambas migraciones dos veces y prueba RLS de tres tenants, visibilidad de oferta pública y acceso bilateral a órdenes/eventos.
+- CI con PostgreSQL 16: audita dependencias, aplica ambas migraciones dos veces y prueba RLS de tres tenants junto al ciclo B2B completo hasta liquidación y pago.
 
 Todavía requiere configuración y validación de campo:
 - Crear la base PostgreSQL y aplicar migraciones.
@@ -45,19 +45,19 @@ Todavía requiere configuración y validación de campo:
 
 - Node.js 22 o superior.
 - PostgreSQL 13 o superior con extensión pgcrypto.
-- Una base de datos de aplicación. El usuario de base de datos no debe ser superusuario ni tener BYPASSRLS.
+- Una base de datos de aplicación. El usuario de runtime no debe ser superusuario, propietario de tablas ni tener BYPASSRLS. Usa una identidad de migración distinta para DDL.
 - Conexión HTTPS en producción.
 
 ## Configuración local
 
 1. Crea una base PostgreSQL para NODALTRA.
 2. Copia .env.agri.example a .env.
-3. Completa DATABASE_URL, SAAS_JWT_SECRET y SAAS_BOOTSTRAP_SECRET con secretos aleatorios independientes. En producción ambos secretos deben tener al menos 32 caracteres.
+3. Completa DATABASE_URL con el login runtime de privilegios mínimos y MIGRATION_DATABASE_URL con un usuario separado que pueda aplicar el DDL. Completa SAAS_JWT_SECRET y SAAS_BOOTSTRAP_SECRET con secretos aleatorios independientes de al menos 32 caracteres. No uses el usuario de migración en el proceso web.
 4. Instala dependencias:
 
        npm install
 
-5. Aplica ambas migraciones dentro de una transacción:
+5. Aplica ambas migraciones dentro de una transacción con la identidad privilegiada de migración:
 
        npm run db:migrate
 
@@ -67,7 +67,7 @@ Todavía requiere configuración y validación de campo:
 
 7. Abre http://localhost:3030.
 
-La ruta GET /api/health informa estado de configuración; no representa que PostgreSQL, proveedores o datos externos estén conectados cuando falten sus credenciales.
+La ruta GET /api/health comprueba una conexión real a PostgreSQL con SELECT 1 y la configuración de secretos SaaS. Devuelve 200 sólo cuando la aplicación está lista y 503 cuando está degradada. Que esté lista no significa que los proveedores de datos oficiales estén conectados.
 
 ## Primer workspace y empresas adicionales
 
