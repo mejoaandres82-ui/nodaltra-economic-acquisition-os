@@ -375,6 +375,7 @@ CREATE TABLE IF NOT EXISTS commercial_settlements (
   evidence_url text,
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,order_id) REFERENCES orders(tenant_id,id) ON DELETE RESTRICT,
   CHECK (net_amount_mxn = gross_amount_mxn - deductions_mxn - logistics_amount_mxn)
 );
@@ -478,6 +479,8 @@ CREATE INDEX IF NOT EXISTS settlement_payments_time_idx
   ON settlement_payments(tenant_id,settlement_id,paid_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS shipments_one_per_order_idx
   ON shipments(tenant_id,order_id);
+CREATE UNIQUE INDEX IF NOT EXISTS settlements_one_per_order_idx
+  ON commercial_settlements(tenant_id,order_id);
 
 DO $
 DECLARE t text;
