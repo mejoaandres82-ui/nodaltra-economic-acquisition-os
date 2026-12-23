@@ -316,7 +316,7 @@ CREATE TABLE IF NOT EXISTS economic_indicators (
   unit text NOT NULL,
   published_at date,
   imported_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id,source_code,indicator_code,period,geography)
+  UNIQUE (source_code,indicator_code,period,geography)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (
