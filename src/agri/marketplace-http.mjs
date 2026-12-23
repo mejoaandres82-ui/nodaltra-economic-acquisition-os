@@ -14,7 +14,7 @@ function allow(identity,send,res) {
   return true;
 }
 
-export async function handleMarketplaceApi({method,path,url,client,identity,readBody,send,res}) {
+export async function handleMarketplaceApi({method,path,url,client,identity,readBody,req,send,res}) {
   if(method==="GET" && path==="/api/v1/marketplace/offers") {
     return send(res,200,{offers:await listMarketplaceOffers(client,{
       commodity:url.searchParams.get("commodity")||undefined,
