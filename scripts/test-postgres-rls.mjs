@@ -370,7 +370,7 @@ try {
   await tenantTransaction(seller.id,async()=>{
     const climate=await client.query(
       "INSERT INTO predictive_climate_cache(tenant_id,location_key,source_code,start_date,end_date,payload,record_count,fetched_at,expires_at) "+
-      "VALUES($1,'20.5934:-100.3899:1832','NASA_POWER_DAILY','1996-11-30','2026-11-30',$2::jsonb,1,now(),now()+interval '30 days') RETURNING id",
+      "VALUES($1,'20.5934:-100.3899','NASA_POWER_DAILY','1996-11-30','2026-11-30',$2::jsonb,1,now(),now()+interval '30 days') RETURNING id",
       [seller.id,JSON.stringify({test:true,records:[]})]
     );
     assert.equal(climate.rowCount,1,"Seller tenant must create its own climate cache.");
@@ -405,7 +405,7 @@ try {
     assert.equal(hiddenClimate.rowCount,0,"Buyer tenant must not read seller climate cache.");
     const sharedWeather=await client.query(
       "SELECT id FROM predictive_weather_forecast_cache WHERE location_key=$1 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2'",
-      ["20.5934:-100.3899:1832"]
+      ["20.5934:-100.3899"]
     );
     assert.equal(sharedWeather.rowCount,1,"Public MET Norway forecast cache must be shared across tenants to honor provider request limits.");
     await client.query("SAVEPOINT predictive_cross_tenant_write");
