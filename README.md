@@ -173,7 +173,7 @@ El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idemp
 
 ## Predictive Agro Intelligence — Querétaro
 
-La rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de inteligencia productiva sin duplicar Network OS. Consulta `docs/predictive-agro-intelligence.md` para investigación, fuentes, límites, validaciones y contratos.
+El módulo Predictive Agro Intelligence agrega una capa de inteligencia productiva sin duplicar Network OS. Consulta `docs/predictive-agro-intelligence.md` para investigación, fuentes, límites, validaciones y contratos.
 
 - `GET /api/v1/predictive/municipalities`
 - `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz", "cropCycle": "spring_summer", "waterModality": "rainfed" }`
