@@ -407,12 +407,12 @@
       <section class="view" id="view-predictive">
         <div class="grid-two">
           <article class="panel">
-            <div class="panel-heading"><div><div class="eyebrow">REGIONAL AGROCLIMATE ENGINE</div><h2>Evaluar condiciones productivas</h2><p class="muted">Historial climático diario de diez años, cálculo ET0 FAO-56, escenarios municipales y recomendaciones trazables.</p></div></div>
+            <div class="panel-heading"><div><div class="eyebrow">REGIONAL AGROCLIMATE ENGINE</div><h2>Evaluar condiciones productivas</h2><p class="muted">Historial climático de treinta años, pronóstico de nueve días, ET0 FAO-56, cohortes oficiales de rendimiento y recomendaciones trazables.</p></div></div>
             <form id="predictive-form" class="form-grid">
               <label>Municipio<select name="municipality" id="predictive-municipality-select" required></select></label>
-              <label>Cultivo para evaluación de rendimiento<input name="crop" placeholder="Ej. Maíz, Frijol (opcional)"></label>
-              <label>Ciclo agrícola (para separar cohortes SIAP)<select name="cropCycle"><option value="">Detectar / exigir selección si hay mezcla</option><option value="spring_summer">Primavera–verano</option><option value="autumn_winter">Otoño–invierno</option><option value="perennial">Perenne</option></select></label>
-              <label>Modalidad hídrica (para separar cohortes SIAP)<select name="waterModality"><option value="">Detectar / exigir selección si hay mezcla</option><option value="rainfed">Temporal</option><option value="irrigated">Riego</option></select></label>
+              <label>Cultivo con histórico oficial<select name="crop" id="predictive-crop-select"><option value="">Solo evaluación climática</option></select></label>
+              <label>Ciclo agrícola (cohorte SIAP)<select name="cropCycle" id="predictive-cycle-select"><option value="">Selecciona cultivo primero</option></select></label>
+              <label>Modalidad hídrica (cohorte SIAP)<select name="waterModality" id="predictive-water-select"><option value="">Selecciona ciclo primero</option></select></label>
               <label class="span-two">Temporada registrada (opcional)<select name="fieldSeasonId" id="predictive-season-select"><option value="">Solo análisis municipal</option></select></label>
               <div class="form-actions"><button class="button primary">Generar evaluación predictiva</button></div>
             </form>
@@ -424,7 +424,7 @@
               <div class="source-item"><span class="source-indicator"></span><div><strong>NASA POWER Daily</strong><small>Precipitación, temperatura, humedad, viento y radiación; datos históricos con retraso de publicación.</small></div></div>
               <div class="source-item"><span class="source-indicator"></span><div><strong>FAO-56 Penman–Monteith</strong><small>ET0 de referencia; no es evapotranspiración real del cultivo ni un programa de riego.</small></div></div>
               <div class="source-item"><span class="source-indicator"></span><div><strong>SIAP / SIACON</strong><small>Rendimientos municipales oficiales, solo cuando la serie está importada y tiene unidades verificadas.</small></div></div>
-              <div class="source-item"><span class="source-indicator"></span><div><strong>Backtesting cronológico</strong><small>Prueba con años posteriores; el sistema bloquea el rendimiento si no supera el baseline.</small></div></div>
+              <div class="source-item"><span class="source-indicator"></span><div><strong>MET Norway · pronóstico global</strong><small>Hasta nueve días; requiere correo de contacto de la empresa y atribución CC BY 4.0.</small></div></div><div class="source-item"><span class="source-indicator"></span><div><strong>Backtesting cronológico</strong><small>Prueba con años posteriores; el sistema bloquea el rendimiento si no supera el baseline.</small></div></div>
             </div>
             <div class="notice warning">No se publican predicciones de rendimiento sin datos suficientes y validación fuera de muestra. La plataforma nunca completa datos faltantes con valores inventados.</div>
           </article>
