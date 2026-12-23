@@ -4,11 +4,28 @@ const CACHE_DAYS = 30;
 const cacheExpiresAt = () => new Date(Date.now()+CACHE_DAYS*86400000);
 const isoDate = date => date.toISOString().slice(0,10);
 
-export function getClimateWindow({now=new Date(),years=10}={}) {
+export function getClimateWindow({now=new Date(),years=30}={}) {
   const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),0));
   const start=new Date(end);
   start.setUTCFullYear(start.getUTCFullYear()-years);
   return {startDate:isoDate(start),endDate:isoDate(end)};
+}
+
+export function splitDateRange(startDate,endDate,maxYears=10) {
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(endDate)||startDate>endDate) {
+    throw new Error("Invalid ISO date range.");
+  }
+  const chunks=[];
+  let cursor=new Date(startDate+"T00:00:00Z");
+  const end=new Date(endDate+"T00:00:00Z");
+  while(cursor<=end) {
+    const next=new Date(cursor);
+    next.setUTCFullYear(next.getUTCFullYear()+maxYears);
+    const chunkEnd=next<=end?next:end;
+    chunks.push({startDate:cursor.toISOString().slice(0,10),endDate:chunkEnd.toISOString().slice(0,10)});
+    cursor=new Date(chunkEnd.getTime()+86400000);
+  }
+  return chunks;
 }
 
 export function makeLocationKey(location) {
@@ -28,14 +45,24 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
     return {...cachedRow.payload,cache:{hit:true,fetchedAt:cachedRow.fetched_at,expiresAt:cachedRow.expires_at}};
   }
   try {
-    const result=await fetchNasaPowerDaily({
-      latitude:location.latitude,longitude:location.longitude,elevationM:location.elevationM,startDate,endDate,fetchImpl
-    });
+    const chunks=splitDateRange(startDate,endDate,10);
+    const results=[];
+    for(const chunk of chunks) {
+      results.push(await fetchNasaPowerDaily({
+        latitude:location.latitude,longitude:location.longitude,elevationM:location.elevationM,
+        startDate:chunk.startDate,endDate:chunk.endDate,fetchImpl
+      }));
+    }
+    const records=results.flatMap(result=>result.records).sort((a,b)=>a.date.localeCompare(b.date));
     const payload={
-      provider:result.provider,sourceUrl:result.sourceUrl,fetchedAt:result.fetchedAt,
-      latitude:result.latitude,longitude:result.longitude,elevationM:result.elevationM,startDate:result.startDate,
-      endDate:result.endDate,recordCount:result.recordCount,parameterMetadata:result.parameterMetadata,
-      records:result.records
+      provider:"NASA_POWER",
+      sourceUrl:results[0]?.sourceUrl||null,
+      sourceUrls:results.map(result=>result.sourceUrl),
+      fetchedAt:new Date().toISOString(),
+      latitude:location.latitude,longitude:location.longitude,elevationM:location.elevationM,
+      startDate,endDate,recordCount:records.length,
+      parameterMetadata:results.map(result=>result.parameterMetadata),
+      records
     };
     const {rows}=await client.query(
       "INSERT INTO predictive_climate_cache(tenant_id,location_key,source_code,start_date,end_date,payload,record_count,fetched_at,expires_at) "+
