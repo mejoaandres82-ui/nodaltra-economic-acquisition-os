@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey,officialCropAliases} from "../src/agri/predictive/repository.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
 const samplePayload={
@@ -112,6 +112,25 @@ test("water-balance anomaly compares the same three-month calendar window across
   assert.equal(result.waterBalanceAnomaly.status,"exploratory");
   assert.ok(Number.isFinite(result.waterBalanceAnomaly.zScore));
   assert.ok(result.recommendations.some(item=>item.id==="regional_water_anomaly"));
+});
+
+test("published buyer demand aggregation filters active Querétaro demand and preserves units",async()=>{
+  let capturedSql="",capturedParams=[];
+  const client={query:async(sql,params)=>{
+    capturedSql=sql;capturedParams=params;
+    return {rows:[{
+      commodity:"Maíz grano",production_kind:"crop",unit:"ton",destination_municipality:"Querétaro",
+      requested_quantity:"12.500",requirement_count:3,buyer_workspace_count:2,
+      target_price_min_mxn:"7500",target_price_max_mxn:"8200",first_needed_from:"2027-01-10",last_needed_until:"2027-01-31"
+    }]};
+  }};
+  const result=await getPublishedDemandSignals(client,{municipality:"Querétaro",crop:"Maíz"});
+  assert.equal(result.length,1);
+  assert.equal(result[0].unit,"ton");
+  assert.ok(capturedSql.includes("publication_status='published'"));
+  assert.ok(capturedSql.includes("needed_until>=current_date"));
+  assert.ok(capturedSql.includes("GROUP BY commodity,production_kind,unit,destination_municipality"));
+  assert.deepEqual(capturedParams[1],["maiz","maiz grano","maiz de grano"]);
 });
 
 test("SIAP crop aliases map maize grain and bean labels without introducing fodder categories",()=>{
