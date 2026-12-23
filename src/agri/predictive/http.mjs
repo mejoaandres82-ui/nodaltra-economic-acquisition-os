@@ -67,6 +67,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
       "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
       "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
+      "AND lower(replace(yield_unit,' ','')) IN ('kg/ha','kgha-1','kgha^-1','kghectarea','t/ha','ton/ha','ton/ha-1','tha-1','t/ha-1','toneladas/ha','toneladas/hectarea') "+
       "GROUP BY commodity_name,crop_cycle,water_modality "+
       "ORDER BY commodity_name,crop_cycle,water_modality",
       [identity.tenantId,location.municipality]
