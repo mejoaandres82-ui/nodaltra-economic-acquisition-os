@@ -22,13 +22,15 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 Implementado en código:
 - Esquema de producción agrícola y pecuaria.
 - Esquema de operación de campo, animales, mermas, inventario, calidad, almacenamiento, logística y liquidaciones.
-- Control de acceso por tenant con tokens firmados, contraseñas scrypt y RLS.
+- Control de acceso por tenant con tokens firmados, contraseñas scrypt, cookie HttpOnly, validación Origin en mutaciones, logout y RLS.
 - APIs versionadas para productores, sitios, lotes, temporadas, buyers, requerimientos, ofertas, órdenes, embarques y fuentes.
 - Motor determinístico de riesgo operativo rules-v1.
 - Forecast histórico descriptivo, bloqueado en insufficient_data si no hay al menos cinco temporadas comparables cerradas.
 - Conciliación de cosecha y reconciliación de inventario al entregar pedidos.
+- Marketplace B2B bilateral implementado: publicación explícita, matching por comprador/vendedor, solicitud, aceptación/rechazo, reservas, confirmación, embarque, recepción, conciliación y liquidación/pagos.
 - Catálogo de fuentes oficiales y mecanismo de importación de CSV SIAP con hash, metadatos y validación explícita de encabezados.
-- Pruebas unitarias de reglas, autenticación y parseo CSV.
+- Pruebas unitarias de reglas, matching, autenticación, seguridad HTTP, parseo CSV y ciclo B2B.
+- CI con PostgreSQL 16: aplica ambas migraciones dos veces y prueba RLS de tres tenants, visibilidad de oferta pública y acceso bilateral a órdenes/eventos.
 
 Todavía requiere configuración y validación de campo:
 - Crear la base PostgreSQL y aplicar migraciones.
@@ -72,16 +74,18 @@ La ruta GET /api/health informa estado de configuración; no representa que Post
 El primer tenant sólo puede crearse una vez:
 - POST /api/v1/auth/bootstrap
 - El cuerpo incluye tenantName, tenantSlug, displayName, email, password y bootstrapSecret.
-- La API devuelve el token de acceso del owner inicial.
+- La API establece una cookie HttpOnly; el token no se expone al JavaScript del navegador.
 
 Para permitir workspaces adicionales:
 - Configura SAAS_TENANT_REGISTRATION_SECRET fuera de Git.
 - Usa POST /api/v1/tenants/register con registrationSecret.
 - Si el email ya tiene usuario en NODALTRA, el registro requiere la contraseña existente y añade un nuevo membership sin reemplazar su contraseña.
 
-Login:
+Login y sesión:
 - POST /api/v1/auth/login con tenantSlug, email y password.
-- Envía el token en Authorization: Bearer accessToken para las rutas privadas.
+- El navegador conserva la sesión mediante cookie HttpOnly, SameSite=Strict y Secure en producción; al recargar, GET /api/v1/auth/me restaura el workspace.
+- POST /api/v1/auth/logout expira la cookie. Las mutaciones autenticadas con cookie requieren Origin del mismo host.
+- Los clientes de integración pueden usar Authorization: Bearer con un token válido.
 - Los roles son owner, admin, operator y viewer.
 
 ## Migraciones y aislamiento
@@ -96,7 +100,7 @@ Los conjuntos estadísticos oficiales se comparten como referencias entre tenant
 
 ## API principal
 
-Todas las rutas /api/v1 privadas exigen Bearer token, excepto endpoints de configuración/fuentes y los flujos de onboarding.
+Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bearer token, excepto endpoints de configuración/fuentes y los flujos de onboarding.
 
 | Área | Rutas principales |
 |---|---|
@@ -107,7 +111,8 @@ Todas las rutas /api/v1 privadas exigen Bearer token, excepto endpoints de confi
 | Mermas y riesgo | POST /api/v1/lots/:id/risk, GET /api/v1/loss-alerts, GET/POST /api/v1/loss-incidents |
 | Inventario y calidad | POST /api/v1/storage-assets, GET/POST /api/v1/inventory-movements, POST /api/v1/quality-inspections |
 | Pecuario | POST /api/v1/animals, POST /api/v1/animals/:id/health-events, POST /api/v1/animals/:id/movements |
-| Buyers y marketplace | GET/POST /api/v1/buyers, POST /api/v1/demand, GET /api/v1/matches, GET/POST /api/v1/offers, POST /api/v1/orders, PATCH /api/v1/orders/:id |
+| Buyers y marketplace interno | GET/POST /api/v1/buyers, POST /api/v1/demand, GET /api/v1/matches, GET/POST /api/v1/offers, POST /api/v1/orders, PATCH /api/v1/orders/:id |
+| Marketplace interempresa | GET/POST /api/v1/marketplace/offers, GET/POST /api/v1/marketplace/demands, GET /api/v1/marketplace/matches, GET/POST /api/v1/marketplace/orders, PATCH /api/v1/marketplace/orders/:id, POST /api/v1/marketplace/shipments, POST /api/v1/marketplace/shipments/:id/events, POST /api/v1/marketplace/shipments/:id/reconcile-delivery, GET/POST /api/v1/marketplace/settlements, POST /api/v1/marketplace/settlement-payments |
 | Logística y pagos | POST /api/v1/carriers, POST /api/v1/freight-quotes, POST /api/v1/shipments, POST /api/v1/shipments/:id/events, POST /api/v1/settlements, POST /api/v1/settlement-payments |
 | Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |
 
@@ -158,7 +163,8 @@ La marca validated_by_authority debe asignarse sólo después de revisar el regi
 
 Ejecuta:
 - npm run check: syntax-check de módulos JavaScript.
-- npm test: suite completa de pruebas.
-- npm run test:agri: pruebas del dominio Agro/SaaS/datos.
+- npm test: pruebas unitarias de dominio, operaciones, matching, auth, HTTP y CSV.
+- npm run db:migrate: aplica los esquemas agrícolas/pecuarios.
+- npm run test:postgres: prueba aislamiento RLS y marketplace contra PostgreSQL real.
 
-El pipeline de GitHub ejecuta estas mismas comprobaciones en cada push de la rama y en PRs contra main.
+El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idempotencia) y ejecuta las pruebas multi-tenant. Esto valida el esquema en CI; la base administrada de staging/producción, los secretos, backups y conectores externos siguen siendo configuración del entorno.
