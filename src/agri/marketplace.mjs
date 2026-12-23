@@ -587,6 +587,16 @@ export async function recordMarketplaceShipmentEvent(client, shipmentId, input, 
       input.qualityDisposition||null,String(input.notes||"").slice(0,2000)||null,input.evidenceUrl||null,userId]
   );
 
+  if (tenantId===shipment.buyer_tenant_id && eventType==="delivered" && input.qualityDisposition==="accepted") {
+    const buyerOrderResult = await client.query(
+      "SELECT * FROM marketplace_orders WHERE id=$1 AND buyer_tenant_id=$2 FOR UPDATE",
+      [shipment.order_id,tenantId]
+    );
+    const buyerOrder = buyerOrderResult.rows[0];
+    if (!buyerOrder) throw new Error("Buyer workspace cannot reconcile its own requirement for this order.");
+    if (buyerOrder.buyer_requirement_id) await adjustBuyerRequirement(client,buyerOrder,"fulfill");
+  }
+
   if (tenantId===shipment.seller_tenant_id) {
     if (eventType==="ready") {
       await client.query("UPDATE marketplace_shipments SET status='ready',updated_at=now() WHERE id=$1",[id]);
@@ -661,7 +671,6 @@ export async function reconcileMarketplaceDelivery(client, shipmentId, tenantId,
   );
   if (!offer.rowCount || !lot.rowCount) throw new Error("Seller physical inventory or reservation does not reconcile to the delivered quantity.");
 
-  if (record.buyer_requirement_id) await adjustBuyerRequirement(client,record,"fulfill");
   await client.query(
     "UPDATE marketplace_shipments SET status='delivered',delivered_at=$2,receipt_confirmed_at=$2,updated_at=now() WHERE id=$1",
     [id,receipt.rows[0].occurred_at]
