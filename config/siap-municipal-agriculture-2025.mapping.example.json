@@ -30,5 +30,6 @@
     "yieldValue": "rendimiento",
     "producerPriceMxn": "precio",
     "productionValueMxn": "valorproduccion"
-  }
+  },
+  "mappingStatus": "EXAMPLE_ONLY_VERIFY_2025_CSV_HEADERS_AND_OFFICIAL_DATA_DICTIONARY_BEFORE_IMPORT"
 }
