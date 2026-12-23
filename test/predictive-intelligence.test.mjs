@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey} from "../src/agri/predictive/repository.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
 const samplePayload={
@@ -110,6 +110,24 @@ test("water-balance anomaly compares the same three-month calendar window across
   assert.equal(result.waterBalanceAnomaly.status,"exploratory");
   assert.ok(Number.isFinite(result.waterBalanceAnomaly.zScore));
   assert.ok(result.recommendations.some(item=>item.id==="regional_water_anomaly"));
+});
+
+test("SIAP crop aliases map maize grain and bean labels without introducing fodder categories",()=>{
+  assert.deepEqual(officialCropAliases("Maíz"),["maiz","maiz grano","maiz de grano"]);
+  assert.deepEqual(officialCropAliases("Fríjol grano"),["frijol","frijol grano","frijol en grano"]);
+  assert.deepEqual(officialCropAliases("Maíz forrajero"),["maiz forrajero"]);
+});
+
+test("regional yield model refuses mixed crop cycles and water modalities",()=>{
+  const rows=[
+    {reference_year:2020,yield_value:3000,yield_unit:"kg/ha",crop_cycle:"spring_summer",water_modality:"rainfed"},
+    {reference_year:2021,yield_value:3100,yield_unit:"kg/ha",crop_cycle:"autumn_winter",water_modality:"irrigated"}
+  ];
+  const result=validateRegionalYieldModel(rows,[]);
+  assert.equal(result.status,"insufficient_data");
+  assert.equal(result.prediction,null);
+  assert.deepEqual(result.availableCohorts.cropCycles,["autumn_winter","spring_summer"]);
+  assert.deepEqual(result.availableCohorts.waterModalities,["irrigated","rainfed"]);
 });
 
 test("regional yield model refuses to predict from insufficient verified SIAP rows",()=>{
