@@ -23,7 +23,7 @@ The first deployed scope is **municipal agroclimatic screening for all 18 munici
 
 - Version: `qro-climate-screen-v1`
 - Inputs: NASA POWER daily observations, municipal-headquarters coordinates and approximate altitude.
-- Outputs: monthly rainfall and ET0 climatology; recent rainfall and atmospheric-demand summaries; base-10 growing-degree-days; general hot/frost-day counts; five evidence-linked recommendations.
+- Outputs: monthly rainfall and ET0 climatology; recent rainfall and atmospheric-demand summaries; base-10 growing-degree-days; general hot/frost-day counts; six evidence-linked recommendations.
 - The 35 °C and 0 °C thresholds are generic exposure counters, **not crop-specific damage thresholds**.
 - FAO-56 ET0 uses daily mean relative humidity (RH2M) as an approximation where maximum/minimum relative humidity are unavailable. Do not use it as a farm irrigation prescription without local station and soil-water validation.
 - This model is a regional historical/reanalysis screening layer, not a short-range weather forecast or parcel-level soil-moisture measurement.
@@ -42,7 +42,7 @@ The first deployed scope is **municipal agroclimatic screening for all 18 munici
 
 ## Six evidence-based recommendations
 
-The regional engine emits five recommendations for every municipality (the priority and evidence status can vary with local observations):
+The regional engine emits six recommendations for every municipality (the priority and evidence status can vary with local observations):
 
 1. **Align planting decisions to the observed rainy-season onset and climatology.** Use local rainfall patterns, but confirm effective soil moisture before planting. Do not convert a state-wide average date into a fixed instruction.
 2. **Screen water stress using rainfall versus atmospheric demand.** Compare recent rainfall with reference ET0, then verify root-zone soil moisture and irrigation availability. Do not translate rainfall minus ET0 directly into litres or irrigation hours.
@@ -102,6 +102,6 @@ No Sentinel-2 time-series ingestion, SoilGrids raster extraction, SMN station as
 - NASA missing-value sentinels are stored as null.
 - Cached climate observations carry provider URL, retrieval date and requested period.
 - All model runs and climate cache rows are tenant-isolated by PostgreSQL RLS.
-- Five recommendations are returned with evidence codes and actions.
+- Six recommendations are returned with evidence codes and actions.
 - Model validation fails closed and omits projection when the sample or holdout gate fails.
 - Municipal, tenant farm-history and parcel-level observations remain separate data scopes.
