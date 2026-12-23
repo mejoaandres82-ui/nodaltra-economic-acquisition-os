@@ -16,7 +16,7 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 8. Logística: transportistas, cotizaciones, embarques, puntos de control, incidentes de temperatura y prueba de entrega.
 9. Inteligencia económica: SIAP (histórico de producción), SNIIM (referencias mayoristas), INEGI (contexto de inflación), cotizaciones reales de productores/compradores.
 10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.
-11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, seis recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.
+11. Inteligencia predictiva Querétaro: perfil agroclimático NASA POWER/FAO-56, seis recomendaciones regionales, pronóstico global de nueve días MET Norway, señal de demanda B2B y modelo municipal de rendimiento con compuertas de validación temporal.
 
 ## Estado funcional de esta rama
 
@@ -180,6 +180,10 @@ La rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de intelig
 - `GET /api/v1/predictive/runs`
 
 El primer modelo usa datos diarios históricos NASA POWER (ventana móvil de 30 años, cierre mensual), ET0 de referencia FAO-56 y seis recomendaciones agroclimáticas más una señal comercial B2B publicada. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.
+
+## Predictive Agro Intelligence — Querétaro
+
+La evaluación predictiva se abre desde **Agroclima predictivo**. Usa los endpoints `/api/v1/predictive/municipalities`, `/api/v1/predictive/crop-catalog` y `/api/v1/predictive/assess`. La ruta está documentada en `docs/predictive-agro-intelligence.md`. MET Norway requiere `METNO_CONTACT_EMAIL`; el rendimiento municipal requiere datos SIAP importados, cohorte ciclo/modalidad verificada y compuertas de backtesting aprobadas. El archivo de mapeo SIAP es un ejemplo no verificado hasta inspeccionar el CSV oficial 2025.
 
 ## Integración NODALTRA Accountant
 
