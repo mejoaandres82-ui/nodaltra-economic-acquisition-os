@@ -253,8 +253,21 @@ function predictRidge(model, features) {
  * Validation is chronological (last years held out), never a random row split.
  */
 export function validateRegionalYieldModel(rawRows, climateRows) {
+  const sourceRows=rawRows||[];
+  const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+  const cropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
+  const waterModalities=[...new Set(sourceRows.map(row=>normalizeLabel(row.water_modality??row.waterModality??"unspecified")))].sort();
+  if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"){
+    return {
+      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      trainingRows:0,distinctYears:0,prediction:null,
+      availableCohorts:{cropCycles,waterModalities},
+      reason:"Las observaciones SIAP mezclan o no identifican ciclo agrícola y modalidad hídrica. Selecciona una sola cohorte (ciclo + temporal/riego); no se entrenan juntos rendimientos agronómicamente distintos."
+    };
+  }
+  const cohort={cropCycle:cropCycles[0],waterModality:waterModalities[0]};
   const usable=[];
-  for (const row of rawRows||[]) {
+  for (const row of sourceRows) {
     const year=Number(row.reference_year??row.referenceYear);
     const yieldKgHa=normalizeYieldKgHa(row.yield_value??row.yieldValue,row.yield_unit??row.yieldUnit);
     if (!Number.isInteger(year)||yieldKgHa===null) continue;
@@ -287,7 +300,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const promoted=mae<baselineMae*0.9&&r2!==null&&r2>0&&meanBiasPct!==null&&meanBiasPct<=20;
   if (!promoted) return {
     status:"not_promoted",method:"ridge_regression_climate_yield_v1",trainingRows:training.length,
-    validationRows:holdout.length,distinctYears:years.length,validationStartYear,metrics:{maeKgHa:Number(mae.toFixed(1)),
+    validationRows:holdout.length,distinctYears:years.length,validationStartYear,cohort,metrics:{maeKgHa:Number(mae.toFixed(1)),
       rmseKgHa:Number(rmse.toFixed(1)),baselineMaeKgHa:Number(baselineMae.toFixed(1)),
       r2:Number(r2?.toFixed(3)??"NaN"),meanBiasPct:Number(meanBiasPct?.toFixed(2)??"NaN")},
     prediction:null,reason:"El modelo no superó el baseline de mediana histórica con el margen de seguridad requerido; no se publica una predicción de rendimiento."
@@ -300,7 +313,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const residualP80=quantile(errors.map(Math.abs),0.8)||mae;
   return {
     status:"validated_experimental",method:"ridge_regression_climate_yield_v1",
-    trainingRows:usable.length,validationRows:holdout.length,distinctYears:years.length,validationStartYear,
+    trainingRows:usable.length,validationRows:holdout.length,distinctYears:years.length,validationStartYear,cohort,
     metrics:{maeKgHa:Number(mae.toFixed(1)),rmseKgHa:Number(rmse.toFixed(1)),
       baselineMaeKgHa:Number(baselineMae.toFixed(1)),r2:Number(r2.toFixed(3)),meanBiasPct:Number(meanBiasPct.toFixed(2))},
     prediction:{expectedYieldKgHa:Number(prediction.toFixed(1)),
