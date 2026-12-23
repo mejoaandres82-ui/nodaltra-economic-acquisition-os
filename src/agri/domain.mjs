@@ -44,7 +44,7 @@ export function validateProductionLot(input) {
 
 const clamp = (n, min=0, max=100) => Math.max(min, Math.min(max, n));
 function riskBand(score) {
-  if (score >= 75) return "critical";
+  if (score >= 70) return "critical";
   if (score >= 55) return "high";
   if (score >= 30) return "moderate";
   return "low";
@@ -210,7 +210,7 @@ export function validateMarketObservation(input) {
   const min = input.priceMinMxn === null || input.priceMinMxn === undefined ? null : nonNegative(input.priceMinMxn,"priceMinMxn");
   const typical = input.priceTypicalMxn === null || input.priceTypicalMxn === undefined ? null : nonNegative(input.priceTypicalMxn,"priceTypicalMxn");
   const max = input.priceMaxMxn === null || input.priceMaxMxn === undefined ? null : nonNegative(input.priceMaxMxn,"priceMaxMxn");
-  if (min !== null && max !== null && min > max) throw new Error("priceMinMxn cannot exceed priceMaxMxn.");
+  if (min !== null && max !== null && min > max) throw new Error("priceMinMxn must be between min and max (minimum cannot exceed maximum).");
   if (typical !== null && ((min !== null && typical < min) || (max !== null && typical > max))) throw new Error("priceTypicalMxn must be between min and max.");
   const sourceClass = normalizeText(input.sourceClass,"sourceClass",{max:40});
   if (!["official_statistical","public_reference","producer_quote","buyer_quote","operator_verified"].includes(sourceClass)) throw new Error("Unsupported sourceClass.");
