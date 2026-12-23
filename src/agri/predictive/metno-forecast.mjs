@@ -32,7 +32,12 @@ function nextLocalMidnightUtc(ms){
 function intervalFor(entry){
   for(const [name,hours] of PERIODS){
     const details=entry?.data?.[name]?.details;
-    if(details&&Object.keys(details).length){
+    if(details&&(
+      finite(details.precipitation_amount)||
+      finite(details.probability_of_precipitation)||
+      finite(details.air_temperature_min)||
+      finite(details.air_temperature_max)
+    )){
       return {name,hours,details};
     }
   }
@@ -73,11 +78,9 @@ export function parseMetNoForecast(payload,{now=new Date()}={}){
   const units=payload?.properties?.meta?.units||{};
   if(!Array.isArray(series)||series.length<5)throw new Error("MET Norway forecast has too few time steps.");
   const days=new Map();
-  const timestamps=[];
   for(const entry of series){
     const timestamp=Date.parse(entry?.time||"");
     if(!Number.isFinite(timestamp))continue;
-    timestamps.push(timestamp);
     const day=isoDay(timestamp);
     const item=ensureDay(days,day);
     const instant=entry?.data?.instant?.details||{};
@@ -101,12 +104,9 @@ export function parseMetNoForecast(payload,{now=new Date()}={}){
         interval.details.probability_of_precipitation);
     }
   }
-  const nowMs=now.getTime();
-  const dailyForecast=[...days.values()].filter(day=>{
-    const dayEnd=nextLocalMidnightUtc(Date.parse(day.date+"T12:00:00-06:00"));
-    return dayEnd>nowMs;
-  }).sort((a,b)=>a.date.localeCompare(b.date)).map(item=>{
-    const temps=[...item.temperatures,...item.periodMinTemperatures,...item.periodMaxTemperatures];
+  const today=isoDay(now.getTime());
+  const dailyForecast=[...days.values()].filter(day=>day.date>=today)
+    .sort((a,b)=>a.date.localeCompare(b.date)).map(item=>{
     const maxTemperatureC=item.periodMaxTemperatures.length
       ?Math.max(...item.periodMaxTemperatures,...item.temperatures):item.temperatures.length?Math.max(...item.temperatures):null;
     const minTemperatureC=item.periodMinTemperatures.length
