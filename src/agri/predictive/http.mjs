@@ -150,7 +150,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
           use:"Archivo oficial importado para cohortes de rendimiento municipal."
         });
       }
-      officialYieldModel=validateRegionalYieldModel(officialRows,climate.records);
+      officialYieldModel=validateRegionalYieldModel(officialRows,deriveRegionalClimateRows(climate.records,location));
       model.yieldModel={
         scope:"municipal_crop",
         crop,
