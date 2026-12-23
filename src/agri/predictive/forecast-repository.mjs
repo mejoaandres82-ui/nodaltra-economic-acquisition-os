@@ -8,7 +8,7 @@ const forecastLocationKey=location=>[
 ].join(":");
 
 export async function getMetNoForecastCached(client,{
-  tenantId,location,contactEmail,fetchImpl=fetch,now=new Date()
+  location,contactEmail,fetchImpl=fetch,now=new Date()
 }){
   if(!String(contactEmail||"").trim()){
     return {
