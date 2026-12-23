@@ -55,7 +55,7 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
 }
 
 function normalizeCropLabel(value) {
-  return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim().replace(/\\s+/g," ");
+  return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
 }
 function officialCropAliases(value) {
   const crop=normalizeCropLabel(value);
