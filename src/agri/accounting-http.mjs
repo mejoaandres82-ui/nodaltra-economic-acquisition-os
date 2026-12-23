@@ -3,7 +3,8 @@ import {
   upsertAccountingConnection,
   revokeAccountingConnection,
   syncAccountingOutbox,
-  accountantEventsUrl
+  accountantEventsUrl,
+  accountantStatusUrl
 } from "./accounting-connector.mjs";
 
 const adminRoles=new Set(["owner","admin"]);
@@ -36,6 +37,17 @@ export async function handleAccountingConnectorApi({method,path,client,identity,
     }
     try {
       accountantEventsUrl();
+      const verification=await fetch(accountantStatusUrl(identity.tenantId),{
+        method:"GET",signal:AbortSignal.timeout(8000),
+        headers:{"Authorization":"Bearer "+integrationToken}
+      });
+      if(!verification.ok) throw new Error("Accountant rejected the token or its Agro tenant mapping (HTTP "+verification.status+").");
+      const mapped=await verification.json();
+      if(mapped.sourceTenantId!==identity.tenantId ||
+         mapped.organizationId!==organizationId ||
+         mapped.legalEntityId!==legalEntityId) {
+        throw new Error("The Accountant token is mapped to a different Agro tenant, organization or legal entity.");
+      }
       const connection=await upsertAccountingConnection(client,identity.tenantId,{
         accountantOrganizationId:organizationId,
         accountantLegalEntityId:legalEntityId,
