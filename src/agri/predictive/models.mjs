@@ -198,9 +198,21 @@ function threeMonthWaterBalanceAnomaly(rows) {
   };
 }
 
+export function normalizeOfficialCropCycle(value) {
+  const cycle=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")
+    .toLowerCase().trim().replace(/\\s+/g," ");
+  if(["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)","primavera-verano (pv)"].includes(cycle)||/\\bpv\\b/.test(cycle))return "spring_summer";
+  if(["oi","autumn_winter","otono-invierno","otono invierno","otono-invierno (oi)","otono invierno (oi)"].includes(cycle)||/\\boi\\b/.test(cycle))return "autumn_winter";
+  if(["perennial","perenne"].includes(cycle))return "perennial";
+  return cycle;
+}
+
 function seasonalClimateFeatures(rows, year, cropCycle) {
-  const cycle=String(cropCycle||"").toLowerCase();
-  const winter=/autumn|winter|otoño|invierno|oi/.test(cycle);
+  const cycle=normalizeOfficialCropCycle(cropCycle);
+  if(!["spring_summer","autumn_winter"].includes(cycle)) {
+    return {precipitationMm:null,referenceEt0Mm:null,gddBase10:null,hotDays35:null};
+  }
+  const winter=cycle==="autumn_winter";
   const from=winter?11:5, to=winter?4:10;
   const selected=rows.filter(row=>{
     if (winter) return (row.year===year-1&&row.month>=11)||(row.year===year&&row.month<=4);
@@ -279,7 +291,8 @@ function predictRidge(model, features) {
 export function validateRegionalYieldModel(rawRows, climateRows) {
   const sourceRows=rawRows||[];
   const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
-  const cropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
+  const rawCropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
+  const cropCycles=[...new Set(rawCropCycles.map(normalizeOfficialCropCycle))].sort();
   const waterModalities=[...new Set(sourceRows.map(row=>normalizeLabel(row.water_modality??row.waterModality??"unspecified")))].sort();
   if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"){
     return {
@@ -289,7 +302,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
       reason:"Las observaciones SIAP mezclan o no identifican ciclo agrícola y modalidad hídrica. Selecciona una sola cohorte (ciclo + temporal/riego); no se entrenan juntos rendimientos agronómicamente distintos."
     };
   }
-  if(!["spring_summer","autumn_winter","primavera-verano","otono-invierno","primavera verano","otono invierno"].includes(cropCycles[0])){
+  if(!["spring_summer","autumn_winter"].includes(cropCycles[0])){
     return {
       status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
       trainingRows:0,distinctYears:0,prediction:null,
