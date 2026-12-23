@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
+import {parseMetNoForecast,fetchMetNoForecast} from "../src/agri/predictive/metno-forecast.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
 import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
 
@@ -38,6 +39,53 @@ test("NASA POWER converts shortwave radiation according to metadata units",()=>{
   assert.equal(parseNasaPowerDaily(base)[0].solarRadiationMjm2,1.5552);
   base.parameters.ALLSKY_SFC_SW_DWN.units="unknown";
   assert.equal(parseNasaPowerDaily(base)[0].solarRadiationMjm2,null);
+});
+
+const metNoSample={
+  properties:{
+    meta:{updated_at:"2026-12-23T06:00:00Z",units:{air_temperature:"celsius",precipitation_amount:"mm"}},
+    timeseries:[
+      {time:"2026-12-23T12:00:00Z",data:{instant:{details:{air_temperature:22,relative_humidity:40,wind_speed:2}},next_1_hours:{details:{precipitation_amount:0.5,probability_of_precipitation:30}}}},
+      {time:"2026-12-23T13:00:00Z",data:{instant:{details:{air_temperature:24,relative_humidity:38,wind_speed:2.5}},next_1_hours:{details:{precipitation_amount:1.5,probability_of_precipitation:60}}}},
+      {time:"2026-12-23T18:00:00Z",data:{instant:{details:{air_temperature:26,relative_humidity:35,wind_speed:3}},next_6_hours:{details:{precipitation_amount:6,probability_of_precipitation:80,air_temperature_min:18,air_temperature_max:28}}}},
+      {time:"2026-12-24T04:00:00Z",data:{instant:{details:{air_temperature:19,relative_humidity:60,wind_speed:1.5}},next_6_hours:{details:{precipitation_amount:6,probability_of_precipitation:70,air_temperature_min:16,air_temperature_max:22}}}},
+      {time:"2026-12-24T10:00:00Z",data:{instant:{details:{air_temperature:21,relative_humidity:50,wind_speed:2}}}}
+    ]
+  }
+};
+
+test("MET Norway parser aggregates variable hourly/six-hour precipitation periods in Querétaro local days",()=>{
+  const result=parseMetNoForecast(metNoSample,{now:new Date("2026-12-23T12:00:00Z")});
+  assert.equal(result.status,"available");
+  assert.equal(result.provider,"MET_NORWAY_LOCATIONFORECAST_2");
+  const day23=result.forecastDays.find(day=>day.date==="2026-12-23");
+  const day24=result.forecastDays.find(day=>day.date==="2026-12-24");
+  assert.ok(day23);
+  assert.ok(day24);
+  assert.equal(day23.precipitationMm,3.5);
+  assert.equal(day24.precipitationMm,4);
+  assert.equal(day23.maxTemperatureC,28);
+  assert.equal(day23.precipitationProbabilityPct,80);
+  assert.equal(result.alerts.length,0);
+});
+
+test("MET Norway forecast adapter requires a contact email and sends an identifying User-Agent",async()=>{
+  const disabled=await fetchMetNoForecast({location,contactEmail:""});
+  assert.equal(disabled.status,"not_configured");
+  let requestUrl=null,headers=null;
+  const result=await fetchMetNoForecast({
+    location,contactEmail:"support@nodaltra.mx",
+    now:new Date("2026-12-23T12:00:00Z"),
+    fetchImpl:async (url,options)=>{
+      requestUrl=new URL(url);headers=options.headers;
+      return {ok:true,status:200,json:async()=>metNoSample};
+    }
+  });
+  assert.equal(requestUrl.searchParams.get("lat"),"20.5934");
+  assert.equal(requestUrl.searchParams.get("lon"),"-100.39");
+  assert.equal(requestUrl.searchParams.get("altitude"),"1832");
+  assert.ok(headers["User-Agent"].includes("mailto:support@nodaltra.mx"));
+  assert.equal(result.status,"available");
 });
 
 test("NASA POWER parser rejects incomplete payloads",()=>{
