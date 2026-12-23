@@ -83,19 +83,31 @@ function summarizeWindow(rows) {
   const rain=rows.map(x=>x.precipitationMm).filter(Number.isFinite);
   const et0=rows.map(x=>x.et0Mm).filter(Number.isFinite);
   const gdd=rows.map(x=>x.gddBase10).filter(Number.isFinite);
+  const maxTempDays=rows.filter(x=>Number.isFinite(x.temperatureMaxC)).length;
+  const minTempDays=rows.filter(x=>Number.isFinite(x.temperatureMinC)).length;
   const hot=rows.filter(x=>x.hotDay35===true).length;
   const frost=rows.filter(x=>x.frostDay0===true).length;
-  const precipitationMm=rain.reduce((a,b)=>a+b,0);
-  const referenceEt0Mm=et0.reduce((a,b)=>a+b,0);
+  const rainCoveragePct=rows.length?rain.length/rows.length*100:0;
+  const et0CoveragePct=rows.length?et0.length/rows.length*100:0;
+  const gddCoveragePct=rows.length?gdd.length/rows.length*100:0;
+  const maxTempCoveragePct=rows.length?maxTempDays/rows.length*100:0;
+  const minTempCoveragePct=rows.length?minTempDays/rows.length*100:0;
+  const precipitationMm=rainCoveragePct>=80?rain.reduce((a,b)=>a+b,0):null;
+  const referenceEt0Mm=et0CoveragePct>=80?et0.reduce((a,b)=>a+b,0):null;
   return {
     days:rows.length,
-    precipitationMm:Number(precipitationMm.toFixed(1)),
-    referenceEt0Mm:Number(referenceEt0Mm.toFixed(1)),
-    atmosphericWaterRatio:referenceEt0Mm>0?Number((precipitationMm/referenceEt0Mm).toFixed(3)):null,
-    referenceDemandGapMm:Number(Math.max(0,referenceEt0Mm-precipitationMm).toFixed(1)),
-    growingDegreeDaysBase10:Math.round(gdd.reduce((a,b)=>a+b,0)),
-    daysAtOrAbove35C:hot,
-    daysAtOrBelow0C:frost
+    rainCoveragePct:Number(rainCoveragePct.toFixed(1)),
+    et0CoveragePct:Number(et0CoveragePct.toFixed(1)),
+    gddCoveragePct:Number(gddCoveragePct.toFixed(1)),
+    precipitationMm:precipitationMm===null?null:Number(precipitationMm.toFixed(1)),
+    referenceEt0Mm:referenceEt0Mm===null?null:Number(referenceEt0Mm.toFixed(1)),
+    atmosphericWaterRatio:referenceEt0Mm!==null&&referenceEt0Mm>0&&precipitationMm!==null
+      ?Number((precipitationMm/referenceEt0Mm).toFixed(3)):null,
+    referenceDemandGapMm:referenceEt0Mm!==null&&precipitationMm!==null
+      ?Number(Math.max(0,referenceEt0Mm-precipitationMm).toFixed(1)):null,
+    growingDegreeDaysBase10:gddCoveragePct>=80?Math.round(gdd.reduce((a,b)=>a+b,0)):null,
+    daysAtOrAbove35C:maxTempCoveragePct>=80?hot:null,
+    daysAtOrBelow0C:minTempCoveragePct>=80?frost:null
   };
 }
 
@@ -103,7 +115,8 @@ function monthlyClimatology(rows) {
   const annualMonth=new Map();
   for (const row of rows) {
     const key=row.year+"-"+row.month;
-    const item=annualMonth.get(key)||{year:row.year,month:row.month,rain:[],et0:[],tmean:[]};
+    const item=annualMonth.get(key)||{year:row.year,month:row.month,days:0,rain:[],et0:[],tmean:[]};
+    item.days+=1;
     if (Number.isFinite(row.precipitationMm)) item.rain.push(row.precipitationMm);
     if (Number.isFinite(row.et0Mm)) item.et0.push(row.et0Mm);
     if (Number.isFinite(row.temperatureMeanC)) item.tmean.push(row.temperatureMeanC);
@@ -112,10 +125,14 @@ function monthlyClimatology(rows) {
   const byMonth=Array.from({length:12},(_,i)=>({month:i+1,rain:[],et0:[],tmean:[],years:0}));
   for (const item of annualMonth.values()) {
     const target=byMonth[item.month-1];
-    if (item.rain.length) target.rain.push(item.rain.reduce((a,b)=>a+b,0));
-    if (item.et0.length) target.et0.push(item.et0.reduce((a,b)=>a+b,0));
-    if (item.tmean.length) target.tmean.push(average(item.tmean));
-    target.years+=1;
+    const expectedDays=new Date(Date.UTC(item.year,item.month,0)).getUTCDate();
+    const minimumCoverage=Math.ceil(expectedDays*0.8);
+    const rainComplete=item.days>=minimumCoverage&&item.rain.length>=minimumCoverage;
+    const et0Complete=item.days>=minimumCoverage&&item.et0.length>=minimumCoverage;
+    if (rainComplete) target.rain.push(item.rain.reduce((a,b)=>a+b,0));
+    if (et0Complete) target.et0.push(item.et0.reduce((a,b)=>a+b,0));
+    if (item.tmean.length>=minimumCoverage) target.tmean.push(average(item.tmean));
+    if (rainComplete&&et0Complete) target.years+=1;
   }
   return byMonth.map(item=>({
     month:item.month,
