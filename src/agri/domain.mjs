@@ -178,7 +178,7 @@ export function matchSupplyToDemand(lots, requirements) {
         : NaN;
       if (Number.isFinite(target) && Number.isFinite(priceInRequirementUnit) && priceInRequirementUnit > target) continue;
       const lotState=String(lot.state ?? lot.state_name ?? "").toLocaleLowerCase("es-MX");
-      const destination=String(req.destinationState ?? req.destination_state ?? "").toLocaleLowerCase("es-MX");
+      const destination=String(req.destinationState ?? req.destination_state ?? req.state ?? "").toLocaleLowerCase("es-MX");
       const locationMatch=lotState&&destination?lotState===destination:null;
       const score = clamp(60 +
         (Number.isFinite(grade)&&Number.isFinite(minGrade)?Math.min(20,Math.max(0,(grade-minGrade)*5)):0) +
