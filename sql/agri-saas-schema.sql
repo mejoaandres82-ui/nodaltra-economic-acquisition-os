@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS producers (
   verification_status text NOT NULL DEFAULT 'unverified'
     CHECK (verification_status IN ('unverified','pending','verified','rejected')),
   notes text,
+  verification_evidence_url text,
+  verified_by uuid,
+  verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
@@ -105,7 +108,7 @@ CREATE TABLE IF NOT EXISTS production_lots (
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,lot_code),
   FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE SET NULL,
+  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
   CHECK (reserved_quantity <= available_quantity)
 );
 
@@ -154,6 +157,9 @@ CREATE TABLE IF NOT EXISTS buyers (
   destination_notes text,
   verification_status text NOT NULL DEFAULT 'unverified'
     CHECK (verification_status IN ('unverified','pending','verified','rejected')),
+  verification_evidence_url text,
+  verified_by uuid,
+  verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id)
@@ -271,7 +277,7 @@ CREATE TABLE IF NOT EXISTS traceability_events (
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   actor_user_id uuid,
   FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (tenant_id,shipment_id) REFERENCES shipments(tenant_id,id) ON DELETE SET NULL
+  FOREIGN KEY (tenant_id,shipment_id) REFERENCES shipments(tenant_id,id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS market_observations (
