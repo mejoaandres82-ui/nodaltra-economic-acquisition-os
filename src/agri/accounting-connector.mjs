@@ -36,6 +36,17 @@ export function accountantEventsUrl(baseUrl=process.env.ACCOUNTANT_API_BASE_URL)
   return new URL("/api/v1/integrations/nodaltra-agro/events",url.origin).toString();
 }
 
+export function accountantStatusUrl(sourceTenantId,baseUrl=process.env.ACCOUNTANT_API_BASE_URL) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(sourceTenantId))) {
+    throw new Error("A valid Agro tenant UUID is required for connection verification.");
+  }
+  const eventsUrl=accountantEventsUrl(baseUrl);
+  const url=new URL(eventsUrl);
+  url.pathname="/api/v1/integrations/nodaltra-agro/status";
+  url.searchParams.set("sourceTenantId",sourceTenantId);
+  return url.toString();
+}
+
 export async function enqueueAccountingEvent(client,input,tenantId) {
   const amount=Number(input.amountMxn);
   if(!Number.isFinite(amount)||amount<=0) return null;
