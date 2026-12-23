@@ -49,7 +49,7 @@ const number=(row,key)=>parseLocaleNumber(get(row,key),{
   thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===","?".":",")
 });
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
-  "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
+  "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality","productionUnit"];
 const pool=new pg.Pool({connectionString:importDatabaseUrl,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
 const client=await pool.connect();
 let runId=null,imported=0,skipped=0;
@@ -80,7 +80,8 @@ try {
         commodityCode:String(get(row,"commodityCode")).trim()||null,
         varietyOrSpecies:String(get(row,"varietyOrSpecies")).trim()||null,
         cropCycle:String(get(row,"cropCycle")).trim()||null,
-        waterModality:String(get(row,"waterModality")).trim()||null
+        waterModality:String(get(row,"waterModality")).trim()||null,
+        productionUnit:String(get(row,"productionUnit")).trim()||null
       };
       const rowKey=createHash("sha256").update(sourceFields.map(k=>String(fields[k]??"")).join("|")).digest("hex");
       const values=[
