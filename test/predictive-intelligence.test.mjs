@@ -25,6 +25,8 @@ test("NASA POWER parser normalizes daily fields and missing-value sentinels",()=
   assert.equal(rows[0].precipitationMm,2.5);
   assert.equal(rows[1].precipitationMm,null);
   assert.equal(rows[0].temperatureMaxC,28);
+  assert.equal(rows[0].solarRadiationKwhM2Day,18);
+  assert.equal(rows[0].solarRadiationMjm2,64.8);
 });
 
 test("NASA POWER parser rejects incomplete payloads",()=>{
