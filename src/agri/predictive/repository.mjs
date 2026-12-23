@@ -12,12 +12,17 @@ export function getClimateWindow({now=new Date(),years=30}={}) {
 }
 
 export function splitDateRange(startDate,endDate,maxYears=10) {
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||! /^\d{4}-\d{2}-\d{2}$/.test(endDate)||startDate>endDate||!Number.isInteger(maxYears)||maxYears<1||maxYears>12) {
+  const parseExact=value=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value)))return null;
+    const parsed=new Date(value+"T00:00:00Z");
+    return !Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value?null:parsed;
+  };
+  const start=parseExact(startDate),end=parseExact(endDate);
+  if(!start||!end||startDate>endDate||!Number.isInteger(maxYears)||maxYears<1||maxYears>12) {
     throw new Error("Invalid ISO date range.");
   }
   const chunks=[];
-  let cursor=new Date(startDate+"T00:00:00Z");
-  const end=new Date(endDate+"T00:00:00Z");
+  let cursor=start;
   while(cursor<=end) {
     const next=new Date(cursor);
     next.setUTCFullYear(next.getUTCFullYear()+maxYears);
