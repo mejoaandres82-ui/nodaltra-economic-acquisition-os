@@ -53,3 +53,25 @@ jobs:
         run: npm run db:migrate
       - name: PostgreSQL RLS and marketplace integration
         run: npm run test:postgres
+      - name: Runtime HTTP and database readiness smoke test
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: "3030"
+          SAAS_JWT_SECRET: "ci-jwt-secret-012345678901234567890123456789"
+          SAAS_BOOTSTRAP_SECRET: "ci-bootstrap-secret-012345678901234567890123456789"
+        run: |
+          npm start > /tmp/nodaltra-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3030/api/health > /tmp/nodaltra-health.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          node -e 'const h=require("/tmp/nodaltra-health.json"); if(h.status!=="ok"||!h.databaseConnected||!h.saasConfigured) process.exit(1); console.log("Runtime readiness:",h)'
+          curl --silent --fail http://127.0.0.1:3030/ | grep -q "NODALTRA"
