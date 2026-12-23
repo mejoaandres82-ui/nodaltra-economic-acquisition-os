@@ -483,7 +483,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS shipments_one_per_order_idx
 CREATE UNIQUE INDEX IF NOT EXISTS settlements_one_per_order_idx
   ON commercial_settlements(tenant_id,order_id);
 
-DO $
+DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
@@ -500,11 +500,11 @@ BEGIN
       t
     );
   END LOOP;
-END $;
+END $$;
 
 
 -- Public statistical datasets are shared read-only reference data across tenants.
-DO $
+DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['official_production_statistics','source_import_runs'] LOOP
@@ -515,4 +515,4 @@ BEGIN
       t
     );
   END LOOP;
-END $;
+END $$;
