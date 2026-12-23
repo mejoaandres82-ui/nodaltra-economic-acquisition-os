@@ -32,6 +32,26 @@ function requireRole(identity,roles,send,res) {
   if (!roles.has(identity.role)) { send(res,403,invalid("Insufficient tenant role.")); return false; }
   return true;
 }
+function setSessionCookie(res,token) {
+  const parts=["nodaltra_access="+token,"HttpOnly","SameSite=Strict","Path=/api/v1","Max-Age=43200"];
+  if(process.env.NODE_ENV==="production")parts.push("Secure");
+  res.setHeader("Set-Cookie",parts.join("; "));
+}
+function clearSessionCookie(res) {
+  const parts=["nodaltra_access=","HttpOnly","SameSite=Strict","Path=/api/v1","Max-Age=0","Expires=Thu, 01 Jan 1970 00:00:00 GMT"];
+  if(process.env.NODE_ENV==="production")parts.push("Secure");
+  res.setHeader("Set-Cookie",parts.join("; "));
+}
+function requestOriginAllowed(req) {
+  const origin=req.headers.origin;
+  if(origin) {
+    try { return new URL(origin).host===String(req.headers.host||""); }
+    catch { return false; }
+  }
+  const hasCookie=String(req.headers.cookie||"").split(";").some(x=>x.trim().startsWith("nodaltra_access="));
+  return !hasCookie;
+}
+
 function getSource(code) {
   return sourceRegistry.find(source=>source.code===code) || null;
 }
@@ -62,7 +82,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (!verifyBootstrapSecret(secret,process.env.SAAS_TENANT_REGISTRATION_SECRET)) return send(res,403,invalid("Tenant registration is disabled or credentials are invalid."));
     const created=await registerTenant(input,getPool(),verifyPassword);
     const accessToken=issueAccessToken(created,process.env.SAAS_JWT_SECRET);
-    return send(res,201,{accessToken,tokenType:"Bearer",expiresIn:43200,user:created.user,tenant:created.tenant,role:created.role});
+    setSessionCookie(res,accessToken);
+    return send(res,201,{authenticated:true,tokenType:"HttpOnlyCookie",expiresIn:43200,user:created.user,tenant:created.tenant,role:created.role});
   }
 
   if (method==="GET" && path==="/api/v1/data-sources") {
@@ -83,7 +104,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     const login=await loginUser(input,input.password,getPool(),verifyPassword);
     if (!login) return send(res,401,invalid("Email, password or tenant slug is invalid."));
     const accessToken=issueAccessToken(login,process.env.SAAS_JWT_SECRET);
-    return send(res,200,{accessToken,tokenType:"Bearer",expiresIn:43200,user:login.user,tenant:login.tenant,role:login.role});
+    setSessionCookie(res,accessToken);
+    return send(res,200,{authenticated:true,tokenType:"HttpOnlyCookie",expiresIn:43200,user:login.user,tenant:login.tenant,role:login.role});
   }
 
   const identity=requestIdentity(req,process.env.SAAS_JWT_SECRET);
