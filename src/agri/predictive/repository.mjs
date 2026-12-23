@@ -122,8 +122,8 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     "WHERE (tenant_id IS NULL OR tenant_id=$1) "+
     "AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
     "AND geography_level='municipality' "+
-    "AND lower(replace(state_name,'é','e'))='queretaro' "+
-    "AND lower(municipality_name)=lower($2) "+
+    "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
+    "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
     "AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[]) "+
     "AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[])) "+
     "AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[])) "+
