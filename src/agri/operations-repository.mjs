@@ -2,6 +2,7 @@ import {
   reconcileHarvest, validateLossIncident, validateAnimalHealthEvent,
   validateLivestockMovement, validateSettlement, buildYieldBaseline, forecastUnitYield
 } from "./forecast.mjs";
+import { enqueueAccountingEvent } from "./accounting-connector.mjs";
 
 const required = (v,name) => {
   const value=String(v??"").trim();
@@ -53,6 +54,18 @@ export async function createInputTransaction(client,input,tenantId,userId) {
       input.preharvestIntervalDays??null,input.notes||null,userId]
   );
   if (!rows[0]) throw new Error("Producer or input record not found in this tenant.");
+  if (rows[0].transaction_type==="purchase" && Number(rows[0].total_cost_mxn)>0) {
+    await enqueueAccountingEvent(client,{
+      sourceEventKey:"input_purchase:"+rows[0].id,sourceType:"input_transaction",sourceRecordId:rows[0].id,
+      eventType:"agro.input_purchase",occurredAt:rows[0].occurred_at,
+      transactionDate:String(rows[0].occurred_at).slice(0,10),
+      description:"Compra de insumos agrícolas o pecuarios",
+      amountMxn:rows[0].total_cost_mxn,
+      metadata:{sourceRecordType:"input_transaction",sourceRecordId:rows[0].id,
+        producerId:rows[0].producer_id,inputId:rows[0].input_id,quantity:rows[0].quantity,
+        unit:rows[0].unit,unitCostMxn:rows[0].unit_cost_mxn,supplierName:rows[0].supplier_name}
+    },tenantId);
+  }
   return rows[0];
 }
 
@@ -104,6 +117,18 @@ export async function recordLossIncident(client,rawInput,tenantId,userId) {
   );
   await client.query("INSERT INTO traceability_events(tenant_id,production_lot_id,event_type,payload,actor_user_id) VALUES($1,$2,'loss_recorded',$3::jsonb,$4)",
     [tenantId,rawInput.productionLotId,JSON.stringify({lossIncidentId:rows[0].id,quantityLost:input.quantityLost,stage:input.stage,cause:input.causeCategory,inventoryImpact:input.inventoryImpact}),userId]);
+  if (Number(input.estimatedValueLostMxn)>0) {
+    await enqueueAccountingEvent(client,{
+      sourceEventKey:"loss_incident:"+rows[0].id,sourceType:"loss_incident",sourceRecordId:rows[0].id,
+      eventType:"agro.loss_recorded",occurredAt:rows[0].occurred_at,
+      transactionDate:String(rows[0].occurred_at).slice(0,10),
+      description:"Merma registrada en operación productiva",
+      amountMxn:input.estimatedValueLostMxn,
+      metadata:{sourceRecordType:"loss_incident",sourceRecordId:rows[0].id,productionLotId:rawInput.productionLotId,
+        stage:input.stage,causeCategory:input.causeCategory,quantityLost:input.quantityLost,
+        unit:input.unit,disposition:input.disposition}
+    },tenantId);
+  }
   return rows[0];
 }
 
