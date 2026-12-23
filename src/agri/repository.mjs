@@ -23,7 +23,7 @@ export async function bootstrapTenant({ tenantName, tenantSlug, displayName, ema
       [tenant.rows[0].id,user.rows[0].id]
     );
     await client.query("COMMIT");
-    return { tenant:tenant.rows[0], user:user.rows[0], role:"owner" };
+    return { tenant:tenant.rows[0], user:user.rows[0], role:"owner", userId:user.rows[0].id, tenantId:tenant.rows[0].id };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
