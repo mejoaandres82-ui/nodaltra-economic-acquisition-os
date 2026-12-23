@@ -16,6 +16,7 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 8. Logística: transportistas, cotizaciones, embarques, puntos de control, incidentes de temperatura y prueba de entrega.
 9. Inteligencia económica: SIAP (histórico de producción), SNIIM (referencias mayoristas), INEGI (contexto de inflación), cotizaciones reales de productores/compradores.
 10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.
+11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, seis recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.
 
 ## Estado funcional de esta rama
 
@@ -169,6 +170,16 @@ Ejecuta:
 - npm run test:postgres: prueba aislamiento RLS y marketplace contra PostgreSQL real.
 
 El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idempotencia) y ejecuta las pruebas multi-tenant. Esto valida el esquema en CI; la base administrada de staging/producción, los secretos, backups y conectores externos siguen siendo configuración del entorno.
+
+## Predictive Agro Intelligence — Querétaro
+
+La rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de inteligencia productiva sin duplicar Network OS. Consulta `docs/predictive-agro-intelligence.md` para investigación, fuentes, límites, validaciones y contratos.
+
+- `GET /api/v1/predictive/municipalities`
+- `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz", "cropCycle": "spring_summer", "waterModality": "rainfed" }`
+- `GET /api/v1/predictive/runs`
+
+El primer modelo usa datos diarios históricos NASA POWER (ventana móvil de 30 años, cierre mensual), ET0 de referencia FAO-56 y seis recomendaciones agroclimáticas más una señal comercial B2B publicada. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.
 
 ## Integración NODALTRA Accountant
 

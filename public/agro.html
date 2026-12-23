@@ -72,6 +72,7 @@
         <button class="nav-link" data-view="market">⇄ Mercado B2B</button>
         <button class="nav-link" data-view="logistics">⌖ Logística y cobro</button>
         <span class="nav-caption">INTELIGENCIA</span>
+        <button class="nav-link" data-view="predictive">⌁ Agroclima predictivo</button>
         <button class="nav-link" data-view="economy">◌ Inteligencia económica</button>
         <button class="nav-link" data-view="compliance">▤ Documentos y trazabilidad</button>
         <span class="nav-caption">RED TERRITORIAL</span>
@@ -401,6 +402,38 @@
         </div>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PUBLIC STATISTICS</div><h2>Producción oficial SIAP</h2><p class="muted">Datos históricos importados, no inventario actual.</p></div><button class="button quiet" data-refresh="official">Actualizar</button></div><div class="table-wrap"><table><thead><tr><th>Año</th><th>Producto</th><th>Estado / municipio</th><th>Producción</th><th>Rendimiento</th><th>PMR MXN</th><th>Fuente</th></tr></thead><tbody id="official-rows"></tbody></table></div></article>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LOCAL MARKET SIGNALS</div><h2>Observaciones y cotizaciones</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Fuente</th><th>Fecha</th><th>Precio típico</th><th>Unidad</th><th>Mercado</th></tr></thead><tbody id="market-rows"></tbody></table></div></article>
+      </section>
+
+      <section class="view" id="view-predictive">
+        <div class="grid-two">
+          <article class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">REGIONAL AGROCLIMATE ENGINE</div><h2>Evaluar condiciones productivas</h2><p class="muted">Historial climático diario de diez años, cálculo ET0 FAO-56, escenarios municipales y recomendaciones trazables.</p></div></div>
+            <form id="predictive-form" class="form-grid">
+              <label>Municipio<select name="municipality" id="predictive-municipality-select" required></select></label>
+              <label>Cultivo para evaluación de rendimiento<input name="crop" placeholder="Ej. Maíz, Frijol (opcional)"></label>
+              <label>Ciclo agrícola (para separar cohortes SIAP)<select name="cropCycle"><option value="">Detectar / exigir selección si hay mezcla</option><option value="spring_summer">Primavera–verano</option><option value="autumn_winter">Otoño–invierno</option><option value="perennial">Perenne</option></select></label>
+              <label>Modalidad hídrica (para separar cohortes SIAP)<select name="waterModality"><option value="">Detectar / exigir selección si hay mezcla</option><option value="rainfed">Temporal</option><option value="irrigated">Riego</option></select></label>
+              <label class="span-two">Temporada registrada (opcional)<select name="fieldSeasonId" id="predictive-season-select"><option value="">Solo análisis municipal</option></select></label>
+              <div class="form-actions"><button class="button primary">Generar evaluación predictiva</button></div>
+            </form>
+            <div class="notice">Las coordenadas actuales representan cabeceras municipales, no parcelas. El resultado no sustituye un pronóstico meteorológico de corto plazo ni una recomendación agronómica específica.</div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">MODEL GOVERNANCE</div><h2>Fuentes y controles</h2></div></div>
+            <div class="source-list">
+              <div class="source-item"><span class="source-indicator"></span><div><strong>NASA POWER Daily</strong><small>Precipitación, temperatura, humedad, viento y radiación; datos históricos con retraso de publicación.</small></div></div>
+              <div class="source-item"><span class="source-indicator"></span><div><strong>FAO-56 Penman–Monteith</strong><small>ET0 de referencia; no es evapotranspiración real del cultivo ni un programa de riego.</small></div></div>
+              <div class="source-item"><span class="source-indicator"></span><div><strong>SIAP / SIACON</strong><small>Rendimientos municipales oficiales, solo cuando la serie está importada y tiene unidades verificadas.</small></div></div>
+              <div class="source-item"><span class="source-indicator"></span><div><strong>Backtesting cronológico</strong><small>Prueba con años posteriores; el sistema bloquea el rendimiento si no supera el baseline.</small></div></div>
+            </div>
+            <div class="notice warning">No se publican predicciones de rendimiento sin datos suficientes y validación fuera de muestra. La plataforma nunca completa datos faltantes con valores inventados.</div>
+          </article>
+        </div>
+        <div id="predictive-result" class="predictive-result hidden"></div>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">MODEL RUN HISTORY</div><h2>Evaluaciones recientes</h2><p class="muted">Ejecuciones privadas de este workspace.</p></div><button class="button quiet" id="predictive-refresh-runs">Actualizar</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Municipio</th><th>Cultivo</th><th>Versión</th><th>Estado</th></tr></thead><tbody id="predictive-run-rows"></tbody></table></div>
+        </article>
       </section>
 
       <section class="view" id="view-compliance">

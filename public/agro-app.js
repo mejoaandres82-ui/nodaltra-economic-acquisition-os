@@ -1,10 +1,11 @@
 const $=id=>document.getElementById(id);
 let token="",user=null,tenant=null,role=null,timer=null;
+let predictiveMunicipalities=[],predictiveRuns=[];
 const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],accountingConnection:null,dashboard:{},publicOffers:[],publicDemands:[],crossMatches:{buyerSide:[],sellerSide:[]},crossOrders:[],crossShipments:[],crossSettlements:[],carriers:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?new Intl.NumberFormat("es-MX",{maximumFractionDigits:d}).format(Number(v)):esc(v);
 const dt=v=>{if(!v)return"—";const d=new Date(v);return isNaN(d.getTime())?esc(v):d.toLocaleDateString("es-MX");};
-const label=v=>({verified:"Verificado",unverified:"No verificado",pending:"Pendiente",rejected:"Rechazado",planned:"Planeado",ready:"Listo",harvested:"Cosechado",stored:"Almacenado",partially_reserved:"Parcialmente reservado",sold:"Vendido",lost:"Pérdida",requested:"Solicitada",accepted:"Aceptada",confirmed:"Confirmada",in_transit:"En tránsito",delivered:"Entregada",incident:"Incidente",published:"Publicada",paid:"Pagada",partially_paid:"Pago parcial",critical:"Crítico",high:"Alto",moderate:"Moderado",low:"Bajo"}[v]||String(v??"—").replaceAll("_"," "));
+const label=v=>({verified:"Verificado",unverified:"No verificado",pending:"Pendiente",rejected:"Rechazado",planned:"Planeado",ready:"Listo",harvested:"Cosechado",stored:"Almacenado",partially_reserved:"Parcialmente reservado",sold:"Vendido",lost:"Pérdida",requested:"Solicitada",accepted:"Aceptada",confirmed:"Confirmada",in_transit:"En tránsito",delivered:"Entregada",incident:"Incidente",published:"Publicada",paid:"Pagada",partially_paid:"Pago parcial",critical:"Crítico",high:"Alto",moderate:"Moderado",low:"Bajo",exploratory_regional:"Exploratorio regional",limited_data:"Datos limitados",validated_experimental:"Validado experimental",not_promoted:"No promovido",insufficient_data:"Datos insuficientes"}[v]||String(v??"—").replaceAll("_"," "));
 function chip(v){let c=["verified","ready","paid","delivered"].includes(v)?"good":["critical","high","incident","rejected","disputed"].includes(v)?"danger":["pending","unverified","requested","partially_paid"].includes(v)?"warning":"";return'<span class="chip '+c+'">'+esc(label(v))+"</span>";}
 function notify(msg,kind){const n=$("toast");n.className="toast visible "+(kind||"");n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.className="toast",4200);}
 async function api(path,opts){opts=opts||{};const res=await fetch(path,{...opts,credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const txt=await res.text();let data={};try{data=txt?JSON.parse(txt):{};}catch{data={error:txt};}if(!res.ok)throw new Error(data.error||("HTTP "+res.status));return data;}
@@ -40,17 +41,18 @@ function selectors(){
  setOpts("marketplace-settlement-order-select",S.crossOrders.filter(x=>x.is_seller&&x.status==="delivered"&&x.inventory_reconciled_at),x=>x.id.slice(0,8)+" · "+x.commodity);
  setOpts("marketplace-settlement-select",S.crossSettlements.filter(x=>!x.is_seller&&["pending","partially_paid"].includes(x.status)),x=>x.id.slice(0,8)+" · saldo "+fmt(Number(x.net_amount_mxn)-Number(x.paid_amount_mxn)));
  setOpts("marketplace-carrier-select",S.carriers.filter(x=>x.verification_status==="verified"),x=>x.business_name,"Sin transportista vinculado");
+ setOpts("predictive-season-select",S.seasons.filter(x=>x.status!=="cancelled"),x=>x.crop+" · "+x.season_code+" · "+fmt(x.area_hectares)+" ha","Solo análisis municipal");
 }
 function render(){
  table("producer-rows",S.producers,p=>'<tr><td><strong>'+esc(p.display_name)+'</strong><small>'+esc(p.legal_name)+'</small></td><td>'+esc(label(p.producer_type))+'</td><td>'+esc(p.municipality)+", "+esc(p.state)+'</td><td>'+chip(p.verification_status)+'</td><td>'+(p.verification_status==="verified"?"—":'<button class="table-action" data-verify-producer="'+esc(p.id)+'">Verificar</button>')+"</td></tr>");
  table("site-rows",S.sites,x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.producer_name)+'</td><td>'+esc(label(x.site_type))+'</td><td>'+esc(x.municipality)+", "+esc(x.state)+"</td></tr>");
  table("lot-rows",S.lots,x=>'<tr><td><strong>'+esc(x.lot_code)+'</strong><small>'+esc(x.commodity)+'</small></td><td>'+esc(x.producer_name||"—")+'</td><td>'+chip(x.status)+'</td><td>'+fmt(x.available_quantity)+'</td><td>'+fmt(x.reserved_quantity)+'</td><td>'+esc(x.unit)+'</td><td>'+(["planned","in_production"].includes(x.status)?'<button class="table-action" data-ready-lot="'+esc(x.id)+'">Marcar listo</button>':"—")+"</td></tr>");
- table("season-rows",S.seasons,x=>'<tr><td>'+esc(x.season_code)+'</td><td>'+esc(x.crop)+'</td><td>'+fmt(x.area_hectares)+' ha</td><td>'+chip(x.status)+'</td><td><button class="table-action" data-forecast="'+esc(x.id)+'">Baseline</button></td></tr>");
+ table("season-rows",S.seasons,x=>'<tr><td>'+esc(x.season_code)+'</td><td>'+esc(x.crop)+'</td><td>'+fmt(x.area_hectares)+' ha</td><td>'+chip(x.status)+'</td><td><button class="table-action" data-forecast="'+esc(x.id)+'">Baseline</button></td></tr>');
  table("risk-rows",S.lossAlerts,x=>'<tr><td>'+esc(x.lot_code)+'<small>'+esc(x.commodity)+'</small></td><td>'+esc(x.producer_name)+'</td><td>'+chip(x.risk_level)+'</td><td>'+fmt(x.risk_score,0)+'/100</td><td>'+fmt(x.exposed_quantity)+'</td><td>'+dt(x.assessed_at)+"</td></tr>");
  table("loss-rows",S.lossIncidents,x=>'<tr><td>'+esc(x.commodity)+'</td><td>'+esc(label(x.stage))+'</td><td>'+esc(label(x.cause_category))+'</td><td>'+fmt(x.quantity_lost)+" "+esc(x.unit)+'</td><td>'+esc(label(x.disposition))+'</td><td>'+dt(x.occurred_at)+"</td></tr>");
  table("buyer-rows",S.buyers,x=>'<tr><td><strong>'+esc(x.display_name)+'</strong><small>'+esc(x.legal_name)+'</small></td><td>'+esc(label(x.buyer_type))+'</td><td>'+esc(x.municipality)+", "+esc(x.state)+'</td><td>'+chip(x.verification_status)+'</td><td>'+(x.verification_status==="verified"?"—":'<button class="table-action" data-verify-buyer="'+esc(x.id)+'">Verificar</button>')+"</td></tr>");
  table("demand-rows",S.requirements,x=>'<tr><td>'+esc(x.buyer_name)+'</td><td>'+esc(x.commodity)+'</td><td>'+fmt(x.quantity)+'</td><td>'+esc(x.unit)+'</td><td>'+esc(x.destination_municipality)+'</td><td>'+chip(x.status)+"</td></tr>");
- table("offer-rows",S.offers,x=>'<tr><td>'+esc(x.commodity||"")+'</td><td>'+fmt(x.quantity)+" "+esc(x.unit||"")+'</td><td>'+fmt(x.unit_price_mxn)+" MXN</td><td>'+chip(x.status)+'</td><td>'+dt(x.available_from)+" – "+dt(x.available_until)+"</td></tr>");
+ table("offer-rows",S.offers,x=>'<tr><td>'+esc(x.commodity||"")+'</td><td>'+fmt(x.quantity)+" "+esc(x.unit||"")+'</td><td>'+fmt(x.unit_price_mxn)+" MXN</td><td>"+chip(x.status)+'</td><td>'+dt(x.available_from)+" – "+dt(x.available_until)+"</td></tr>");
  table("order-rows",S.orders,x=>'<tr><td>'+esc(x.commodity)+'</td><td>'+esc(x.buyer_name)+'</td><td>'+fmt(x.quantity)+" "+esc(x.unit)+'</td><td>'+chip(x.status)+'</td><td>'+(x.status==="requested"?'<button class="table-action" data-accept-order="'+esc(x.id)+'">Aceptar y reservar</button>':"—")+"</td></tr>");
  table("shipment-rows",S.shipments,x=>'<tr><td>'+esc(x.id.slice(0,8))+'</td><td>'+chip(x.status)+'</td><td>'+dt(x.estimated_arrival_at)+'</td><td>'+(x.cold_chain_required?"Requerida":"No")+"</td></tr>");
  table("settlement-rows",S.settlements,x=>'<tr><td>'+esc(x.buyer_name)+'</td><td>'+fmt(x.gross_amount_mxn)+" MXN</td><td>"+fmt(x.paid_amount_mxn)+" MXN</td><td>"+fmt(x.net_amount_mxn)+" MXN</td><td>"+chip(x.status)+"</td></tr>");
@@ -58,7 +60,7 @@ function render(){
  table("official-rows",S.official,x=>'<tr><td>'+fmt(x.reference_year,0)+'</td><td>'+esc(x.commodity_name)+'</td><td>'+esc(x.municipality_name||x.state_name||"Nacional")+'</td><td>'+fmt(x.production_volume)+" "+esc(x.production_unit||"")+'</td><td>'+fmt(x.yield_value)+" "+esc(x.yield_unit||"")+'</td><td>'+fmt(x.producer_price_mxn)+'</td><td>'+esc(x.source_code)+"</td></tr>");
  table("market-rows",S.market,x=>'<tr><td>'+esc(x.commodity)+'</td><td>'+esc(x.source_code)+'</td><td>'+dt(x.observed_on)+'</td><td>'+fmt(x.price_typical_mxn)+" MXN</td><td>"+esc(x.unit)+'</td><td>'+esc(x.market_name||x.state||"—")+"</td></tr>");
  table("document-rows",S.documents,x=>'<tr><td>'+esc(label(x.document_type))+'</td><td>'+esc(x.entity_type)+'</td><td>'+esc(x.external_reference||"—")+'</td><td>'+dt(x.valid_until)+'</td><td>'+chip(x.verification_status)+'</td><td>'+(x.verification_status==="pending"?'<button class="table-action" data-review-document="'+esc(x.id)+'">Revisar</button>':"—")+"</td></tr>");
- const matches=$("match-rows");if(matches)matches.innerHTML=S.matches.length?S.matches.map(x=>'<div class="match-card"><div><strong>'+esc(x.buyer_name||"Comprador")+'</strong><small>'+fmt(x.availableQuantity)+" "+esc(x.unit)+" · "+fmt(x.matchScore,0)+"/100</small><small>"+(x.priceCheckRequired?"Precio pendiente":fmt(x.unitPriceMxn)+" MXN")+"</small></div><button class="table-action" data-create-order="'+esc(x.offerId)+'" data-buyer="'+esc(x.buyerId)+'" data-quantity="'+esc(x.requestedQuantity)+'">Solicitar orden</button></div>').join(""):'<div class="empty-state">Sin coincidencias. Se requieren ofertas publicadas y compradores verificados.</div>';
+ const matches=$("match-rows");if(matches)matches.innerHTML=S.matches.length?S.matches.map(x=>'<div class="match-card"><div><strong>'+esc(x.buyer_name||"Comprador")+'</strong><small>'+fmt(x.availableQuantity)+" "+esc(x.unit)+" · "+fmt(x.matchScore,0)+"/100</small><small>"+(x.priceCheckRequired?"Precio pendiente":fmt(x.unitPriceMxn)+" MXN")+'</small></div><button class="table-action" data-create-order="'+esc(x.offerId)+'" data-buyer="'+esc(x.buyerId)+'" data-quantity="'+esc(x.requestedQuantity)+'">Solicitar orden</button></div>').join(""):'<div class="empty-state">Sin coincidencias. Se requieren ofertas publicadas y compradores verificados.</div>';
 
  table("marketplace-public-offer-rows",S.publicOffers.filter(x=>!x.is_own),x=>'<tr><td>'+esc(x.producer_display_name)+'</td><td>'+esc(x.commodity)+'<small>'+esc(label(x.production_kind))+'</small></td><td>'+fmt(x.available_quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.quality_grade||x.minimum_quality,0)+'</td><td>'+fmt(x.unit_price_mxn)+' MXN / '+esc(x.unit)+'</td><td>'+esc(x.municipality||"—")+', '+esc(x.state||"—")+'</td></tr>',"No hay ofertas externas publicadas.");
  table("marketplace-public-demand-rows",S.publicDemands.filter(x=>!x.is_own),x=>'<tr><td>'+esc(x.buyer_display_name)+'</td><td>'+esc(x.commodity)+'<small>'+esc(label(x.production_kind))+'</small></td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.minimum_quality,0)+'</td><td>'+fmt(x.target_price_mxn)+' MXN</td><td>'+esc(x.destination_municipality)+', '+esc(x.destination_state)+'</td></tr>',"No hay demanda externa publicada.");
@@ -113,6 +115,87 @@ async function refreshAccountingConnection(){
   if($("accounting-connection-status"))$("accounting-connection-status").textContent=error.message;
  }
 }
+async function loadPredictiveMunicipalities(){
+ try{
+  const result=await api("/api/v1/predictive/municipalities");
+  predictiveMunicipalities=result.municipalities||[];
+  const select=$("predictive-municipality-select");
+  if(select){
+   const old=select.value;
+   select.innerHTML='<option value="">Selecciona municipio</option>'+predictiveMunicipalities.map(x=>'<option value="'+esc(x.municipality)+'">'+esc(x.municipality)+' · '+esc(x.operationalZone)+'</option>').join("");
+   if(predictiveMunicipalities.some(x=>x.municipality===old))select.value=old;
+  }
+ }catch(error){notify("No se pudo cargar el catálogo territorial predictivo: "+error.message,"error");}
+}
+function renderPredictiveRuns(){
+ table("predictive-run-rows",predictiveRuns,x=>'<tr><td>'+dt(x.created_at)+'</td><td>'+esc(x.municipality)+'</td><td>'+esc(x.crop||"—")+'</td><td>'+esc(x.model_version)+'</td><td>'+chip(x.status)+'</td></tr>',"Aún no hay evaluaciones en este workspace.");
+}
+async function loadPredictiveRuns(){
+ try{
+  const result=await api("/api/v1/predictive/runs?limit=25");
+  predictiveRuns=result.runs||[];
+  renderPredictiveRuns();
+ }catch(error){
+  const el=$("predictive-run-rows");
+  if(el)el.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+function renderPredictiveAssessment(response){
+ const model=response.model||{};
+ const recent=model.recent90||{};
+ const rainy=model.rainySeason||{};
+ const yieldResult=model.yieldModel?.result||null;
+ const local=model.fieldSeasonContext?.localHarvestBaseline||null;
+ const recommendations=model.recommendations||[];
+ const cards=recommendations.map((item,index)=>{
+  const refs=(item.evidenceRefs||[]).map(ref=>ref.url
+   ?'<a class="predictive-source" href="'+esc(ref.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ref.code)+'</a>'
+   :'<span class="predictive-source">'+esc(ref.code)+'</span>').join("");
+  return '<article class="predictive-recommendation"><div class="predictive-rec-head"><span class="predictive-index">'+(index+1)+'</span><div><strong>'+esc(item.title)+'</strong><small>'+esc(label(item.priority))+' · '+esc(label(item.status))+'</small></div></div><p class="predictive-observation">'+esc(item.observation)+'</p><div class="predictive-action"><strong>Acción recomendada</strong><p>'+esc(item.action)+'</p></div><p class="predictive-rationale">'+esc(item.rationale)+'</p><div class="predictive-sources">'+refs+'</div></article>';
+ }).join("");
+ let yieldHtml='<div class="notice warning">No se calculó un rendimiento municipal: falta histórico SIAP/SIACON suficiente o el modelo no superó la validación cronológica.</div>';
+ if(yieldResult?.status==="validated_experimental"&&yieldResult.prediction){
+  yieldHtml='<div class="predictive-yield"><div><small>ESCENARIO MUNICIPAL · '+esc(model.yieldModel.crop||"Cultivo")+'</small><strong>'+fmt(yieldResult.prediction.expectedYieldKgHa,0)+' kg/ha</strong><span>Rango de error observado: '+fmt(yieldResult.prediction.lowerYieldKgHa,0)+'–'+fmt(yieldResult.prediction.upperYieldKgHa,0)+' kg/ha</span></div><div class="predictive-yield-meta"><span>MAE holdout: '+fmt(yieldResult.metrics.maeKgHa,0)+' kg/ha</span><span>R²: '+fmt(yieldResult.metrics.r2,3)+'</span><span>Sesgo absoluto: '+fmt(yieldResult.metrics.meanBiasPct,1)+'%</span><span>Filas: '+fmt(yieldResult.trainingRows,0)+' · Años: '+fmt(yieldResult.distinctYears,0)+'</span></div><p>'+esc(yieldResult.reason)+'</p></div>';
+ }else if(yieldResult){
+  const cohorts=yieldResult.availableCohorts||{};
+  const cycleText=(cohorts.cropCycles||[]).join(", ");
+  const modalityText=(cohorts.waterModalities||[]).join(", ");
+  const cohortText=[cycleText?"Ciclos encontrados: "+cycleText:"",modalityText?"Modalidades encontradas: "+modalityText:""].filter(Boolean).join(" · ");
+  yieldHtml='<div class="notice warning"><strong>'+esc(label(yieldResult.status))+'</strong><p>'+esc(yieldResult.reason||"La validación no autorizó la publicación del rendimiento.")+'</p>'+(cohortText?'<p><strong>Cohortes SIAP:</strong> '+esc(cohortText)+'</p>':"")+'<small>Observaciones SIAP válidas encontradas: '+fmt(model.yieldModel.officialRows,0)+'</small></div>';
+ }
+ let localHtml="";
+ if(local){
+  localHtml='<article class="panel predictive-subpanel"><div class="eyebrow">HISTORIAL PRIVADO DE ESTA EMPRESA</div><h3>Baseline de cosecha por temporadas comparables</h3><p>'+esc(local.explanation||"")+'</p><div class="predictive-inline-metrics"><span>Temporadas: <strong>'+fmt(local.availableCycles??local.sampleCycles,0)+'</strong></span><span>Estado: <strong>'+esc(label(local.status))+'</strong></span>'+(local.expectedQuantityKg!==undefined&&local.expectedQuantityKg!==null?'<span>Mediana: <strong>'+fmt(local.expectedQuantityKg,0)+' kg</strong></span>':"")+'</div></article>';
+ }
+ const demand=model.marketDemandSignals||{};
+ const demandRows=demand.signals||[];
+ const demandTable=demandRows.length
+  ?'<div class="table-wrap"><table><thead><tr><th>Producto / destino</th><th>Demanda publicada</th><th>Compradores</th><th>Precio objetivo</th><th>Ventana</th></tr></thead><tbody>'+demandRows.map(row=>'<tr><td>'+esc(row.commodity)+'<small>'+esc(label(row.production_kind))+' · '+esc(row.destination_municipality)+'</small></td><td>'+fmt(row.requested_quantity)+' '+esc(row.unit)+'<small>'+fmt(row.requirement_count,0)+' requerimientos</small></td><td>'+fmt(row.buyer_workspace_count,0)+' espacios</td><td>'+((row.target_price_min_mxn!==null&&row.target_price_min_mxn!==undefined)?fmt(row.target_price_min_mxn)+'–'+fmt(row.target_price_max_mxn)+' MXN / '+esc(row.unit):"No indicado")+'</td><td>'+dt(row.first_needed_from)+' – '+dt(row.last_needed_until)+'</td></tr>').join("")+'</tbody></table></div>'
+  :'<div class="empty-state">No hay requerimientos publicados y vigentes para este destino. Esto no equivale a demanda cero.</div>';
+ const demandHtml='<article class="panel"><div class="panel-heading"><div><div class="eyebrow">LIVE B2B DEMAND SIGNAL</div><h2>Requerimientos publicados del marketplace</h2><p class="muted">Agregado por producto, unidad y municipio; '+fmt(demand.count||0,0)+' grupos. '+esc(demand.caveat||"")+'</p></div></div>'+demandTable+'</article>';
+ const freshness=model.dataFreshness||{};
+ const dataWarnings=(model.dataQuality||[]).map(x=>'<li>'+esc(x)+'</li>').join("");
+ const html='<div class="panel predictive-hero"><div class="panel-heading"><div><div class="eyebrow">ASSESSMENT · '+esc(model.modelVersion||"")+'</div><h2>'+esc(model.location?.municipality||"Querétaro")+'</h2><p class="muted">Periodo: '+esc(model.period?.startDate||"—")+' a '+esc(model.period?.endDate||"—")+' · '+fmt(model.period?.completeRainySeasons,0)+' temporadas de temporal completas</p></div>'+chip(model.status)+'</div><div class="predictive-inline-metrics"><span>Lluvia 90 días <strong>'+fmt(recent.precipitationMm,1)+' mm</strong></span><span>ET0 90 días <strong>'+fmt(recent.referenceEt0Mm,1)+' mm</strong></span><span>Relación lluvia/ET0 <strong>'+fmt(recent.atmosphericWaterRatio,2)+'</strong></span><span>Demanda atmosférica no cubierta <strong>'+fmt(recent.referenceDemandGapMm,1)+' mm</strong></span><span>Lluvia media may–oct <strong>'+fmt(rainy.meanRainMm,1)+' mm</strong></span><span>ET0 media may–oct <strong>'+fmt(rainy.meanEt0Mm,1)+' mm</strong></span></div><div class="predictive-footnote">NASA POWER · cierre mensual '+esc(model.period?.endDate||"")+' · '+(freshness.cacheHit?"Caché":"Consulta reciente")+(freshness.staleCache?" · caché desactualizada":"")+' · Coordenadas de cabecera municipal, no de parcela.</div></div><article class="panel"><div class="panel-heading"><div><div class="eyebrow">EVIDENCE-BASED GUIDANCE</div><h2>Recomendaciones agronómicas y comerciales</h2><p class="muted">Cada recomendación contiene observación, acción, justificación y referencias.</p></div></div><div class="predictive-recommendations">'+cards+'</div></article><article class="panel"><div class="panel-heading"><div><div class="eyebrow">YIELD MODEL GOVERNANCE</div><h2>Estimación de rendimiento</h2></div></div>'+yieldHtml+'</article>'+demandHtml+localHtml+(dataWarnings?'<article class="panel"><div class="eyebrow">DATA QUALITY</div><h3>Limitaciones detectadas</h3><ul class="predictive-warnings">'+dataWarnings+'</ul></article>':"")+'<div class="predictive-run-id">Ejecución '+esc(response.runId||"—")+' · '+dt(response.createdAt)+'</div>';
+ const container=$("predictive-result");
+ if(container){container.innerHTML=html;container.classList.remove("hidden");}
+}
+async function runPredictiveAssessment(event){
+ event.preventDefault();
+ const form=event.currentTarget,button=form.querySelector("button");
+ button.disabled=true;
+ try{
+  const input=formData(form);
+  if(!input.crop)delete input.crop;
+  if(!input.fieldSeasonId)delete input.fieldSeasonId;
+  if(!input.cropCycle)delete input.cropCycle;
+  if(!input.waterModality)delete input.waterModality;
+  const result=await api("/api/v1/predictive/assess",{method:"POST",body:JSON.stringify(input)});
+  renderPredictiveAssessment(result);
+  await loadPredictiveRuns();
+  notify("Evaluación agroclimática guardada.");
+ }catch(error){notify(error.message,"error");}
+ finally{button.disabled=false;}
+}
 async function loadAll(){
  const jobs=[["dashboard","/api/v1/dashboard","dashboard"],["producers","/api/v1/producers","producers"],["sites","/api/v1/sites","sites"],["lots","/api/v1/lots","lots"],["seasons","/api/v1/field-seasons","seasons"],["lossAlerts","/api/v1/loss-alerts","alerts"],["lossIncidents","/api/v1/loss-incidents","incidents"],["buyers","/api/v1/buyers","buyers"],["requirements","/api/v1/buyer-requirements","requirements"],["offers","/api/v1/offers","offers"],["matches","/api/v1/matches","matches"],["orders","/api/v1/orders","orders"],["shipments","/api/v1/shipments","shipments"],["settlements","/api/v1/settlements","settlements"],["animals","/api/v1/animals","animals"],["market","/api/v1/market-observations","observations"],["official","/api/v1/market-intelligence/official-production","statistics"],["documents","/api/v1/regulatory-documents","documents"],["publicOffers","/api/v1/marketplace/offers","offers"],["publicDemands","/api/v1/marketplace/demands","demands"],["crossMatches","/api/v1/marketplace/matches","matches"],["crossOrders","/api/v1/marketplace/orders","orders"],["crossShipments","/api/v1/marketplace/shipments","shipments"],["crossSettlements","/api/v1/marketplace/settlements","settlements"],["carriers","/api/v1/carriers","carriers"]];
  const results=await Promise.all(jobs.map(async j=>{try{return[j[0],await api(j[1]),null];}catch(e){return[j[0],null,e];}}));
@@ -138,6 +221,8 @@ submit("shipment-form","/api/v1/shipments",p=>{toNum(p,["minTemperatureC","maxTe
 submit("settlement-form","/api/v1/settlements",num(["grossAmountMxn","deductionsMxn","logisticsAmountMxn"]));
 submit("payment-form","/api/v1/settlement-payments",num(["amountMxn"]));
 submit("market-form","/api/v1/market-observations",num(["priceMinMxn","priceTypicalMxn","priceMaxMxn"]));
+$("predictive-form").addEventListener("submit",runPredictiveAssessment);
+$("predictive-refresh-runs").addEventListener("click",loadPredictiveRuns);
 submit("document-form","/api/v1/regulatory-documents");
 
 submit("marketplace-publish-offer-form","/api/v1/marketplace/offers");
@@ -226,9 +311,9 @@ $("accounting-revoke-button").addEventListener("click",async()=>{
   await refreshAccountingConnection();
  }catch(error){notify(error.message,"error");}
 });
-const viewMeta={overview:["CONTROL ROOM / AGROECONOMÍA","Resumen operativo","Visibilidad sobre producción, riesgo, demanda y cumplimiento."],producers:["01 / SUPPLY NETWORK","Productores y predios","Registra unidades productivas, sitios y evidencia."],production:["02 / PRODUCTION INTELLIGENCE","Producción e inventario","Temporadas, lotes, cosechas y disponibilidad."],losses:["03 / LOSS PREVENTION","Mermas y riesgos","Separa señales de riesgo, pérdida física y disposición."],livestock:["04 / LIVESTOCK TRACE","Pecuario","Hato, animales, eventos sanitarios y trazabilidad."],buyers:["05 / BUYER NETWORK","Compradores","Captura demanda estructurada y valida contrapartes."],market:["06 / B2B COMMERCE","Mercado B2B","Ofertas, matching, órdenes y reservas."],logistics:["07 / LOGISTICS CONTROL","Logística y cobro","Transportistas, embarques, recepción y liquidaciones."],economy:["08 / ECONOMIC INTELLIGENCE","Inteligencia económica","Precios de referencia, cotizaciones y estadísticas."],compliance:["09 / TRACEABILITY & COMPLIANCE","Documentos y trazabilidad","Referencias documentales y eventos por lote."],accounting:["10 / ACCOUNTING BRIDGE","Accountant OS","Conecta el ledger de eventos Agro con los borradores contables de NODALTRA Accountant."]};
+const viewMeta={predictive:["11 / PREDICTIVE AGRO INTELLIGENCE","Agroclima predictivo","Modelos regionales, escenarios productivos y recomendaciones respaldadas por evidencia."],overview:["CONTROL ROOM / AGROECONOMÍA","Resumen operativo","Visibilidad sobre producción, riesgo, demanda y cumplimiento."],producers:["01 / SUPPLY NETWORK","Productores y predios","Registra unidades productivas, sitios y evidencia."],production:["02 / PRODUCTION INTELLIGENCE","Producción e inventario","Temporadas, lotes, cosechas y disponibilidad."],losses:["03 / LOSS PREVENTION","Mermas y riesgos","Separa señales de riesgo, pérdida física y disposición."],livestock:["04 / LIVESTOCK TRACE","Pecuario","Hato, animales, eventos sanitarios y trazabilidad."],buyers:["05 / BUYER NETWORK","Compradores","Captura demanda estructurada y valida contrapartes."],market:["06 / B2B COMMERCE","Mercado B2B","Ofertas, matching, órdenes y reservas."],logistics:["07 / LOGISTICS CONTROL","Logística y cobro","Transportistas, embarques, recepción y liquidaciones."],economy:["08 / ECONOMIC INTELLIGENCE","Inteligencia económica","Precios de referencia, cotizaciones y estadísticas."],compliance:["09 / TRACEABILITY & COMPLIANCE","Documentos y trazabilidad","Referencias documentales y eventos por lote."],accounting:["10 / ACCOUNTING BRIDGE","Accountant OS","Conecta el ledger de eventos Agro con los borradores contables de NODALTRA Accountant."]};
 document.querySelectorAll("button.nav-link").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(n=>n.classList.toggle("active",n===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+b.dataset.view));const m=viewMeta[b.dataset.view];$("view-kicker").textContent=m[0];$("view-title").textContent=m[1];$("view-subtitle").textContent=m[2];}));
-async function startSession(d){user=d.user;tenant=d.tenant;role=d.role;$("tenant-name").textContent=tenant?.name||"Workspace";$("tenant-role").textContent=label(role);$("user-avatar").textContent=(user?.displayName||user?.email||"N").slice(0,1).toUpperCase();$("auth-shell").classList.add("hidden");$("app-shell").classList.remove("hidden");await loadAll();}
+async function startSession(d){user=d.user;tenant=d.tenant;role=d.role;$("tenant-name").textContent=tenant?.name||"Workspace";$("tenant-role").textContent=label(role);$("user-avatar").textContent=(user?.displayName||user?.email||"N").slice(0,1).toUpperCase();$("auth-shell").classList.add("hidden");$("app-shell").classList.remove("hidden");await loadAll();await loadPredictiveMunicipalities();await loadPredictiveRuns();}
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;try{await startSession(await publicPost("/api/v1/auth/login",formData(e.currentTarget)));}catch(err){$("auth-error").textContent=err.message;}finally{b.disabled=false;}});
 $("bootstrap-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;try{await startSession(await publicPost("/api/v1/auth/bootstrap",formData(e.currentTarget)));}catch(err){$("auth-error").textContent=err.message;}finally{b.disabled=false;}});
 $("register-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;try{await startSession(await publicPost("/api/v1/tenants/register",formData(e.currentTarget)));}catch(err){$("auth-error").textContent=err.message;}finally{b.disabled=false;}});
