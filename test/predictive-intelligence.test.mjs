@@ -198,7 +198,7 @@ test("official yield model consolidates identical SIAP and SIACON rows to one ob
       const days=new Date(Date.UTC(year,month,0)).getUTCDate();
       for(let day=1;day<=days;day++){
         climate.push({
-          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),
+          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),year,month,
           precipitationMm:month>=6&&month<=9?3:1,
           temperatureMeanC:22,temperatureMaxC:30,temperatureMinC:14,
           relativeHumidityPct:55,windSpeed2mMs:1.2,solarRadiationMjm2:19,
@@ -214,7 +214,7 @@ test("official yield model consolidates identical SIAP and SIACON rows to one ob
     });
     rows.push({
       reference_year:year,yield_value:yieldValue,yield_unit:"kg/ha",
-      crop_cycle:"spring_summer",water_modality:"rainfed",
+      crop_cycle:"primavera-verano",water_modality:"temporal",
       source_code:"SIACON",source_file_sha256:"b".repeat(64)
     });
   }
