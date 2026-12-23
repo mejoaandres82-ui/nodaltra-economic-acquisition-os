@@ -200,10 +200,10 @@ export async function createQualityInspection(client,input,tenantId,userId) {
 export async function createRegulatoryDocument(client,input,tenantId,userId) {
   const {rows}=await client.query(
     "INSERT INTO regulatory_documents(tenant_id,entity_type,entity_id,document_type,authority_name,external_reference,issued_at,valid_until,verification_status,evidence_url,notes,reviewed_by,reviewed_at) "+
-    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11,now()) RETURNING *",
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,NULL,NULL) RETURNING *",
     [tenantId,required(input.entityType,"entityType"),input.entityId,required(input.documentType,"documentType"),
       input.authorityName||null,input.externalReference||null,input.issuedAt||null,input.validUntil||null,
-      input.evidenceUrl||null,input.notes||null,null]
+      input.evidenceUrl||null,input.notes||null]
   );
   return rows[0];
 }
