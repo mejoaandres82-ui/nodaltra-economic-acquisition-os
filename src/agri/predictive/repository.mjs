@@ -54,6 +54,16 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
   }
 }
 
+function normalizeCropLabel(value) {
+  return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim().replace(/\\s+/g," ");
+}
+function officialCropAliases(value) {
+  const crop=normalizeCropLabel(value);
+  if(["maiz","maiz grano","maiz de grano"].includes(crop)) return ["maiz","maiz grano","maiz de grano"];
+  if(["frijol","frijol grano","frijol en grano"].includes(crop)) return ["frijol","frijol grano","frijol en grano"];
+  return [crop];
+}
+
 export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop}) {
   const {rows}=await client.query(
     "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
@@ -63,10 +73,10 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     "AND geography_level='municipality' "+
     "AND lower(replace(state_name,'é','e'))='queretaro' "+
     "AND lower(municipality_name)=lower($2) "+
-    "AND lower(commodity_name)=lower($3) "+
+    "AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[]) "+
     "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
     "ORDER BY reference_year ASC,crop_cycle,water_modality",
-    [tenantId,municipality,crop]
+    [tenantId,municipality,officialCropAliases(crop)]
   );
   return rows;
 }
