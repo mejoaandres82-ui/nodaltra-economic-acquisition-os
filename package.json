@@ -1,6 +1,6 @@
 {
-  "name": "nodaltra-economic-acquisition-os",
-  "version": "0.1.0",
+  "name": "nodaltra-agro-livestock-os",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,7 +11,9 @@
     "dev": "node --watch src/server.mjs",
     "db:migrate": "node src/migrate.mjs",
     "test": "node --test",
-    "commerce:import-prospects": "node src/commerce/import-prospects.mjs"
+    "test:agri": "node --test test/agri-domain.test.mjs test/saas-auth.test.mjs test/operations.test.mjs",
+    "check": "node scripts/check-syntax.mjs",
+    "data:inspect": "node scripts/inspect-dataset.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1",
