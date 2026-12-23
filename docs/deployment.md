@@ -1,27 +1,75 @@
-# Deployment checklist
+# Despliegue de NODALTRA Agro & Livestock OS
 
-This service requires Node.js 22+, PostgreSQL and HTTPS in production.
+El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. El workflow usa PostgreSQL 16 para validar las migraciones y el recorrido multiempresa. La aplicación no depende de Google Places, Gemini, Meta ni de los módulos históricos de comercio.
 
-## Required secrets
-- `DATABASE_URL`
-- `ADMIN_TOKEN`
-- `GOOGLE_MAPS_API_KEY`
-- `GEMINI_API_KEY`
+## Variables de entorno
 
-Optional Meta secrets:
-- `META_ACCESS_TOKEN`
-- `META_GRAPH_VERSION`
-- `INSTAGRAM_BUSINESS_ACCOUNT_ID`
+**Runtime (servidor):**
+- `DATABASE_URL`: conexión del usuario de aplicación con privilegios DML limitados. No debe ser superusuario, propietario de tablas ni tener `BYPASSRLS`.
+- `SAAS_JWT_SECRET`: secreto aleatorio independiente, mínimo 32 caracteres.
+- `SAAS_BOOTSTRAP_SECRET`: secreto aleatorio independiente, mínimo 32 caracteres, para inicializar el primer workspace.
+- `NODE_ENV=production`.
+- `PORT`: puerto asignado por el proveedor.
+- `HOST=0.0.0.0` cuando el proveedor requiera escuchar en todas las interfaces.
+- `PGSSL=true` cuando PostgreSQL exige TLS con certificado verificable.
 
-## Deploy
-1. Provision PostgreSQL and create a dedicated least-privilege database user.
-2. Deploy the repository to a Node.js host (Render, Railway, Fly.io or equivalent).
-3. Configure environment variables in the host secret manager; never commit `.env`.
-4. Run `npm install` and `npm run db:migrate` as a release/pre-deploy command.
-5. Start with `npm start`.
-6. Put the app behind HTTPS and an access-control layer; restrict network access and rotate `ADMIN_TOKEN`.
-7. Configure Google API key restrictions, quotas and billing alerts.
-8. Configure backups, logs, uptime monitoring and database retention before importing real records.
+**Migración (sólo tarea release/pre-deploy):**
+- `MIGRATION_DATABASE_URL`: conexión privilegiada temporal para crear/extender esquema, índices, funciones y políticas. Se usa por `npm run db:migrate`. No se debe compartir con el proceso web.
+- Si `MIGRATION_DATABASE_URL` no está definida, el migrador usa `DATABASE_URL`; esa alternativa está pensada para desarrollo local y CI, no para producción con rol de runtime limitado.
 
-## Not yet configured
-No hosting provider, database instance, domain, Google Cloud project, Meta app or API keys have been connected by this repository change. Deployment is not claimed until a live environment is provisioned and health-checked.
+**Opcionales:**
+- `SAAS_TENANT_REGISTRATION_SECRET`: habilita altas de nuevos workspaces. Si está vacío, el registro público permanece cerrado.
+- `INEGI_API_TOKEN` y los IDs de series verificados en el catálogo oficial.
+- `SIAP_IMPORT_DIR` para operaciones controladas de importación.
+
+Usa `.env.agri.example` como plantilla. Nunca guardes credenciales reales en Git, issues o mensajes.
+
+## Roles PostgreSQL
+
+Separa la identidad que aplica migraciones de la que ejecuta la aplicación. Una configuración típica es:
+
+```sql
+CREATE ROLE nodaltra_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE nodaltra_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'REEMPLAZAR_CON_SECRETO';
+GRANT nodaltra_app TO nodaltra_runtime;
+
+GRANT USAGE ON SCHEMA public TO nodaltra_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nodaltra_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO nodaltra_app;
+
+-- Repetir para el rol que sea propietario de las tablas/migraciones.
+ALTER DEFAULT PRIVILEGES FOR ROLE nodaltra_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nodaltra_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE nodaltra_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO nodaltra_app;
+```
+
+Crea `nodaltra_migrator` (o el equivalente del proveedor) con los permisos DDL necesarios y úsalo sólo en `MIGRATION_DATABASE_URL`. Verifica en el proveedor que `nodaltra_runtime` no sea propietario de tablas y que los atributos efectivos sigan siendo `NOSUPERUSER` y `NOBYPASSRLS`. El nombre de rol es ilustrativo; los permisos de extensión y roles administrados varían entre proveedores.
+
+## Pasos de despliegue
+
+1. Provisiona PostgreSQL 16 (o una versión soportada por el proveedor) y activa TLS.
+2. Aplica el esquema con `MIGRATION_DATABASE_URL`:
+
+   ```bash
+   npm install
+   npm run db:migrate
+   ```
+
+3. Crea el usuario de runtime sin ownership ni `BYPASSRLS`; asigna la conexión de ese usuario a `DATABASE_URL`.
+4. Configura los secretos SaaS en el secret manager del host.
+5. Despliega Node.js 22+ y ejecuta `npm start`.
+6. Verifica `GET /api/health`: devuelve 200 sólo cuando PostgreSQL responde y los secretos SaaS están configurados; devuelve 503 si está degradado.
+7. Inicializa el primer workspace mediante `POST /api/v1/auth/bootstrap`, después rota o restringe el secreto de bootstrap según el procedimiento operativo.
+8. Prueba login, logout, cookie Secure, Origin y operación con dos workspaces reales.
+9. Habilita backups, restauración probada, logs/alertas, rate limiting y monitoreo antes de importar información real.
+
+## CI que sí está validado
+
+GitHub Actions corre Node 22 y PostgreSQL 16: auditoría de dependencias, sintaxis, pruebas unitarias, ambas migraciones dos veces y una integración RLS de tres tenants con oferta/demanda pública, matching, orden bilateral, reserva, confirmación, embarque, recepción, conciliación, liquidación y pago.
+
+Este resultado prueba el código y el esquema en CI. No significa que exista una base PostgreSQL administrada, dominio, backups, proveedor de hosting ni secretos de producción conectados a esta rama.
+
+## No conectados todavía
+
+No se declara activo ningún conector de SNIIM, SENASICA/SINIIGA/REEMO/SINAMOPE, SAT CFDI/Carta Porte, transportistas, rutas/ETA, sensores, mensajería ni pasarela bancaria. La app puede guardar sus referencias y evidencias internas; no sustituye validaciones o autorizaciones del emisor.
