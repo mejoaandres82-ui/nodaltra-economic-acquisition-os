@@ -15,6 +15,23 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nodaltra_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nodaltra_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nodaltra_ci
+      PGSSL: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,3 +45,9 @@ jobs:
         run: npm run check
       - name: Unit and domain tests
         run: npm test
+      - name: Apply PostgreSQL schemas
+        run: npm run db:migrate
+      - name: Verify migration idempotency
+        run: npm run db:migrate
+      - name: PostgreSQL RLS and marketplace integration
+        run: npm run test:postgres
