@@ -541,7 +541,7 @@ export async function recordMarketplaceShipmentEvent(client, shipmentId, input, 
     "SELECT s.*,o.id AS order_id,o.status AS order_status,o.seller_tenant_id AS order_seller_tenant_id," +
     "o.buyer_tenant_id AS order_buyer_tenant_id FROM marketplace_shipments s " +
     "JOIN marketplace_orders o ON o.id=s.marketplace_order_id WHERE s.id=$1 AND " +
-    "(s.seller_tenant_id=$2 OR s.buyer_tenant_id=$2) FOR UPDATE OF s,o",
+    "(s.seller_tenant_id=$2 OR s.buyer_tenant_id=$2) FOR UPDATE OF o",
     [id,tenantId]
   );
   const shipment = result.rows[0];
