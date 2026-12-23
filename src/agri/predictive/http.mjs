@@ -144,7 +144,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     const [climate,shortRangeForecast]=await Promise.all([
       getNasaPowerHistory(client,{tenantId:identity.tenantId,location:climateLocation,startDate,endDate}),
       getMetNoForecastCached(client,{
-        tenantId:identity.tenantId,location:forecastLocation,
+        location:forecastLocation,
         contactEmail:process.env.METNO_CONTACT_EMAIL
       })
     ]);
