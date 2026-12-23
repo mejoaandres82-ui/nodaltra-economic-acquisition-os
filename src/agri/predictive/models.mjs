@@ -126,6 +126,57 @@ function monthlyClimatology(rows) {
   }));
 }
 
+function threeMonthWaterBalanceAnomaly(rows) {
+  const monthly=new Map();
+  for(const row of rows){
+    const key=row.year+"-"+String(row.month).padStart(2,"0");
+    const item=monthly.get(key)||{year:row.year,month:row.month,precipitation:[],et0:[],days:0};
+    if(Number.isFinite(row.precipitationMm))item.precipitation.push(row.precipitationMm);
+    if(Number.isFinite(row.et0Mm))item.et0.push(row.et0Mm);
+    item.days+=1;
+    monthly.set(key,item);
+  }
+  const values=[...monthly.values()].sort((a,b)=>a.year-b.year||a.month-b.month)
+    .map(item=>({
+      year:item.year,month:item.month,
+      balance:item.days>=20&&item.precipitation.length>=20&&item.et0.length>=20
+        ?item.precipitation.reduce((x,y)=>x+y,0)-item.et0.reduce((x,y)=>x+y,0):null
+    }));
+  const windows=[];
+  for(let i=2;i<values.length;i++){
+    const a=values[i-2],b=values[i-1],c=values[i];
+    const consecutive=(b.year*12+b.month)-(a.year*12+a.month)===1&&
+      (c.year*12+c.month)-(b.year*12+b.month)===1;
+    if(consecutive&&[a.balance,b.balance,c.balance].every(Number.isFinite)){
+      windows.push({year:c.year,endMonth:c.month,waterBalanceMm:a.balance+b.balance+c.balance});
+    }
+  }
+  const latest=windows.at(-1);
+  if(!latest)return {status:"insufficient_data",zScore:null,sampleYears:0,latestWindow:null};
+  const sameSeason=windows.filter(x=>x.endMonth===latest.endMonth);
+  if(sameSeason.length<8)return {
+    status:"insufficient_data",zScore:null,sampleYears:sameSeason.length,
+    latestWindow:{year:latest.year,endMonth:latest.endMonth,waterBalanceMm:Number(latest.waterBalanceMm.toFixed(1))}
+  };
+  const mean=average(sameSeason.map(x=>x.waterBalanceMm));
+  const variance=average(sameSeason.map(x=>Math.pow(x.waterBalanceMm-mean,2)));
+  const standardDeviation=Math.sqrt(variance||0);
+  if(standardDeviation<1e-6)return {
+    status:"low_variability",zScore:0,sampleYears:sameSeason.length,
+    latestWindow:{year:latest.year,endMonth:latest.endMonth,waterBalanceMm:Number(latest.waterBalanceMm.toFixed(1))},
+    baselineMeanMm:Number(mean.toFixed(1)),baselineStandardDeviationMm:0
+  };
+  const z=(latest.waterBalanceMm-mean)/standardDeviation;
+  const attention=z<=-2?"high":z<=-1.5?"elevated":z<=-1?"watch":"normal";
+  return {
+    status:"exploratory",zScore:Number(z.toFixed(2)),attention,sampleYears:sameSeason.length,
+    latestWindow:{year:latest.year,endMonth:latest.endMonth,waterBalanceMm:Number(latest.waterBalanceMm.toFixed(1))},
+    baselineMeanMm:Number(mean.toFixed(1)),baselineStandardDeviationMm:Number(standardDeviation.toFixed(1)),
+    method:"same_calendar_end_month_three_month_rainfall_minus_reference_et0_zscore",
+    disclaimer:"Not SPEI, scPDSI or the official Mexican Drought Monitor. Regional screening only."
+  };
+}
+
 function seasonalClimateFeatures(rows, year, cropCycle) {
   const cycle=String(cropCycle||"").toLowerCase();
   const winter=/autumn|winter|otoño|invierno|oi/.test(cycle);
@@ -289,6 +340,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   const recent365=summarizeWindow(recent(365));
   const growingMonths=monthly.filter(x=>x.month>=5&&x.month<=10);
   const wettestMonth=[...growingMonths].filter(x=>x.meanRainMm!==null).sort((a,b)=>b.meanRainMm-a.meanRainMm)[0]||null;
+  const waterBalanceAnomaly=threeMonthWaterBalanceAnomaly(derived);
   const rainySeasonRain=growingMonths.reduce((sum,x)=>sum+(x.meanRainMm||0),0);
   const rainySeasonEt0=growingMonths.reduce((sum,x)=>sum+(x.meanEt0Mm||0),0);
   const dryMonthCount=growingMonths.filter(x=>x.meanRainMm!==null&&x.meanEt0Mm!==null&&x.meanRainMm<x.meanEt0Mm).length;
@@ -356,6 +408,20 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       confidence:coverageSufficient?"regional_climatology":"insufficient"
     },
     {
+      id:"regional_water_anomaly",
+      title:"Vigilar anomalías locales del balance hídrico",
+      priority:waterBalanceAnomaly.attention==="high"?"high":waterBalanceAnomaly.attention==="elevated"?"high":"medium",
+      type:"drought_screening",
+      status:waterBalanceAnomaly.status==="exploratory"?"evidence_available":"limited_evidence",
+      observation:waterBalanceAnomaly.zScore===null
+        ?"No hay ocho ventanas anuales comparables para calcular una anomalía hídrica robusta."
+        :"La anomalía estandarizada de tres meses para el cierre "+waterBalanceAnomaly.latestWindow?.endMonth+" es "+waterBalanceAnomaly.zScore+" desviaciones estándar respecto a la climatología local.",
+      action:"Contrastar esta señal con el Monitor de Sequía SMN/CONAGUA y observaciones de humedad en la zona radicular. Activar revisión técnica cuando dos fuentes independientes coincidan; no suspender riego ni cambiar cultivos sólo por este valor.",
+      rationale:"La investigación de la UAQ muestra que los patrones de sequía agrícola difieren entre las regiones fisiográficas de Querétaro; el análisis debe ser local y no estatal agregado.",
+      evidence:["UAQ_SC_PDSI_QUERETARO_2024","SMN_MONITOR_SEQUIA"],
+      confidence:waterBalanceAnomaly.status==="exploratory"?"regional_screening_not_official_drought_class":"insufficient"
+    },
+    {
       id:"yield_satellite_calibration",
       title:"Construir rendimiento predictivo con cosecha medida y satélite",
       priority:"high",
@@ -393,6 +459,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       wettestMonth:wettestMonth?.month??null
     },
     recent30,recent90,recent365,
+    waterBalanceAnomaly,
     yieldClimateContext:{
       rainySeasonRainfallP20Mm:annualRainP20===null?null:Number(annualRainP20.toFixed(1)),
       rainySeasonRainfallMedianMm:annualRainMedian===null?null:Number(annualRainMedian.toFixed(1)),
@@ -413,6 +480,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
     sourceRefs:[
       {code:"NASA_POWER_10Y_DAILY",publisher:"NASA POWER",url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/",use:"Meteorología diaria, radiación, humedad y viento."},
       {code:"FAO56_CROP_EVAPOTRANSPIRATION",publisher:"FAO",url:"https://www.fao.org/4/x0490e/x0490e0a.htm",use:"Definición de ET0, Kc y ETc."},
+      {code:"SMN_MONITOR_SEQUIA",publisher:"SMN / CONAGUA",url:"https://smn.conagua.gob.mx/es/climatologia/monitor-de-sequia/monitor-de-sequia-en-mexico",use:"Fuente oficial para contrastar sequía; NODALTRA no reproduce la clasificación oficial."},
       {code:"QUERETARO_PEACCEQ_2021_2050",publisher:"Gobierno del Estado de Querétaro / SEDESU",url:"https://queretaro.gob.mx/web/sedesu/cambio-climatico",use:"Escenarios de aptitud potencial para maíz y frijol."},
       {code:"UAQ_SC_PDSI_QUERETARO_2024",publisher:"Universidad Autónoma de Querétaro",url:"https://ri-ng.uaq.mx/handle/123456789/11168",use:"Cambios espaciales de sequía agrícola 1961–2021."},
       {code:"UNAM_CENTRO_MEXICO_MAIZE_2012",publisher:"UNAM / Investigaciones Geográficas",url:"https://doi.org/10.14350/rig.30111",use:"NDVI, grados-día y LAI para estimación de rendimiento de maíz en el centro de México."},
