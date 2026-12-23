@@ -117,7 +117,7 @@ function officialWaterAliases(value) {
 
 export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null}) {
   const {rows}=await client.query(
-    "SELECT DISTINCT ON (reference_year) reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
+    "SELECT DISTINCT ON (reference_year,crop_cycle,water_modality) reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
     "FROM official_production_statistics "+
     "WHERE (tenant_id IS NULL OR tenant_id=$1) "+
     "AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
@@ -128,7 +128,8 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     "AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[])) "+
     "AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[])) "+
     "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
-    "ORDER BY reference_year ASC,CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END,crop_cycle,water_modality",
+    "AND lower(replace(yield_unit,' ','')) IN ('kg/ha','kgha-1','kgha^-1','kghectarea','t/ha','ton/ha','ton/ha-1','tha-1','t/ha-1','toneladas/ha','toneladas/hectarea') "+
+    "ORDER BY reference_year ASC,crop_cycle,water_modality,CASE source_code WHEN 'SIAP_AGRICULTURA' THEN 0 ELSE 1 END",
     [tenantId,municipality,officialCropAliases(crop),officialCycleAliases(cropCycle),officialWaterAliases(waterModality)]
   );
   return rows;
