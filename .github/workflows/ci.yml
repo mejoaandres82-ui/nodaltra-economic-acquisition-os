@@ -61,7 +61,7 @@ jobs:
           SAAS_JWT_SECRET: "ci-jwt-secret-012345678901234567890123456789"
           SAAS_BOOTSTRAP_SECRET: "ci-bootstrap-secret-012345678901234567890123456789"
         run: |
-          npm start > /tmp/nodaltra-server.log 2>&1 &
+          node src/server.mjs > /tmp/nodaltra-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=0
