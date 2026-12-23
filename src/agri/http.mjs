@@ -2,7 +2,7 @@ import { getPool } from "../db.mjs";
 import { requestIdentity, issueAccessToken, verifyBootstrapSecret, verifyPassword } from "../saas/auth.mjs";
 import { withTenant } from "../saas/context.mjs";
 import {
-  bootstrapTenant, loginUser, createTenantMember, dashboard,
+  bootstrapTenant, registerTenant, loginUser, createTenantMember, dashboard,
   listProducers, createProducer, createProductionSite, listLots, createLot, assessLot,
   listBuyers, createBuyer, createRequirement, getMatches,
   createOffer, listOffers, createShipment, listShipments,
@@ -11,6 +11,7 @@ import {
 import { createOrder, transitionOrder } from "./orders.mjs";
 import { assessShipmentEvent } from "./domain.mjs";
 import { fetchConfiguredInegi } from "./inegi.mjs";
+import { handleAgriOperationsApi } from "./operations-http.mjs";
 
 const sourceRegistry = [
   { code:"SIAP_AGRICULTURE_CLOSE", label:"SIAP — Cierre agrícola anual", publisher:"Secretaría de Agricultura / SIAP", class:"official_statistical", url:"https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php", cadence:"annual", caveat:"Historical production, area, yield, PMR and value. Not live farm inventory." },
@@ -49,6 +50,20 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   const method = req.method || "GET";
   const path = url.pathname;
 
+  if (method==="GET" && path==="/api/v1/platform/setup") {
+    const {rows}=await getPool().query("SELECT EXISTS(SELECT 1 FROM saas_tenants) AS has_tenants");
+    return send(res,200,{initialBootstrapAvailable:!rows[0].has_tenants,tenantRegistrationEnabled:Boolean(process.env.SAAS_TENANT_REGISTRATION_SECRET)});
+  }
+
+  if (method==="POST" && path==="/api/v1/tenants/register") {
+    const input=await readBody(req);
+    const secret=input.registrationSecret || req.headers["x-tenant-registration-secret"];
+    if (!verifyBootstrapSecret(secret,process.env.SAAS_TENANT_REGISTRATION_SECRET)) return send(res,403,invalid("Tenant registration is disabled or credentials are invalid."));
+    const created=await registerTenant(input,getPool(),verifyPassword);
+    const accessToken=issueAccessToken(created,process.env.SAAS_JWT_SECRET);
+    return send(res,201,{accessToken,tokenType:"Bearer",expiresIn:43200,user:created.user,tenant:created.tenant,role:created.role});
+  }
+
   if (method==="GET" && path==="/api/v1/data-sources") {
     return send(res,200,{sources:sourceRegistry});
   }
@@ -80,6 +95,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     );
     if (!membership.rows[0] || membership.rows[0].status!=="active") return sendAuthError(send,res);
     identity.role=membership.rows[0].role;
+
+    if (await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res})) return;
 
     if (method==="GET" && path==="/api/v1/auth/me") {
       const { rows }=await client.query(
