@@ -4,7 +4,7 @@ import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/na
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
 import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
 
-const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
+const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832,coordinateType:"municipal_headquarters"};
 const samplePayload={
   header:{parameters:{PRECTOTCORR:{units:"mm/day"}}},
   properties:{parameter:{
