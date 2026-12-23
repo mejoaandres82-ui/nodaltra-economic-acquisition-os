@@ -497,7 +497,12 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   if (years.length<8) dataQuality.push("Menos de ocho años con registros: ampliar historial antes de emitir conclusiones estables.");
   if (coverage.precipitationPct<80) dataQuality.push("Cobertura de precipitación inferior al 80%.");
   if (coverage.et0Pct<80) dataQuality.push("No fue posible calcular ET0 FAO-56 para al menos el 80% de los días.");
-  dataQuality.push("Coordenadas municipales corresponden a la cabecera municipal, no al centroide del polígono ni a la parcela.");
+  if(location.coordinateType==="production_site"){
+    dataQuality.push("Las coordenadas del predio proceden de la ficha del productor; son un punto registrado, no un levantamiento del polígono completo.");
+    if(location.elevationSource==="municipal_headquarters_proxy")dataQuality.push("No se registró altitud del predio; ET0 usa altitud de cabecera municipal como proxy.");
+  }else{
+    dataQuality.push("Las coordenadas corresponden a la cabecera municipal, no al centroide del polígono ni a una parcela.");
+  }
   dataQuality.push("NASA POWER combina variables de distinta resolución espacial; usar este resultado como cribado regional, nunca como medición parcelaria.");
 
   return {
