@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
+import {deriveYieldUnitFromProductionUnit} from "../src/agri/predictive/siap-normalization.mjs";
 import {parseMetNoForecast,fetchMetNoForecast} from "../src/agri/predictive/metno-forecast.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel,normalizeOfficialCropCycle} from "../src/agri/predictive/models.mjs";
 import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory,getOfficialMunicipalYields} from "../src/agri/predictive/repository.mjs";
@@ -18,6 +19,16 @@ const samplePayload={
     ALLSKY_SFC_SW_DWN:{"20240101":18,"20240102":17}
   }}
 };
+
+test("SIAP yield-unit inference only converts recognized mass production units",()=>{
+  assert.equal(deriveYieldUnitFromProductionUnit("Toneladas"),"t/ha");
+  assert.equal(deriveYieldUnitFromProductionUnit("tonelada"),"t/ha");
+  assert.equal(deriveYieldUnitFromProductionUnit("Kilogramos"),"kg/ha");
+  assert.equal(deriveYieldUnitFromProductionUnit("kg"),"kg/ha");
+  assert.equal(deriveYieldUnitFromProductionUnit("cajas"),null);
+  assert.equal(deriveYieldUnitFromProductionUnit("miles de piezas"),null);
+  assert.equal(deriveYieldUnitFromProductionUnit("cabezas"),null);
+});
 
 test("NASA POWER parser normalizes daily fields and missing-value sentinels",()=>{
   const rows=parseNasaPowerDaily(samplePayload);
