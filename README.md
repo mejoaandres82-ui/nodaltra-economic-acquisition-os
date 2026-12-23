@@ -176,7 +176,7 @@ El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idemp
 La rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de inteligencia productiva sin duplicar Network OS. Consulta `docs/predictive-agro-intelligence.md` para investigación, fuentes, límites, validaciones y contratos.
 
 - `GET /api/v1/predictive/municipalities`
-- `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz" }`
+- `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz", "cropCycle": "spring_summer", "waterModality": "rainfed" }`
 - `GET /api/v1/predictive/runs`
 
 El primer modelo usa datos diarios históricos NASA POWER (cierre mensual), ET0 de referencia FAO-56 y seis recomendaciones regionales. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.
