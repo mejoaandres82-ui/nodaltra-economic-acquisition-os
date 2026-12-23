@@ -595,15 +595,17 @@ export async function reconcileMarketplaceDelivery(client, shipmentId, tenantId,
   requireWriter(role);
   const id = requiredId(shipmentId,"marketplaceShipmentId");
   const result = await client.query(
-    "SELECT s.*,o.* FROM marketplace_shipments s JOIN marketplace_orders o ON o.id=s.marketplace_order_id " +
+    "SELECT s.id AS shipment_id,s.status AS shipment_status,s.dispatched_at,s.receipt_confirmed_at," +
+    "o.* FROM marketplace_shipments s JOIN marketplace_orders o ON o.id=s.marketplace_order_id " +
     "WHERE s.id=$1 AND s.seller_tenant_id=$2 FOR UPDATE OF s,o",
     [id,tenantId]
   );
   const record = result.rows[0];
   if (!record) throw new Error("Only the seller workspace can reconcile this shipment.");
-  if (record.status==="delivered" || record.inventory_reconciled_at) throw new Error("Delivery inventory was already reconciled.");
-  if (record.status==="cancelled" || record.status==="incident" || record.status==="disputed") throw new Error("A cancelled or disputed shipment cannot be reconciled as accepted delivery.");
-  if (record.status!=="dispatched" && record.status!=="in_transit" && !record.dispatched_at) {
+  if (record.shipment_status==="delivered" || record.inventory_reconciled_at) throw new Error("Delivery inventory was already reconciled.");
+  if (record.status!=="in_transit") throw new Error("The marketplace order must be in transit before delivery reconciliation.");
+  if (record.shipment_status==="cancelled" || record.shipment_status==="incident") throw new Error("A cancelled or incident shipment cannot be reconciled as accepted delivery.");
+  if (record.shipment_status!=="dispatched" && record.shipment_status!=="in_transit" && !record.dispatched_at) {
     throw new Error("A dispatched shipment is required before reconciliation.");
   }
   const receipt = await client.query(
@@ -675,6 +677,7 @@ export async function recordMarketplaceSettlementPayment(client, input, tenantId
   requireWriter(role);
   const settlementId = requiredId(input.settlementId,"settlementId");
   const amount = money(positive(input.amountMxn,"amountMxn"),"amountMxn");
+  if (amount<=0) throw new Error("amountMxn must be at least 0.01 MXN.");
   const reference = String(input.paymentReference||"").trim();
   const evidence = String(input.evidenceUrl||"").trim();
   if (!reference && !evidence) throw new Error("A payment reference or documentary evidence URL is required.");
