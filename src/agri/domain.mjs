@@ -56,60 +56,61 @@ function addFactor(factors, code, weight, condition, detail, action) {
 export function assessLossRisk(input) {
   const kind = input.productionKind || input.kind;
   if (!validKinds.has(kind)) throw new Error("A valid productionKind is required.");
+  const optionalNumber = (field, { min = -Infinity, max = Infinity } = {}) => {
+    const raw = input[field];
+    if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) return null;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) throw new Error(field + " must be a finite number when provided.");
+    if (value < min) throw new Error(field + " must be at least " + min + ".");
+    if (value > max) throw new Error(field + " must be at most " + max + ".");
+    return value;
+  };
   const factors = [];
   if (kind === "crop" || kind === "animal_product") {
-    const expiry = input.daysToExpiry;
-    if (Number.isFinite(Number(expiry))) {
-      const d = Number(expiry);
-      if (d <= 1) addFactor(factors,"near_expiry",30,true,"One day or less of shelf life remains.","Prioritize same-day sale, processing or controlled storage.");
-      else if (d <= 3) addFactor(factors,"short_shelf_life",22,true,"Three days or less of shelf life remain.","Match to buyers and reserve transport immediately.");
-      else if (d <= 7) addFactor(factors,"limited_shelf_life",12,true,"Seven days or less of shelf life remain.","Publish confirmed availability and delivery window.");
+    const expiry = optionalNumber("daysToExpiry");
+    if (expiry !== null) {
+      if (expiry <= 1) addFactor(factors,"near_expiry",30,true,"One day or less of shelf life remains; a negative value means the lot is already expired.","Prioritize same-day sale, processing or controlled storage.");
+      else if (expiry <= 3) addFactor(factors,"short_shelf_life",22,true,"Three days or less of shelf life remain.","Match to buyers and reserve transport immediately.");
+      else if (expiry <= 7) addFactor(factors,"limited_shelf_life",12,true,"Seven days or less of shelf life remain.","Publish confirmed availability and delivery window.");
     }
-    const storage = input.storageCoverageRatio;
-    if (Number.isFinite(Number(storage))) {
-      const v = Number(storage);
-      if (v < 1) addFactor(factors,"storage_gap",22,true,"Available storage capacity is below the lot requirement.","Arrange verified overflow storage or accelerate dispatch.");
-      else if (v < 1.2) addFactor(factors,"storage_tight",12,true,"Storage headroom is limited.","Avoid accepting additional unplanned volume.");
+    const storage = optionalNumber("storageCoverageRatio", {min:0});
+    if (storage !== null) {
+      if (storage < 1) addFactor(factors,"storage_gap",22,true,"Available storage capacity is below the lot requirement.","Arrange verified overflow storage or accelerate dispatch.");
+      else if (storage < 1.2) addFactor(factors,"storage_tight",12,true,"Storage headroom is limited.","Avoid accepting additional unplanned volume.");
     }
   }
   if (kind === "livestock") {
-    const feed = input.feedCoverDays;
-    if (Number.isFinite(Number(feed))) {
-      const days = Number(feed);
-      if (days <= 3) addFactor(factors,"feed_shortage_critical",25,true,"Feed coverage is three days or less.","Secure feed supply and validate delivery before the next ration cycle.");
-      else if (days <= 7) addFactor(factors,"feed_shortage_high",18,true,"Feed coverage is seven days or less.","Replenish feed and review consumption assumptions.");
-      else if (days <= 14) addFactor(factors,"feed_cover_limited",10,true,"Feed coverage is two weeks or less.","Plan replenishment and monitor consumption.");
+    const feed = optionalNumber("feedCoverDays", {min:0});
+    if (feed !== null) {
+      if (feed <= 3) addFactor(factors,"feed_shortage_critical",25,true,"Feed coverage is three days or less.","Secure feed supply and validate delivery before the next ration cycle.");
+      else if (feed <= 7) addFactor(factors,"feed_shortage_high",18,true,"Feed coverage is seven days or less.","Replenish feed and review consumption assumptions.");
+      else if (feed <= 14) addFactor(factors,"feed_cover_limited",10,true,"Feed coverage is two weeks or less.","Plan replenishment and monitor consumption.");
     }
-    const mortality = input.mortality30dPct;
-    if (Number.isFinite(Number(mortality))) {
-      const rate = Number(mortality);
-      if (rate >= 5) addFactor(factors,"mortality_signal_high",25,true,"Reported 30-day mortality is at least 5%.","Escalate to the producer's qualified animal-health professional; this system does not diagnose disease.");
-      else if (rate >= 2) addFactor(factors,"mortality_signal",16,true,"Reported 30-day mortality is at least 2%.","Review batch records and consult a qualified animal-health professional.");
-      else if (rate >= 1) addFactor(factors,"mortality_signal_watch",8,true,"Reported 30-day mortality is at least 1%.","Review trend and recording completeness.");
+    const mortality = optionalNumber("mortality30dPct", {min:0,max:100});
+    if (mortality !== null) {
+      if (mortality >= 5) addFactor(factors,"mortality_signal_high",25,true,"Reported 30-day mortality is at least 5%.","Escalate to the producer's qualified animal-health professional; this system does not diagnose disease.");
+      else if (mortality >= 2) addFactor(factors,"mortality_signal",16,true,"Reported 30-day mortality is at least 2%.","Review batch records and consult a qualified animal-health professional.");
+      else if (mortality >= 1) addFactor(factors,"mortality_signal_watch",8,true,"Reported 30-day mortality is at least 1%.","Review trend and recording completeness.");
     }
   }
-  const demand = input.committedDemandRatio;
-  if (Number.isFinite(Number(demand))) {
-    const ratio = Number(demand);
-    if (ratio < 0.25) addFactor(factors,"weak_demand_coverage",18,true,"Less than 25% of available quantity is covered by confirmed demand.","Open buyer matching and prioritize high-risk lots.");
-    else if (ratio < 0.5) addFactor(factors,"partial_demand_coverage",12,true,"Less than half of available quantity is covered by confirmed demand.","Seek additional buyers before the next availability checkpoint.");
-    else if (ratio < 0.75) addFactor(factors,"demand_gap",6,true,"At least 25% of available quantity remains uncommitted.","Monitor buyer confirmations.");
+  const demand = optionalNumber("committedDemandRatio", {min:0,max:1});
+  if (demand !== null) {
+    if (demand < 0.25) addFactor(factors,"weak_demand_coverage",18,true,"Less than 25% of available quantity is covered by confirmed demand.","Open buyer matching and prioritize high-risk lots.");
+    else if (demand < 0.5) addFactor(factors,"partial_demand_coverage",12,true,"Less than half of available quantity is covered by confirmed demand.","Seek additional buyers before the next availability checkpoint.");
+    else if (demand < 0.75) addFactor(factors,"demand_gap",6,true,"At least 25% of available quantity remains uncommitted.","Monitor buyer confirmations.");
   }
-  const delay = input.transportDelayDays;
-  if (Number.isFinite(Number(delay))) {
-    const days = Number(delay);
-    if (days >= 3) addFactor(factors,"transport_delay_high",16,true,"Expected transport delay is three days or more.","Reconfirm carrier, delivery slot and product suitability for transit.");
-    else if (days >= 1) addFactor(factors,"transport_delay",9,true,"Expected transport delay is at least one day.","Reconfirm dispatch and receiving windows.");
+  const delay = optionalNumber("transportDelayDays", {min:0});
+  if (delay !== null) {
+    if (delay >= 3) addFactor(factors,"transport_delay_high",16,true,"Expected transport delay is three days or more.","Reconfirm carrier, delivery slot and product suitability for transit.");
+    else if (delay >= 1) addFactor(factors,"transport_delay",9,true,"Expected transport delay is at least one day.","Reconfirm dispatch and receiving windows.");
   }
-  const weather = input.weatherRiskIndex;
-  if (Number.isFinite(Number(weather))) {
-    const risk = clamp(Number(weather));
-    if (risk > 0) addFactor(factors,"weather_exposure",Math.round(risk*0.18),true,"Weather exposure index supplied by the operator or an identified data source is "+risk+"/100.","Check source timestamp and local forecast before operational changes.");
+  const weather = optionalNumber("weatherRiskIndex", {min:0,max:100});
+  if (weather !== null && weather > 0) {
+    addFactor(factors,"weather_exposure",Math.round(weather*0.18),true,"Weather exposure index supplied by the operator or an identified data source is "+weather+"/100.","Check source timestamp and local forecast before operational changes.");
   }
-  const volatility = input.marketVolatilityIndex;
-  if (Number.isFinite(Number(volatility))) {
-    const risk = clamp(Number(volatility));
-    if (risk > 0) addFactor(factors,"market_volatility",Math.round(risk*0.12),true,"Market volatility index supplied by the operator or a verified data source is "+risk+"/100.","Avoid price commitments beyond the validity of the quote.");
+  const volatility = optionalNumber("marketVolatilityIndex", {min:0,max:100});
+  if (volatility !== null && volatility > 0) {
+    addFactor(factors,"market_volatility",Math.round(volatility*0.12),true,"Market volatility index supplied by the operator or a verified data source is "+volatility+"/100.","Avoid price commitments beyond the validity of the quote.");
   }
   const score = clamp(factors.reduce((sum, item) => sum + item.points, 0));
   const available = nonNegative(input.availableQuantity ?? 0,"availableQuantity");
