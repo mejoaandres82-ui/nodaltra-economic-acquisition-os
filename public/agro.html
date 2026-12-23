@@ -254,6 +254,42 @@
         </div>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">PUBLISHED SUPPLY</div><h2>Ofertas</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Estado</th><th>Vigencia</th></tr></thead><tbody id="offer-rows"></tbody></table></div></article>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">ORDER BOOK</div><h2>Órdenes</h2></div></div><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Comprador</th><th>Cantidad</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="order-rows"></tbody></table></div></article>
+
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">CROSS-COMPANY NETWORK</div><h2>Publicar en el mercado NODALTRA</h2><p class="muted">Publicar comparte únicamente datos comerciales seleccionados; los registros privados permanecen en el tenant.</p></div><button class="button quiet" data-refresh="marketplace">Actualizar red</button></div>
+          <div class="grid-two">
+            <form id="marketplace-publish-offer-form" class="form-grid">
+              <label>Oferta interna<select name="offerId" id="marketplace-own-offer-select" required></select></label>
+              <div class="form-actions"><button class="button primary">Publicar oferta</button></div>
+            </form>
+            <form id="marketplace-publish-demand-form" class="form-grid">
+              <label>Requerimiento interno<select name="requirementId" id="marketplace-own-demand-select" required></select></label>
+              <div class="form-actions"><button class="button secondary">Publicar demanda</button></div>
+            </form>
+          </div>
+          <div class="divider-line"></div>
+          <div class="panel-heading"><div><div class="eyebrow">PUBLIC SUPPLY</div><h2>Ofertas de otras empresas</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Productor</th><th>Producto</th><th>Disponibilidad</th><th>Calidad</th><th>Precio unitario</th><th>Zona</th></tr></thead><tbody id="marketplace-public-offer-rows"></tbody></table></div>
+          <div class="divider-line"></div>
+          <div class="panel-heading"><div><div class="eyebrow">PUBLIC BUYER DEMAND</div><h2>Demandas de otras empresas</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Comprador</th><th>Producto</th><th>Cantidad</th><th>Calidad</th><th>Precio objetivo</th><th>Destino</th></tr></thead><tbody id="marketplace-public-demand-rows"></tbody></table></div>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">CROSS-TENANT MATCH ENGINE</div><h2>Coincidencias entre empresas</h2><p class="muted">La solicitud de orden se crea desde el workspace comprador y el vendedor debe aceptar para reservar su inventario.</p></div></div>
+          <div id="marketplace-match-rows" class="match-list"></div>
+          <form id="marketplace-order-form" class="form-grid compact-grid">
+            <label>Oferta pública<select name="publicOfferId" id="marketplace-public-offer-select" required></select></label>
+            <label>Comprador propio verificado<select name="buyerId" id="marketplace-buyer-select" required></select></label>
+            <label>Requerimiento propio (opcional)<select name="buyerRequirementId" id="marketplace-buyer-requirement-select"></select></label>
+            <label>Cantidad solicitada<input name="quantity" type="number" min="0.001" step="any" required></label>
+            <label>Fecha límite de entrega<input name="deliveryDueAt" type="date"></label>
+            <div class="form-actions"><button class="button primary">Solicitar orden al vendedor</button></div>
+          </form>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">BILATERAL ORDER BOOK</div><h2>Órdenes multiempresa</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Parte</th><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="marketplace-order-rows"></tbody></table></div>
+        </article>
       </section>
 
       <section class="view" id="view-logistics">
@@ -295,6 +331,55 @@
           </form>
         </article>
         <article class="panel"><div class="panel-heading"><div><div class="eyebrow">TRANSPORT & SETTLEMENTS</div><h2>Embarques</h2></div></div><div class="table-wrap"><table><thead><tr><th>Embarque</th><th>Estado</th><th>ETA</th><th>Cadena fría</th></tr></thead><tbody id="shipment-rows"></tbody></table></div><div class="divider-line"></div><div class="table-wrap"><table><thead><tr><th>Comprador</th><th>Bruto</th><th>Pagado</th><th>Neto</th><th>Estado</th></tr></thead><tbody id="settlement-rows"></tbody></table></div></article>
+
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">CROSS-COMPANY FULFILMENT</div><h2>Embarques de órdenes multiempresa</h2><p class="muted">El vendedor crea el embarque después de que el comprador confirma la orden; el comprador registra la recepción.</p></div></div>
+          <form id="marketplace-shipment-form" class="form-grid compact-grid">
+            <label>Orden confirmada<select name="marketplaceOrderId" id="marketplace-shipment-order-select" required></select></label>
+            <label>Transportista verificado (opcional)<select name="carrierId" id="marketplace-carrier-select"></select></label>
+            <label>Transportista / empresa<input name="carrierName"></label>
+            <label>Referencia vehículo<input name="vehicleReference"></label>
+            <label>Salida planeada<input name="plannedDispatchAt" type="datetime-local"></label>
+            <label>ETA<input name="estimatedArrivalAt" type="datetime-local"></label>
+            <label>Cadena fría<select name="coldChainRequired"><option value="false">No</option><option value="true">Sí</option></select></label>
+            <label>Temp. mínima °C<input name="minTemperatureC" type="number" step="0.1"></label>
+            <label>Temp. máxima °C<input name="maxTemperatureC" type="number" step="0.1"></label>
+            <div class="form-actions"><button class="button primary">Crear embarque multiempresa</button></div>
+          </form>
+          <div class="divider-line"></div>
+          <form id="marketplace-shipment-event-form" class="form-grid compact-grid">
+            <label>Embarque<select name="shipmentId" id="marketplace-shipment-select" required></select></label>
+            <label>Evento<select name="eventType"><option value="ready">Listo</option><option value="dispatched">Despachado</option><option value="checkpoint">Punto de control</option><option value="temperature_reading">Lectura térmica</option><option value="delay">Retraso</option><option value="incident">Incidente</option><option value="delivered">Recepción confirmada por comprador</option></select></label>
+            <label>Temperatura °C<input name="temperatureC" type="number" step="0.1"></label>
+            <label>Calidad al recibir<select name="qualityDisposition"><option value="">No aplica</option><option value="accepted">Aceptado</option><option value="rejected">Rechazado</option><option value="quarantined">Cuarentena</option></select></label>
+            <label>Evidencia URL<input name="evidenceUrl" type="url"></label>
+            <label>Notas<input name="notes"></label>
+            <div class="form-actions"><button class="button secondary">Registrar evento compartido</button></div>
+          </form>
+          <div class="divider-line"></div>
+          <div class="table-wrap"><table><thead><tr><th>Orden / lote</th><th>Parte</th><th>Estado</th><th>ETA</th><th>Cadena fría</th><th>Acción</th></tr></thead><tbody id="marketplace-shipment-rows"></tbody></table></div>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">CROSS-COMPANY SETTLEMENT</div><h2>Liquidaciones y pagos entre empresas</h2></div></div>
+          <form id="marketplace-settlement-form" class="form-grid compact-grid">
+            <label>Orden entregada<select name="marketplaceOrderId" id="marketplace-settlement-order-select" required></select></label>
+            <label>Bruto MXN<input name="grossAmountMxn" type="number" min="0" step="0.01" required></label>
+            <label>Deducciones MXN<input name="deductionsMxn" type="number" min="0" step="0.01" value="0"></label>
+            <label>Logística MXN<input name="logisticsAmountMxn" type="number" min="0" step="0.01" value="0"></label>
+            <div class="form-actions"><button class="button primary">Crear liquidación</button></div>
+          </form>
+          <div class="divider-line"></div>
+          <form id="marketplace-payment-form" class="form-grid compact-grid">
+            <label>Liquidación<select name="settlementId" id="marketplace-settlement-select" required></select></label>
+            <label>Pago recibido MXN<input name="amountMxn" type="number" min="0.01" step="0.01" required></label>
+            <label>Referencia de pago<input name="paymentReference"></label>
+            <label>Método<input name="paymentMethod"></label>
+            <label>Evidencia URL<input name="evidenceUrl" type="url"></label>
+            <div class="form-actions"><button class="button secondary">Registrar pago parcial / total</button></div>
+          </form>
+          <div class="divider-line"></div>
+          <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Parte</th><th>Bruto</th><th>Pagado</th><th>Neto</th><th>Estado</th></tr></thead><tbody id="marketplace-settlement-rows"></tbody></table></div>
+        </article>
       </section>
 
       <section class="view" id="view-economy">
