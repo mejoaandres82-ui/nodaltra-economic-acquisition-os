@@ -9,7 +9,7 @@ The first scope is **agroclimatic screening for all 18 municipalities of Querét
 ## Implemented pipeline
 
 1. A user selects one of Querétaro's 18 municipalities.
-2. NODALTRA uses an INEGI municipal-headquarters coordinate and documented altitude as a first regional reference. These coordinates are not plot centroids and are not substitutes for farmer GPS coordinates.
+2. NODALTRA uses a seeded municipal-headquarters reference coordinate and approximate elevation as the first regional point. These defaults are operational seeds, not a verified INEGI polygon centroid, parcel centroid or field measurement. When a production site has recorded GPS coordinates, that point is preferred; surveyed site elevation is used when available, otherwise the municipal elevation proxy is explicitly disclosed.
 3. NASA POWER Daily retrieves a rolling 30-year daily history in three contiguous requests of up to ten years each, containing precipitation, air temperature, relative humidity, wind and solar radiation. The adapter reads each returned parameter unit from NASA metadata and normalizes supported shortwave-radiation units to MJ/m²/day. Unknown radiation units become null; no fixed conversion is assumed. The API response is cached in PostgreSQL per tenant and monthly window. The requested end date is the latest completed month to avoid repeatedly fetching incomplete recent observations.
 4. The climate engine derives daily FAO-56 Penman–Monteith reference evapotranspiration (ET0), base-10 growing degree days, and counts of days with maximum temperature at/above 35 °C and minimum temperature at/below 0 °C.
 5. The regional profile computes monthly climatology, May–October rainfall/ET0 context, recent 30/90/365-day summaries and six evidence-linked operational recommendations.
@@ -86,7 +86,7 @@ All endpoints below require the existing authenticated NODALTRA tenant session.
   }
   ```
 
-  Optional `fieldSeasonId` adds a private historical harvest baseline for that season's existing tenant. It does not change the municipal climate grid.
+  Optional `fieldSeasonId` adds a private historical harvest baseline for that tenant and, when the associated production site has coordinates, changes the climate and short-range forecast point from the municipality reference to the recorded site point. If the site lacks surveyed elevation, NASA ET0 uses the municipal elevation proxy and labels it; MET Norway receives no invented altitude.
 
 - `GET /api/v1/predictive/runs?municipality=San%20Juan%20del%20Río&limit=20`: list tenant-private model runs.\n\nThe browser workspace loads crop/cycle/water selectors from the SIAP cohort endpoint. It does not suggest crop names from an unverified free-text list.
 
@@ -115,3 +115,32 @@ No Sentinel-2 time-series ingestion, SoilGrids raster extraction, SMN station as
 - Six core agroclimatic recommendations are returned with evidence codes and actions. The HTTP assessment adds the live B2B demand signal and, when configured, the MET Norway forecast signal.
 - Model validation fails closed and omits projection when the sample or holdout gate fails.
 - Municipal, tenant farm-history and parcel-level observations remain separate data scopes.
+
+
+## SIAP official statistics ingestion
+
+The official DGSIAP portal publishes the agricultural municipal closing dataset for 2025 and lists annual municipal coverage from 2003 through 2025. It also provides a separate XLSX field dictionary. Source: https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php
+
+The repository includes an **unverified example mapping** at `config/siap-municipal-agriculture-2025.mapping.example.json`. Its proposed names come from the published SIAP municipal schema and must be checked against the exact 2025 CSV and official dictionary. The 2025 release may have header or methodology changes; do not change `mappingStatus` to `VERIFIED_AGAINST_OFFICIAL_DICTIONARY` until every selected field and unit is checked.
+
+1. Download the 2025 municipal agricultural closing CSV from the official portal and the dictionary XLSX. Keep the source file outside Git, e.g. `data/imports/`.
+2. Run a read-only header/row audit first:
+
+   ```bash
+   npm run data:import:siap -- --file ./data/imports/siap-agricola-municipal-2025.csv --mapping ./config/siap-municipal-agriculture-2025.mapping.example.json --dry-run
+   ```
+
+   The dry-run reports the exact downloaded headers, mapping mismatches, file SHA-256, record count and a small field preview. It does not write to PostgreSQL.
+3. Copy the example mapping to a local, untracked JSON file, reconcile exact headers, cycle codes, water modality, geographic fields and measurement units against the official dictionary, then set `mappingStatus` to `VERIFIED_AGAINST_OFFICIAL_DICTIONARY`.
+4. Use a dedicated import credential with permission to write shared reference rows where `tenant_id IS NULL`. Configure `SIAP_IMPORT_DATABASE_URL` in the one-off import environment; never place it in the runtime application environment.
+5. Run the import:
+
+   ```bash
+   npm run data:import:siap -- --file ./data/imports/siap-agricola-municipal-2025.csv --mapping ./data/imports/siap-municipal-agriculture-2025.verified.json
+   ```
+
+6. Inspect `source_import_runs` and `official_production_statistics` after import. Require the run status to be `completed`, check the SHA-256 and file row count, verify Querétaro municipality rows and units, and confirm the SIAP cycle `PV/OI` and modality values before running the crop-yield model.
+
+The importer only infers `t/ha` from explicit tonnes/toneladas production units and `kg/ha` from explicit kilogram/kilogram units. Boxes, crates, pieces, head and unknown units remain null and are excluded from the yield model. The source row hash includes production unit and source row number to avoid collapsing different measurement cohorts.
+
+**Current status:** this branch contains the importer, unverified example mapping and dry-run controls; the actual 2025 CSV has not yet been downloaded or imported in the connected environment. Therefore, no real SIAP yield prediction is claimed until that verified import and the chronological model gate both pass.
