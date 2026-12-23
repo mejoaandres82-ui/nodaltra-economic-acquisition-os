@@ -805,38 +805,50 @@ CREATE POLICY marketplace_orders_update ON marketplace_orders
   WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
 
 DROP POLICY IF EXISTS marketplace_parties ON marketplace_order_events;
+DROP POLICY IF EXISTS marketplace_order_events_select ON marketplace_order_events;
 CREATE POLICY marketplace_order_events_select ON marketplace_order_events
   FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_order_events_insert ON marketplace_order_events;
 CREATE POLICY marketplace_order_events_insert ON marketplace_order_events
   FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
 
 DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipments;
+DROP POLICY IF EXISTS marketplace_shipments_select ON marketplace_shipments;
 CREATE POLICY marketplace_shipments_select ON marketplace_shipments
   FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_shipments_insert ON marketplace_shipments;
 CREATE POLICY marketplace_shipments_insert ON marketplace_shipments
   FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_shipments_update ON marketplace_shipments;
 CREATE POLICY marketplace_shipments_update ON marketplace_shipments
   FOR UPDATE USING (seller_tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
 
 DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipment_events;
+DROP POLICY IF EXISTS marketplace_shipment_events_select ON marketplace_shipment_events;
 CREATE POLICY marketplace_shipment_events_select ON marketplace_shipment_events
   FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_shipment_events_insert ON marketplace_shipment_events;
 CREATE POLICY marketplace_shipment_events_insert ON marketplace_shipment_events
   FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
 
 DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlements;
+DROP POLICY IF EXISTS marketplace_settlements_select ON marketplace_settlements;
 CREATE POLICY marketplace_settlements_select ON marketplace_settlements
   FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_settlements_insert ON marketplace_settlements;
 CREATE POLICY marketplace_settlements_insert ON marketplace_settlements
   FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_settlements_update ON marketplace_settlements;
 CREATE POLICY marketplace_settlements_update ON marketplace_settlements
   FOR UPDATE USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
 
 DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlement_payments;
+DROP POLICY IF EXISTS marketplace_settlement_payments_select ON marketplace_settlement_payments;
 CREATE POLICY marketplace_settlement_payments_select ON marketplace_settlement_payments
   FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+DROP POLICY IF EXISTS marketplace_settlement_payments_insert ON marketplace_settlement_payments;
 CREATE POLICY marketplace_settlement_payments_insert ON marketplace_settlement_payments
   FOR INSERT WITH CHECK (buyer_tenant_id = nodaltra_current_tenant_id());
 
