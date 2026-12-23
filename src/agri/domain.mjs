@@ -173,13 +173,16 @@ export function matchSupplyToDemand(lots, requirements) {
       )) continue;
       const price = Number(lot.unitPriceMxn ?? lot.unit_price_mxn ?? NaN);
       const target = Number(req.targetPriceMxn ?? req.target_price_mxn ?? NaN);
-      if (Number.isFinite(target) && Number.isFinite(price) && price > target) continue;
+      const priceInRequirementUnit = Number.isFinite(price)
+        ? (lotUnit===reqUnit ? price : lotUnit==="ton"&&reqUnit==="kg" ? price/1000 : lotUnit==="kg"&&reqUnit==="ton" ? price*1000 : NaN)
+        : NaN;
+      if (Number.isFinite(target) && Number.isFinite(priceInRequirementUnit) && priceInRequirementUnit > target) continue;
       const lotState=String(lot.state ?? lot.state_name ?? "").toLocaleLowerCase("es-MX");
       const destination=String(req.destinationState ?? req.destination_state ?? "").toLocaleLowerCase("es-MX");
       const locationMatch=lotState&&destination?lotState===destination:null;
       const score = clamp(60 +
         (Number.isFinite(grade)&&Number.isFinite(minGrade)?Math.min(20,Math.max(0,(grade-minGrade)*5)):0) +
-        (Number.isFinite(target)&&Number.isFinite(price)?10:0) +
+        (Number.isFinite(target)&&Number.isFinite(priceInRequirementUnit)?10:0) +
         (locationMatch===true?5:0),0,100);
       matches.push({
         lotId:lot.id ?? lot.lotId,
@@ -193,7 +196,8 @@ export function matchSupplyToDemand(lots, requirements) {
         requestedQuantity:requiredComparable,
         unit:lotUnit,
         unitPriceMxn:Number.isFinite(price)?price:null,
-        priceCheckRequired:!Number.isFinite(target)||!Number.isFinite(price),
+        unitPriceInRequirementUnitMxn:Number.isFinite(priceInRequirementUnit)?priceInRequirementUnit:null,
+        priceCheckRequired:!Number.isFinite(target)||!Number.isFinite(priceInRequirementUnit),
         locationMatch,
         matchScore:score
       });
