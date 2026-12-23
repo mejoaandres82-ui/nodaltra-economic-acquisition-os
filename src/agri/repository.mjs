@@ -32,6 +32,49 @@ export async function bootstrapTenant({ tenantName, tenantSlug, displayName, ema
   }
 }
 
+export async function registerTenant({ tenantName, tenantSlug, displayName, email, password }, pool, verifyPassword) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[String(tenantSlug||"").toLowerCase()]);
+    const slug=String(tenantSlug||"").trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{2,47}$/.test(slug)) throw new Error("tenantSlug must be 3 to 48 lowercase letters, numbers or hyphens.");
+    const userEmail=normalizeEmail(email);
+    const tenant=await client.query(
+      "INSERT INTO saas_tenants(slug,name) VALUES($1,$2) RETURNING id,slug,name",
+      [slug,requiredTenantName(tenantName)]
+    );
+    const existing=await client.query("SELECT id,email,display_name,password_hash FROM saas_users WHERE lower(email)=lower($1)",[userEmail]);
+    let user;
+    if (existing.rows[0]) {
+      if (!(await verifyPassword(password,existing.rows[0].password_hash))) {
+        throw new Error("This email already has an account. Enter its existing password to add another workspace.");
+      }
+      user={id:existing.rows[0].id,email:existing.rows[0].email,display_name:existing.rows[0].display_name};
+    } else {
+      const passwordHash=await hashPassword(password);
+      const inserted=await client.query(
+        "INSERT INTO saas_users(email,password_hash,display_name) VALUES($1,$2,$3) RETURNING id,email,display_name",
+        [userEmail,passwordHash,String(displayName||"").trim()]
+      );
+      user=inserted.rows[0];
+    }
+    await client.query("INSERT INTO saas_memberships(tenant_id,user_id,role) VALUES($1,$2,'owner')",[tenant.rows[0].id,user.id]);
+    await client.query("COMMIT");
+    return {tenant:tenant.rows[0],user,role:"owner",userId:user.id,tenantId:tenant.rows[0].id};
+  } catch (error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+function requiredTenantName(value) {
+  const name=String(value||"").trim();
+  if (!name||name.length>160) throw new Error("tenantName is required and must be 160 characters or less.");
+  return name;
+}
+
 export async function loginUser({ tenantSlug,email }, password, pool, verifyPassword) {
   const { rows } = await pool.query(
     "SELECT u.id AS user_id,u.email,u.password_hash,u.display_name,t.id AS tenant_id,t.slug,t.name AS tenant_name,m.role " +
