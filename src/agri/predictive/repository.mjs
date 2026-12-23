@@ -145,7 +145,7 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     " SELECT reference_year,crop_cycle,water_modality,source_code,yield_unit,source_url,source_file_sha256,"+
     " CASE"+
     " WHEN yield_unit_count<>1 OR yield_count<>source_record_count THEN NULL"+
-    " WHEN source_record_count=1 THEN weighted_yield_sum/NULLIF(harvested_area_ha,0)"+
+    " WHEN source_record_count=1 THEN single_yield_value"+
     " WHEN harvested_area_count=source_record_count AND harvested_area_ha>0 THEN weighted_yield_sum/harvested_area_ha"+
     " ELSE NULL END AS yield_value,"+
     " source_record_count,harvested_area_ha"+
