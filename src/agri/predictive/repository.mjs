@@ -164,6 +164,14 @@ export async function savePredictiveRun(client,{tenantId,identity,model,municipa
     [tenantId,model.modelFamily,model.modelVersion,geographyType,municipality,siteId,seasonId,crop,
       model.status,JSON.stringify(model),JSON.stringify(sourceRefs),identity.userId]
   );
+  await client.query(
+    "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) "+
+    "VALUES($1,$2,'generated','predictive_model_run',$3,$4::jsonb)",
+    [tenantId,identity.userId,rows[0].id,JSON.stringify({
+      modelFamily:model.modelFamily,modelVersion:model.modelVersion,status:model.status,
+      geographyType,municipality,crop,sourceCount:sourceRefs.length
+    })]
+  );
   return rows[0];
 }
 
