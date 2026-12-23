@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import {
-  buildRegionalClimateProfile, validateRegionalYieldModel
+  buildRegionalClimateProfile, validateRegionalYieldModel, normalizeOfficialCropCycle
 } from "./models.mjs";
 import {
   getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,officialCropAliases,
@@ -15,6 +15,12 @@ const fail=(send,res,status,message)=>send(res,status,{error:message});
 const municipalities=JSON.parse(await readFile(new URL("../../../config/queretaro-municipalities.json",import.meta.url),"utf8"));
 const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 const municipalityByName=new Map(municipalities.map(item=>[normalizeMunicipality(item.municipality),item]));
+const normalizeWaterModality=value=>{
+  const label=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+  if(["rainfed","temporal","secano"].includes(label))return "rainfed";
+  if(["irrigated","riego","irrigado"].includes(label))return "irrigated";
+  return label;
+};
 
 function allowed(identity,send,res) {
   if (!writeRoles.has(identity.role)) { fail(send,res,403,"Insufficient tenant role."); return false; }
@@ -96,12 +102,12 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       if (normalizeMunicipality(season.municipality)!==normalizeMunicipality(location.municipality)) {
         return fail(send,res,400,"Field season municipality does not match the requested municipality."),true;
       }
-      if(input.cropCycle&&season.cycle&&input.cropCycle!==season.cycle) {
+      if(input.cropCycle&&season.cycle&&normalizeOfficialCropCycle(input.cropCycle)!==normalizeOfficialCropCycle(season.cycle)) {
         return fail(send,res,400,"Selected SIAP crop cycle does not match the selected field season."),true;
       }
       const seasonWaterModality=season.irrigation_method==="rainfed"?"rainfed":
         season.irrigation_method?"irrigated":null;
-      if(input.waterModality&&seasonWaterModality&&input.waterModality!==seasonWaterModality) {
+      if(input.waterModality&&seasonWaterModality&&normalizeWaterModality(input.waterModality)!==normalizeWaterModality(seasonWaterModality)) {
         return fail(send,res,400,"Selected SIAP water modality does not match the selected field season."),true;
       }
     }
