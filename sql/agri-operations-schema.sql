@@ -698,6 +698,7 @@ CREATE INDEX IF NOT EXISTS marketplace_orders_buyer_idx ON marketplace_orders(bu
 CREATE INDEX IF NOT EXISTS marketplace_events_time_idx ON marketplace_order_events(marketplace_order_id,occurred_at);
 CREATE INDEX IF NOT EXISTS marketplace_shipments_status_idx ON marketplace_shipments(seller_tenant_id,status,estimated_arrival_at);
 CREATE INDEX IF NOT EXISTS marketplace_payments_time_idx ON marketplace_settlement_payments(settlement_id,paid_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_shipment_one_delivery_idx ON marketplace_shipment_events(shipment_id) WHERE event_type='delivered';
 
 ALTER TABLE public_marketplace_offers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public_marketplace_offers FORCE ROW LEVEL SECURITY;
