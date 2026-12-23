@@ -38,7 +38,7 @@ export async function handleAccountingConnectorApi({method,path,client,identity,
     try {
       accountantEventsUrl();
       const verification=await fetch(accountantStatusUrl(identity.tenantId),{
-        method:"GET",signal:AbortSignal.timeout(8000),
+        method:"GET",redirect:"error",signal:AbortSignal.timeout(8000),
         headers:{"Authorization":"Bearer "+integrationToken}
       });
       if(!verification.ok) throw new Error("Accountant rejected the token or its Agro tenant mapping (HTTP "+verification.status+").");
