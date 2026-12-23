@@ -279,8 +279,21 @@ function predictRidge(model, features) {
 export function validateRegionalYieldModel(rawRows, climateRows) {
   const sourceRows=rawRows||[];
   const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
-  const cropCycles=[...new Set(sourceRows.map(row=>normalizeLabel(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
-  const waterModalities=[...new Set(sourceRows.map(row=>normalizeLabel(row.water_modality??row.waterModality??"unspecified")))].sort();
+  const normalizeCycle=value=>{
+    const label=normalizeLabel(value);
+    if(["spring_summer","primavera-verano","primavera verano"].includes(label))return "spring_summer";
+    if(["autumn_winter","otono-invierno","otono invierno"].includes(label))return "autumn_winter";
+    if(["perennial","perenne"].includes(label))return "perennial";
+    return label;
+  };
+  const normalizeWater=value=>{
+    const label=normalizeLabel(value);
+    if(["rainfed","temporal"].includes(label))return "rainfed";
+    if(["irrigated","riego","irrigado"].includes(label))return "irrigated";
+    return label;
+  };
+  const cropCycles=[...new Set(sourceRows.map(row=>normalizeCycle(row.crop_cycle??row.cropCycle??"unspecified")))].sort();
+  const waterModalities=[...new Set(sourceRows.map(row=>normalizeWater(row.water_modality??row.waterModality??"unspecified")))].sort();
   const commodityCodes=[...new Set(sourceRows.map(row=>normalizeLabel(row.commodity_code??row.commodityCode??"unspecified")))].sort();
   const varieties=[...new Set(sourceRows.map(row=>normalizeLabel(row.variety_or_species??row.varietyOrSpecies??"unspecified")))].sort();
   if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"||
@@ -292,7 +305,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
       reason:"Las observaciones oficiales mezclan o no identifican ciclo, modalidad hídrica, código de cultivo o variedad. Selecciona una cohorte agronómicamente comparable; no se agregan variedades o productos distintos."
     };
   }
-  if(!["spring_summer","autumn_winter","primavera-verano","otono-invierno","primavera verano","otono invierno"].includes(cropCycles[0])){
+  if(!["spring_summer","autumn_winter"].includes(cropCycles[0])){
     return {
       status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
       trainingRows:0,distinctYears:0,prediction:null,
