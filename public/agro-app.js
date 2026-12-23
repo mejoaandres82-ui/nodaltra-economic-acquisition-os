@@ -209,6 +209,8 @@ submit("shipment-form","/api/v1/shipments",p=>{toNum(p,["minTemperatureC","maxTe
 submit("settlement-form","/api/v1/settlements",num(["grossAmountMxn","deductionsMxn","logisticsAmountMxn"]));
 submit("payment-form","/api/v1/settlement-payments",num(["amountMxn"]));
 submit("market-form","/api/v1/market-observations",num(["priceMinMxn","priceTypicalMxn","priceMaxMxn"]));
+$("predictive-form").addEventListener("submit",runPredictiveAssessment);
+$("predictive-refresh-runs").addEventListener("click",loadPredictiveRuns);
 submit("document-form","/api/v1/regulatory-documents");
 
 submit("marketplace-publish-offer-form","/api/v1/marketplace/offers");
