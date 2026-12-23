@@ -10,7 +10,7 @@ The first deployed scope is **municipal agroclimatic screening for all 18 munici
 
 1. A user selects one of Querétaro's 18 municipalities.
 2. NODALTRA uses an INEGI municipal-headquarters coordinate and documented altitude as a first regional reference. These coordinates are not plot centroids and are not substitutes for farmer GPS coordinates.
-3. NASA POWER Daily retrieves up to ten years of daily precipitation, air temperature, relative humidity, wind and solar radiation. The API response is cached in PostgreSQL per tenant and monthly window. The requested end date is the latest completed month to avoid repeatedly fetching incomplete recent observations.
+3. NASA POWER Daily retrieves up to ten years of daily precipitation, air temperature, relative humidity, wind and solar radiation. The adapter converts `ALLSKY_SFC_SW_DWN` from kWh/m²/day to MJ/m²/day (×3.6) before FAO-56 calculations. The API response is cached in PostgreSQL per tenant and monthly window. The requested end date is the latest completed month to avoid repeatedly fetching incomplete recent observations.
 4. The climate engine derives daily FAO-56 Penman–Monteith reference evapotranspiration (ET0), base-10 growing degree days, and counts of days with maximum temperature at/above 35 °C and minimum temperature at/below 0 °C.
 5. The regional profile computes monthly climatology, May–October rainfall/ET0 context, recent 30/90/365-day summaries and six evidence-linked operational recommendations.
 6. If a crop is supplied, the SIAP/ SIACON municipal historical-yield observations for that crop are read from the already existing official statistics table. A Ridge regression is evaluated against the training median using an out-of-time holdout separated by calendar years.
