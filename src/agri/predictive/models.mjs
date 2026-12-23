@@ -405,7 +405,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       observation:wettestMonth?"En la climatología de mayo–octubre, el mes con mayor precipitación media es "+wettestMonth.month+" ( "+wettestMonth.meanRainMm+" mm/mes ).":"No hay cobertura suficiente para identificar el periodo lluvioso.",
       action:"Usar la ventana lluviosa histórica como referencia y confirmar el establecimiento efectivo de humedad en el suelo antes de sembrar. No convertir una fecha promedio en una orden automática de siembra.",
       rationale:"El calendario debe adaptarse a la variación interanual y al inicio real del temporal; la guía técnica de frijol de temporal de Querétaro condiciona las fechas al establecimiento de las lluvias.",
-      evidence:["NASA_POWER_10Y_DAILY","QUERETARO_PEACCEQ_2021_2050"],
+      evidence:["NASA_POWER_30Y_DAILY","QUERETARO_PEACCEQ_2021_2050"],
       confidence:coverageSufficient?"regional_climatology":"insufficient"
     },
     {
@@ -417,7 +417,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       observation:"En los últimos 90 días de datos disponibles, la lluvia fue "+recent90.precipitationMm+" mm frente a ET0 de referencia de "+recent90.referenceEt0Mm+" mm; relación lluvia/ET0 = "+(recent90.atmosphericWaterRatio??"no disponible")+".",
       action:"Cuando la relación sea baja, revisar humedad real en la zona radicular, disponibilidad de riego y etapa fenológica con asistencia técnica. No calcular litros de riego sólo con lluvia menos ET0: faltan escurrimiento, infiltración, capacidad de campo, profundidad radicular y Kc del cultivo.",
       rationale:"FAO-56 define ETc = Kc × ET0 y exige el coeficiente del cultivo y su etapa para traducir demanda atmosférica a requerimientos del cultivo.",
-      evidence:["NASA_POWER_10Y_DAILY","FAO56_CROP_EVAPOTRANSPIRATION"],
+      evidence:["NASA_POWER_30Y_DAILY","FAO56_CROP_EVAPOTRANSPIRATION"],
       confidence:recent90.atmosphericWaterRatio===null?"insufficient":"regional_screening"
     },
     {
@@ -441,7 +441,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       observation:"La suma media de grados-día base 10 °C durante mayo–octubre es "+(Number.isFinite(avgGdd)?Math.round(avgGdd):"no disponible")+". En ese periodo se observan "+dryMonthCount+" meses en los que la precipitación media queda por debajo de ET0.",
       action:"Registrar variedad, fecha real de siembra y madurez esperada; contrastar los grados-día acumulados y el riesgo de calor/helada con el calendario de la variedad. El umbral base 10 °C es una característica del modelo de cribado y debe validarse por cultivo/variedad.",
       rationale:"Los estudios mexicanos de predicción de maíz en el centro del país combinan índices vegetales y grados-calor para anticipar rendimiento.",
-      evidence:["UNAM_CENTRO_MEXICO_MAIZE_2012","NASA_POWER_10Y_DAILY"],
+      evidence:["UNAM_CENTRO_MEXICO_MAIZE_2012","NASA_POWER_30Y_DAILY"],
       confidence:coverageSufficient?"regional_climatology":"insufficient"
     },
     {
@@ -515,7 +515,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       "ET0 usa humedad relativa media diaria NASA POWER como aproximación FAO-56 cuando no se dispone de humedad máxima/mínima; validar con estaciones locales antes de usos de riego."
     ],
     sourceRefs:[
-      {code:"NASA_POWER_10Y_DAILY",publisher:"NASA POWER",url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/",use:"Meteorología diaria, radiación, humedad y viento."},
+      {code:"NASA_POWER_30Y_DAILY",publisher:"NASA POWER",url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/",use:"Meteorología diaria, radiación, humedad y viento."},
       {code:"FAO56_CROP_EVAPOTRANSPIRATION",publisher:"FAO",url:"https://www.fao.org/4/x0490e/x0490e0a.htm",use:"Definición de ET0, Kc y ETc."},
       {code:"SMN_MONITOR_SEQUIA",publisher:"SMN / CONAGUA",url:"https://smn.conagua.gob.mx/es/climatologia/monitor-de-sequia/monitor-de-sequia-en-mexico",use:"Fuente oficial para contrastar sequía; NODALTRA no reproduce la clasificación oficial."},
       {code:"QUERETARO_PEACCEQ_2021_2050",publisher:"Gobierno del Estado de Querétaro / SEDESU",url:"https://queretaro.gob.mx/web/sedesu/cambio-climatico",use:"Escenarios de aptitud potencial para maíz y frijol."},
