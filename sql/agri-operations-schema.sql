@@ -1248,3 +1248,22 @@ BEGIN
   RETURN NEW;
 END $$;
 
+
+
+-- Event history is append-only. Corrections are represented by compensating records.
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'audit_log','traceability_events','shipment_events','loss_assessments',
+    'loss_incidents','harvest_events','livestock_health_events','livestock_movements',
+    'inventory_movements','field_observations','quality_inspections'
+  ] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS nodaltra_append_only ON %I',t);
+    EXECUTE format(
+      'CREATE TRIGGER nodaltra_append_only BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_marketplace_event_mutation()',
+      t
+    );
+  END LOOP;
+END $$;
+
