@@ -62,3 +62,55 @@ DROP POLICY IF EXISTS predictive_model_runs_tenant_isolation ON predictive_model
 CREATE POLICY predictive_model_runs_tenant_isolation ON predictive_model_runs
   USING (tenant_id=nodaltra_current_tenant_id())
   WITH CHECK (tenant_id=nodaltra_current_tenant_id());
+
+
+-- Shared public short-range forecast cache. Keyed by provider point, not tenant,
+-- so multiple workspaces do not exceed MET Norway's same-location request interval.
+CREATE TABLE IF NOT EXISTS predictive_weather_forecast_cache (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE SET NULL,
+  location_key text NOT NULL,
+  provider_code text NOT NULL CHECK (provider_code IN ('MET_NORWAY_LOCATIONFORECAST_2')),
+  latitude numeric(9,6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude numeric(9,6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+  elevation_m integer,
+  model_updated_at timestamptz,
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  payload jsonb NOT NULL,
+  CHECK (expires_at > fetched_at)
+);
+
+-- Upgrade earlier tenant/altitude-specific weather-cache variants safely.
+ALTER TABLE predictive_weather_forecast_cache ALTER COLUMN tenant_id DROP NOT NULL;
+UPDATE predictive_weather_forecast_cache
+SET location_key=split_part(location_key,':',1)||':'||split_part(location_key,':',2);
+WITH ranked AS (
+  SELECT id,row_number() OVER (
+    PARTITION BY location_key,provider_code ORDER BY fetched_at DESC,id
+  ) AS row_rank
+  FROM predictive_weather_forecast_cache
+)
+DELETE FROM predictive_weather_forecast_cache target
+USING ranked WHERE target.id=ranked.id AND ranked.row_rank>1;
+UPDATE predictive_weather_forecast_cache SET tenant_id=NULL;
+ALTER TABLE predictive_weather_forecast_cache
+  DROP CONSTRAINT IF EXISTS predictive_weather_forecast_cache_tenant_id_location_key_provider_code_key;
+ALTER TABLE predictive_weather_forecast_cache
+  DROP CONSTRAINT IF EXISTS predictive_weather_forecast_cache_location_key_provider_code_key;
+ALTER TABLE predictive_weather_forecast_cache
+  DROP CONSTRAINT IF EXISTS predictive_weather_forecast_cache_location_provider_unique;
+ALTER TABLE predictive_weather_forecast_cache
+  ADD CONSTRAINT predictive_weather_forecast_cache_location_provider_unique UNIQUE(location_key,provider_code);
+
+DROP INDEX IF EXISTS predictive_weather_cache_expiry_idx;
+CREATE INDEX predictive_weather_cache_expiry_idx
+  ON predictive_weather_forecast_cache(expires_at);
+
+ALTER TABLE predictive_weather_forecast_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE predictive_weather_forecast_cache FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS predictive_weather_forecast_cache_tenant_isolation ON predictive_weather_forecast_cache;
+DROP POLICY IF EXISTS predictive_weather_forecast_cache_public_or_tenant_readwrite ON predictive_weather_forecast_cache;
+CREATE POLICY predictive_weather_forecast_cache_public_or_tenant_readwrite ON predictive_weather_forecast_cache
+  USING (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id());
