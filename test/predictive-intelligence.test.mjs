@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
+import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
+import {getClimateWindow,makeLocationKey} from "../src/agri/predictive/repository.mjs";
+
+const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
+const samplePayload={
+  header:{parameters:{PRECTOTCORR:{units:"mm/day"}}},
+  properties:{parameter:{
+    PRECTOTCORR:{"20240101":2.5,"20240102":-999},
+    T2M:{"20240101":20,"20240102":19},
+    T2M_MAX:{"20240101":28,"20240102":27},
+    T2M_MIN:{"20240101":12,"20240102":11},
+    RH2M:{"20240101":55,"20240102":60},
+    WS2M:{"20240101":1.5,"20240102":1.2},
+    ALLSKY_SFC_SW_DWN:{"20240101":18,"20240102":17}
+  }}
+};
+
+test("NASA POWER parser normalizes daily fields and missing-value sentinels",()=>{
+  const rows=parseNasaPowerDaily(samplePayload);
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].date,"2024-01-01");
+  assert.equal(rows[0].precipitationMm,2.5);
+  assert.equal(rows[1].precipitationMm,null);
+  assert.equal(rows[0].temperatureMaxC,28);
+});
+
+test("NASA POWER parser rejects incomplete payloads",()=>{
+  assert.throws(()=>parseNasaPowerDaily({properties:{}}),/missing properties.parameter/i);
+});
+
+test("NASA POWER connector builds a bounded daily AG request",async()=>{
+  let requestedUrl=null;
+  const result=await fetchNasaPowerDaily({
+    latitude:location.latitude,longitude:location.longitude,
+    startDate:"2024-01-01",endDate:"2024-01-02",
+    fetchImpl:async url=>{
+      requestedUrl=new URL(url);
+      return {ok:true,json:async()=>samplePayload};
+    }
+  });
+  assert.equal(requestedUrl.searchParams.get("community"),"AG");
+  assert.equal(requestedUrl.searchParams.get("time-standard"),"UTC");
+  assert.equal(result.recordCount,2);
+  assert.equal(result.provider,"NASA_POWER");
+});
+
+test("NASA POWER connector rejects date windows longer than twelve years",async()=>{
+  await assert.rejects(()=>fetchNasaPowerDaily({
+    latitude:20,longitude:-100,startDate:"2000-01-01",endDate:"2025-01-01",
+    fetchImpl:async()=>{throw new Error("should not call fetch");}
+  }),/limited to 12 years/i);
+});
+
+test("FAO-56 reference evapotranspiration is finite and non-negative",()=>{
+  const et0=calculateFao56Et0({
+    date:"2024-06-15",temperatureMeanC:24,temperatureMaxC:31,temperatureMinC:17,
+    relativeHumidityPct:55,windSpeed2mMs:1.4,solarRadiationMjm2:21
+  },location.latitude,location.elevationM);
+  assert.ok(Number.isFinite(et0));
+  assert.ok(et0>0&&et0<15);
+});
+
+test("municipality climate profile emits five evidence-linked recommendations",()=>{
+  const records=[];
+  for(let year=2023;year<=2024;year++){
+    const start=new Date(Date.UTC(year,0,1));
+    const end=new Date(Date.UTC(year,11,31));
+    for(let date=new Date(start);date<=end;date.setUTCDate(date.getUTCDate()+1)){
+      const month=date.getUTCMonth()+1;
+      const rain=month>=6&&month<=9?4:month>=5&&month<=10?1:0.2;
+      records.push({
+        date:date.toISOString().slice(0,10),precipitationMm:rain,
+        temperatureMeanC:month>=4&&month<=9?23:17,
+        temperatureMaxC:month>=4&&month<=9?31:25,
+        temperatureMinC:month>=4&&month<=9?15:8,
+        relativeHumidityPct:55,windSpeed2mMs:1.3,solarRadiationMjm2:19
+      });
+    }
+  }
+  const result=buildRegionalClimateProfile({records,location,now:new Date("2026-12-23T12:00:00Z")});
+  assert.equal(result.status,"limited_data");
+  assert.equal(result.recommendations.length,5);
+  assert.ok(result.recommendations.every(item=>item.evidence.length>0&&item.action.length>30));
+  assert.equal(result.location.coordinateType,"municipal_headquarters");
+  assert.ok(result.limitation || result.limitations.length>0);
+});
+
+test("regional yield model refuses to predict from insufficient verified SIAP rows",()=>{
+  const result=validateRegionalYieldModel([],[]);
+  assert.equal(result.status,"insufficient_data");
+  assert.equal(result.prediction,null);
+});
+
+test("regional yield model refuses incomplete seasonal climate features",()=>{
+  const rows=[{reference_year:2024,yield_value:3200,yield_unit:"kg/ha",crop_cycle:"spring_summer"}];
+  const climate=[
+    {date:"2024-06-01",precipitationMm:2,temperatureMeanC:20,temperatureMaxC:25,temperatureMinC:15,
+      et0Mm:3,gddBase10:10,hotDay35:false,frostDay0:false}
+  ];
+  const result=validateRegionalYieldModel(rows,climate);
+  assert.equal(result.status,"insufficient_data");
+  assert.equal(result.prediction,null);
+});
+
+test("climate cache key is stable and uses location/elevation precision",()=>{
+  assert.equal(makeLocationKey(location),makeLocationKey({...location,latitude:20.59339113}));
+});
+
+test("ten-year climate lookback is delayed to reduce incomplete near-real-time observations",()=>{
+  const window=getClimateWindow({now:new Date("2026-12-23T00:00:00Z"),years:10,lagDays:7});
+  assert.equal(window.endDate,"2026-12-16");
+  assert.equal(window.startDate,"2016-12-16");
+});
