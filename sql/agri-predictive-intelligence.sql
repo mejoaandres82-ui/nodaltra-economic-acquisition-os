@@ -112,6 +112,7 @@ CREATE INDEX predictive_weather_cache_expiry_idx
 ALTER TABLE predictive_weather_forecast_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE predictive_weather_forecast_cache FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS predictive_weather_forecast_cache_tenant_isolation ON predictive_weather_forecast_cache;
+DROP POLICY IF EXISTS predictive_weather_forecast_cache_public_or_tenant_readwrite ON predictive_weather_forecast_cache;
 CREATE POLICY predictive_weather_forecast_cache_public_or_tenant_readwrite ON predictive_weather_forecast_cache
   USING (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id())
   WITH CHECK (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id());
