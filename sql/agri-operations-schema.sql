@@ -755,3 +755,219 @@ CREATE POLICY marketplace_parties ON marketplace_settlement_payments
   USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
 
+
+
+-- Cross-tenant marketplace guardrails.
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at timestamptz;
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS inventory_reconciled_at timestamptz;
+ALTER TABLE marketplace_shipments ADD COLUMN IF NOT EXISTS receipt_confirmed_at timestamptz;
+
+DROP POLICY IF EXISTS marketplace_public_read ON public_marketplace_offers;
+DROP POLICY IF EXISTS marketplace_public_select ON public_marketplace_offers;
+DROP POLICY IF EXISTS marketplace_public_insert ON public_marketplace_offers;
+DROP POLICY IF EXISTS marketplace_public_update ON public_marketplace_offers;
+DROP POLICY IF EXISTS marketplace_public_delete ON public_marketplace_offers;
+CREATE POLICY marketplace_public_select ON public_marketplace_offers
+  FOR SELECT USING (tenant_id = nodaltra_current_tenant_id() OR publication_status = 'published');
+CREATE POLICY marketplace_public_insert ON public_marketplace_offers
+  FOR INSERT WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_public_update ON public_marketplace_offers
+  FOR UPDATE USING (tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_public_delete ON public_marketplace_offers
+  FOR DELETE USING (tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_public_read ON public_marketplace_demands;
+DROP POLICY IF EXISTS marketplace_public_select ON public_marketplace_demands;
+DROP POLICY IF EXISTS marketplace_public_insert ON public_marketplace_demands;
+DROP POLICY IF EXISTS marketplace_public_update ON public_marketplace_demands;
+DROP POLICY IF EXISTS marketplace_public_delete ON public_marketplace_demands;
+CREATE POLICY marketplace_public_select ON public_marketplace_demands
+  FOR SELECT USING (tenant_id = nodaltra_current_tenant_id() OR publication_status = 'published');
+CREATE POLICY marketplace_public_insert ON public_marketplace_demands
+  FOR INSERT WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_public_update ON public_marketplace_demands
+  FOR UPDATE USING (tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_public_delete ON public_marketplace_demands
+  FOR DELETE USING (tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_orders;
+DROP POLICY IF EXISTS marketplace_orders_select ON marketplace_orders;
+DROP POLICY IF EXISTS marketplace_orders_insert ON marketplace_orders;
+DROP POLICY IF EXISTS marketplace_orders_update ON marketplace_orders;
+CREATE POLICY marketplace_orders_select ON marketplace_orders
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_orders_insert ON marketplace_orders
+  FOR INSERT WITH CHECK (buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_orders_update ON marketplace_orders
+  FOR UPDATE USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_order_events;
+CREATE POLICY marketplace_order_events_select ON marketplace_order_events
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_order_events_insert ON marketplace_order_events
+  FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipments;
+CREATE POLICY marketplace_shipments_select ON marketplace_shipments
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_shipments_insert ON marketplace_shipments
+  FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_shipments_update ON marketplace_shipments
+  FOR UPDATE USING (seller_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipment_events;
+CREATE POLICY marketplace_shipment_events_select ON marketplace_shipment_events
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_shipment_events_insert ON marketplace_shipment_events
+  FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlements;
+CREATE POLICY marketplace_settlements_select ON marketplace_settlements
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_settlements_insert ON marketplace_settlements
+  FOR INSERT WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_settlements_update ON marketplace_settlements
+  FOR UPDATE USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlement_payments;
+CREATE POLICY marketplace_settlement_payments_select ON marketplace_settlement_payments
+  FOR SELECT USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+CREATE POLICY marketplace_settlement_payments_insert ON marketplace_settlement_payments
+  FOR INSERT WITH CHECK (buyer_tenant_id = nodaltra_current_tenant_id());
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_order_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE actor_tenant uuid := nodaltra_current_tenant_id();
+DECLARE allowed boolean := false;
+BEGIN
+  IF NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.seller_offer_id IS DISTINCT FROM OLD.seller_offer_id
+     OR NEW.seller_lot_id IS DISTINCT FROM OLD.seller_lot_id
+     OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id
+     OR NEW.buyer_requirement_id IS DISTINCT FROM OLD.buyer_requirement_id
+     OR NEW.quantity IS DISTINCT FROM OLD.quantity
+     OR NEW.unit IS DISTINCT FROM OLD.unit
+     OR NEW.unit_price_mxn IS DISTINCT FROM OLD.unit_price_mxn
+     OR NEW.commodity IS DISTINCT FROM OLD.commodity
+     OR NEW.production_kind IS DISTINCT FROM OLD.production_kind
+     OR NEW.seller_display_name IS DISTINCT FROM OLD.seller_display_name
+     OR NEW.buyer_display_name IS DISTINCT FROM OLD.buyer_display_name
+     OR NEW.commercial_terms IS DISTINCT FROM OLD.commercial_terms THEN
+    RAISE EXCEPTION 'Marketplace order commercial terms and parties are immutable; use a new order or amendment event.';
+  END IF;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF actor_tenant = OLD.seller_tenant_id THEN
+      allowed := (OLD.status = 'requested' AND NEW.status = 'accepted')
+        OR (OLD.status IN ('accepted','confirmed') AND NEW.status = 'cancelled')
+        OR (OLD.status = 'confirmed' AND NEW.status = 'in_transit')
+        OR (OLD.status = 'in_transit' AND NEW.status = 'delivered'
+            AND current_setting('app.marketplace_delivery_reconcile',true) = 'true');
+    ELSIF actor_tenant = OLD.buyer_tenant_id THEN
+      allowed := (OLD.status = 'accepted' AND NEW.status = 'confirmed')
+        OR (OLD.status = 'requested' AND NEW.status = 'cancelled')
+        OR (OLD.status IN ('accepted','confirmed','in_transit') AND NEW.status = 'disputed');
+    END IF;
+    IF NOT allowed THEN
+      RAISE EXCEPTION 'Invalid marketplace order status transition for the current party.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_order_update_guard ON marketplace_orders;
+CREATE TRIGGER marketplace_order_update_guard
+BEFORE UPDATE ON marketplace_orders
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_order_update();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_shipment_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF nodaltra_current_tenant_id() IS DISTINCT FROM OLD.seller_tenant_id THEN
+    RAISE EXCEPTION 'Only the seller tenant can update marketplace shipment state.';
+  END IF;
+  IF NEW.marketplace_order_id IS DISTINCT FROM OLD.marketplace_order_id
+     OR NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.carrier_name IS DISTINCT FROM OLD.carrier_name
+     OR NEW.vehicle_reference IS DISTINCT FROM OLD.vehicle_reference
+     OR NEW.origin IS DISTINCT FROM OLD.origin
+     OR NEW.destination IS DISTINCT FROM OLD.destination
+     OR NEW.cold_chain_required IS DISTINCT FROM OLD.cold_chain_required
+     OR NEW.min_temperature_c IS DISTINCT FROM OLD.min_temperature_c
+     OR NEW.max_temperature_c IS DISTINCT FROM OLD.max_temperature_c THEN
+    RAISE EXCEPTION 'Marketplace shipment parties and shipment specification are immutable.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_shipment_update_guard ON marketplace_shipments;
+CREATE TRIGGER marketplace_shipment_update_guard
+BEFORE UPDATE ON marketplace_shipments
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_shipment_update();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_settlement_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.marketplace_order_id IS DISTINCT FROM OLD.marketplace_order_id
+     OR NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.gross_amount_mxn IS DISTINCT FROM OLD.gross_amount_mxn
+     OR NEW.deductions_mxn IS DISTINCT FROM OLD.deductions_mxn
+     OR NEW.logistics_amount_mxn IS DISTINCT FROM OLD.logistics_amount_mxn
+     OR NEW.net_amount_mxn IS DISTINCT FROM OLD.net_amount_mxn THEN
+    RAISE EXCEPTION 'Marketplace settlement amounts and parties are immutable.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_settlement_update_guard ON marketplace_settlements;
+CREATE TRIGGER marketplace_settlement_update_guard
+BEFORE UPDATE ON marketplace_settlements
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_settlement_update();
+
+CREATE OR REPLACE FUNCTION nodaltra_reject_marketplace_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Marketplace events and payment records are append-only; record a compensating event.';
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_order_events_append_only ON marketplace_order_events;
+CREATE TRIGGER marketplace_order_events_append_only
+BEFORE UPDATE OR DELETE ON marketplace_order_events
+FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_marketplace_event_mutation();
+
+DROP TRIGGER IF EXISTS marketplace_shipment_events_append_only ON marketplace_shipment_events;
+CREATE TRIGGER marketplace_shipment_events_append_only
+BEFORE UPDATE OR DELETE ON marketplace_shipment_events
+FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_marketplace_event_mutation();
+
+DROP TRIGGER IF EXISTS marketplace_settlement_payments_append_only ON marketplace_settlement_payments;
+CREATE TRIGGER marketplace_settlement_payments_append_only
+BEFORE UPDATE OR DELETE ON marketplace_settlement_payments
+FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_marketplace_event_mutation();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_shipment_event()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.event_type = 'delivered' AND NEW.buyer_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'Delivery receipt must be recorded by the buyer tenant.';
+  END IF;
+  IF NEW.event_type IN ('ready','dispatched','checkpoint','temperature_reading','delay','incident','cancelled')
+     AND NEW.seller_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'Operational shipment events must be recorded by the seller tenant.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_shipment_event_actor_guard ON marketplace_shipment_events;
+CREATE TRIGGER marketplace_shipment_event_actor_guard
+BEFORE INSERT ON marketplace_shipment_events
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_shipment_event();
+
