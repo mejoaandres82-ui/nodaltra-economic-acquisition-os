@@ -26,6 +26,9 @@ export async function verifyPassword(password, stored) {
 
 export function issueAccessToken({ userId, tenantId, role }, secret, ttlSeconds = 43200) {
   if (!secret || String(secret).length < 32) throw new Error("SAAS_JWT_SECRET must contain at least 32 characters.");
+  if (!userId || !tenantId) throw new Error("userId and tenantId are required to issue an access token.");
+  if (!["owner","admin","operator","viewer"].includes(role)) throw new Error("Unsupported tenant role.");
+  if (!Number.isInteger(ttlSeconds) || ttlSeconds === 0) throw new Error("ttlSeconds must be a non-zero integer.");
   const now = Math.floor(Date.now()/1000);
   const header = encode({ alg:"HS256", typ:"JWT" });
   const payload = encode({
