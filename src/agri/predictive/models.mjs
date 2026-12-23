@@ -134,6 +134,7 @@ function seasonalClimateFeatures(rows, year, cropCycle) {
     if (winter) return (row.year===year-1&&row.month>=11)||(row.year===year&&row.month<=4);
     return row.year===year&&row.month>=from&&row.month<=to;
   });
+  if(selected.length<120)return {precipitationMm:null,referenceEt0Mm:null,gddBase10:null,hotDays35:null};
   const summary=summarizeWindow(selected);
   return {
     precipitationMm:summary.precipitationMm,
@@ -216,9 +217,9 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
     return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,
       distinctYears:years.length,prediction:null,reason:"Se requieren al menos 20 observaciones municipales válidas y 12 años distintos con unidades de rendimiento verificadas."};
   }
-  const firstHoldoutIndex=Math.max(12,Math.floor(usable.length*0.8));
-  const training=usable.slice(0,firstHoldoutIndex);
-  const holdout=usable.slice(firstHoldoutIndex);
+  const validationStartYear=years[Math.max(1,Math.floor(years.length*0.8))];
+  const training=usable.filter(row=>row.year<validationStartYear);
+  const holdout=usable.filter(row=>row.year>=validationStartYear);
   if (holdout.length<3) return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,distinctYears:years.length,prediction:null,reason:"No hay suficientes años independientes para validar fuera de muestra."};
   const model=fitRidge(training);
   if (!model) return {status:"not_promoted",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,distinctYears:years.length,prediction:null,reason:"La matriz de entrenamiento no pudo resolverse."};
@@ -235,25 +236,29 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const promoted=mae<baselineMae*0.9&&r2!==null&&r2>0&&meanBiasPct!==null&&meanBiasPct<=20;
   if (!promoted) return {
     status:"not_promoted",method:"ridge_regression_climate_yield_v1",trainingRows:training.length,
-    validationRows:holdout.length,distinctYears:years.length,metrics:{maeKgHa:Number(mae.toFixed(1)),
+    validationRows:holdout.length,distinctYears:years.length,validationStartYear,metrics:{maeKgHa:Number(mae.toFixed(1)),
       rmseKgHa:Number(rmse.toFixed(1)),baselineMaeKgHa:Number(baselineMae.toFixed(1)),
       r2:Number(r2?.toFixed(3)??"NaN"),meanBiasPct:Number(meanBiasPct?.toFixed(2)??"NaN")},
     prediction:null,reason:"El modelo no superó el baseline de mediana histórica con el margen de seguridad requerido; no se publica una predicción de rendimiento."
   };
   const finalModel=fitRidge(usable);
-  const nextFeatures=[0,1,2,3].map(index=>average(usable.slice(-Math.min(5,usable.length)).map(row=>row.features[index])));
+  const lastFiveYears=years.slice(-5);
+  const recentSeasonRows=usable.filter(row=>lastFiveYears.includes(row.year));
+  const nextFeatures=[0,1,2,3].map(index=>average(recentSeasonRows.map(row=>row.features[index])));
   const prediction=Math.max(0,predictRidge(finalModel,nextFeatures));
   const residualP80=quantile(errors.map(Math.abs),0.8)||mae;
   return {
     status:"validated_experimental",method:"ridge_regression_climate_yield_v1",
-    trainingRows:usable.length,validationRows:holdout.length,distinctYears:years.length,
+    trainingRows:usable.length,validationRows:holdout.length,distinctYears:years.length,validationStartYear,
     metrics:{maeKgHa:Number(mae.toFixed(1)),rmseKgHa:Number(rmse.toFixed(1)),
       baselineMaeKgHa:Number(baselineMae.toFixed(1)),r2:Number(r2.toFixed(3)),meanBiasPct:Number(meanBiasPct.toFixed(2))},
     prediction:{expectedYieldKgHa:Number(prediction.toFixed(1)),
       lowerYieldKgHa:Number(Math.max(0,prediction-residualP80).toFixed(1)),
       upperYieldKgHa:Number((prediction+residualP80).toFixed(1)),
+      scenarioBasis:"mean_climate_features_of_last_five_complete_years",
+      horizon:"municipal_climatology_scenario_not_a_weather_forecast",
       intervalMethod:"holdout_absolute_error_p80_not_a_formal_probability_interval"},
-    reason:"La regresión superó el baseline en validación cronológica. Es un modelo municipal exploratorio, no una predicción parcelaria."
+    reason:"La regresión superó el baseline en validación cronológica por años completos. La salida es un escenario municipal bajo clima histórico reciente, no un pronóstico meteorológico de la próxima temporada ni una predicción parcelaria."
   };
 }
 
@@ -290,7 +295,8 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   const yearly=years.map(year=>{
     const rows=derived.filter(x=>x.year===year&&x.month>=5&&x.month<=10);
     return {year,...summarizeWindow(rows)};
-  });
+  }).filter(item=>item.days>=120);
+  const completeSeasonYears=yearly.length;
   const annualRain=yearly.map(x=>x.precipitationMm);
   const annualGdd=yearly.map(x=>x.growingDegreeDaysBase10);
   const annualRainMedian=quantile(annualRain,0.5);
@@ -298,7 +304,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   const annualRainP80=quantile(annualRain,0.8);
   const avgGdd=average(annualGdd);
   const lowRecentRain=recent90.atmosphericWaterRatio!==null&&recent90.atmosphericWaterRatio<0.65;
-  const coverageSufficient=years.length>=8&&coverage.precipitationPct>=80&&coverage.et0Pct>=80;
+  const coverageSufficient=completeSeasonYears>=8&&coverage.precipitationPct>=80&&coverage.et0Pct>=80;
 
   const recommendations=[
     {
@@ -400,7 +406,9 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       "Esta salida es una evaluación agroclimática regional basada en observaciones históricas/reanálisis; no es un pronóstico meteorológico de los próximos días.",
       "ET0 es demanda atmosférica de referencia. No equivale a ETc ni a litros de riego por hectárea.",
       "No se recomienda una variedad ni una fecha exacta sin suelo, sistema hídrico, fecha de establecimiento, fenología y validación de campo.",
-      "Los rangos no son probabilidades calibradas de pérdida ni intervalos de predicción de rendimiento."
+      "Los rangos no son probabilidades calibradas de pérdida ni intervalos formales de predicción de rendimiento.",
+      "Los umbrales de 35 °C y 0 °C se cuentan como indicadores generales de exposición térmica; no son umbrales de daño validados para una variedad o cultivo específico.",
+      "ET0 usa humedad relativa media diaria NASA POWER como aproximación FAO-56 cuando no se dispone de humedad máxima/mínima; validar con estaciones locales antes de usos de riego."
     ],
     sourceRefs:[
       {code:"NASA_POWER_10Y_DAILY",publisher:"NASA POWER",url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/",use:"Meteorología diaria, radiación, humedad y viento."},
