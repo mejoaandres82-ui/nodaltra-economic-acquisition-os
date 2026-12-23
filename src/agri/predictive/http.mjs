@@ -114,9 +114,20 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     }
     const crop=String(season?.crop||input.crop||"").trim().slice(0,100)||null;
     const {startDate,endDate}=dateWindow();
-    const climate=await getNasaPowerHistory(client,{
-      tenantId:identity.tenantId,location,startDate,endDate
-    });
+    const siteCoordinates=season&&season.latitude!==null&&season.latitude!==undefined&&
+      season.longitude!==null&&season.longitude!==undefined&&
+      Number.isFinite(Number(season.latitude))&&Number.isFinite(Number(season.longitude));
+    const forecastLocation=siteCoordinates
+      ?{...location,latitude:Number(season.latitude),longitude:Number(season.longitude),
+          elevationM:null,coordinateType:"production_site",siteName:season.site_name}
+      :{...location,coordinateType:"municipal_headquarters"};
+    const [climate,shortRangeForecast]=await Promise.all([
+      getNasaPowerHistory(client,{tenantId:identity.tenantId,location,startDate,endDate}),
+      getMetNoForecastCached(client,{
+        tenantId:identity.tenantId,location:forecastLocation,
+        contactEmail:process.env.METNO_CONTACT_EMAIL
+      })
+    ]);
     const model=buildRegionalClimateProfile({records:climate.records,location});
     model.dataFreshness={
       fetchedAt:climate.fetchedAt,cacheHit:climate.cache?.hit===true,
