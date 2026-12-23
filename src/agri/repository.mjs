@@ -135,11 +135,11 @@ export async function dashboard(client) {
 
 export async function createProductionSite(client,input,tenantId,userId) {
   const { rows } = await client.query(
-    "INSERT INTO production_sites(tenant_id,producer_id,name,site_type,state,municipality,locality,latitude,longitude,storage_capacity,storage_capacity_unit) " +
-    "SELECT $1,p.id,$3,$4,$5,$6,$7,$8,$9,$10,$11 FROM producers p WHERE p.id=$2 RETURNING *",
+    "INSERT INTO production_sites(tenant_id,producer_id,name,site_type,state,municipality,locality,latitude,longitude,elevation_m,storage_capacity,storage_capacity_unit) " +
+    "SELECT $1,p.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM producers p WHERE p.id=$2 RETURNING *",
     [tenantId,input.producerId,String(input.name || "").trim(),input.siteType,String(input.state || "").trim(),
       String(input.municipality || "").trim(),input.locality || null,input.latitude ?? null,input.longitude ?? null,
-      input.storageCapacity ?? null,input.storageCapacityUnit || null]
+      input.elevationM ?? null,input.storageCapacity ?? null,input.storageCapacityUnit || null]
   );
   if (!rows[0]) throw new Error("Producer not found in this tenant or required site fields are invalid.");
   await client.query("INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id) VALUES($1,$2,'created','production_site',$3)",[tenantId,userId,rows[0].id]);
