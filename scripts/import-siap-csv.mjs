@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import pg from "pg";
 import { detectDelimiter,parseDelimited,rowsToObjects,parseLocaleNumber } from "../src/agri/csv.mjs";
+import { deriveYieldUnitFromProductionUnit } from "../src/agri/predictive/siap-normalization.mjs";
 
 const args={};
 const argv=process.argv.slice(2);
@@ -21,7 +22,8 @@ if (!file||!mappingPath) {
   process.stderr.write("Usage: node scripts/import-siap-csv.mjs --file <csv> --mapping <json>\n");
   process.exit(2);
 }
-if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
+const importDatabaseUrl=process.env.SIAP_IMPORT_DATABASE_URL||process.env.DATABASE_URL;
+if (!importDatabaseUrl) throw new Error("SIAP_IMPORT_DATABASE_URL (or DATABASE_URL for local import) is required.");
 const mapping=JSON.parse(await readFile(resolve(mappingPath),"utf8"));
 const fileBytes=await readFile(resolve(file));
 const csvText=fileBytes.toString("utf8");
@@ -46,15 +48,9 @@ const number=(row,key)=>parseLocaleNumber(get(row,key),{
   decimalSeparator:mapping.decimalSeparator||".",
   thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===","?".":",")
 });
-function deriveYieldUnitFromProductionUnit(value) {
-  const unit=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
-  if(["toneladas","tonelada","ton","tons"].includes(unit))return "t/ha";
-  if(["kilogramos","kilogramo","kg","kgs"].includes(unit))return "kg/ha";
-  return null;
-}
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
   "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
-const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
+const pool=new pg.Pool({connectionString:importDatabaseUrl,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
 const client=await pool.connect();
 let runId=null,imported=0,skipped=0;
 const errors=[];
