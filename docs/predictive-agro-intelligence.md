@@ -122,3 +122,21 @@ No Sentinel-2 time-series ingestion, SoilGrids raster extraction, SMN station as
 - Six recommendations are returned with evidence codes and actions.
 - Model validation fails closed and omits projection when the sample or holdout gate fails.
 - Municipal, tenant farm-history and parcel-level observations remain separate data scopes.
+
+## Short-range global forecast — MET Norway
+
+The system integrates MET Norway Locationforecast 2.0 as a separate short-range forecast provider. It returns a global forecast up to nine days. NODALTRA parses 1-, 6- and 12-hour periods independently for precipitation, probability, and minimum/maximum temperature, then aggregates them into local calendar days in `America/Mexico_City`. When a rainfall interval crosses midnight, its total is apportioned by elapsed duration between the local days; this is a scheduling approximation, not an hourly measurement.
+
+- Configure `METNO_CONTACT_EMAIL` with a monitored company email. Without it, the provider is not called and the UI shows the configuration requirement.
+- The public provider payload is cached globally by latitude/longitude rounded to four decimals, for four hours. It is not partitioned by tenant or altitude, so two workspaces querying the same point reuse the same request. Only the public forecast is shared; model outputs and NASA climate history remain tenant-private.
+- Every result carries the provider update timestamp, local forecast dates and CC BY 4.0 attribution. General rain/heat/cold screening flags are not official warnings or crop-specific damage thresholds.
+- If a selected field season has registered GPS coordinates, the forecast uses the registered point. MET Norway receives altitude only if the production site has a recorded elevation.
+
+## Production-site coordinates and elevation
+
+Production-site records accept GPS latitude/longitude and an optional integer elevation in metres above sea level. When a field-season assessment has GPS, NASA POWER and MET Norway use that location. If the site elevation is missing, NASA FAO-56 ET0 uses the municipality reference elevation as an explicitly disclosed proxy; MET Norway is not sent a fabricated altitude. The point is a recorded location, not a surveyed parcel polygon.
+
+## SIAP cohort selection in the interface
+
+The UI asks the SIAP crop catalogue endpoint for complete cohorts at the selected municipality. A model cohort is bound to crop name, official crop code, variety/species, crop cycle and water modality. This prevents the model from merging different varieties or irrigation modalities under the same display name. Only cohorts with supported yield units and non-null cohort dimensions are selectable; a catalogue entry is historical evidence, not proof of current product availability.
+
