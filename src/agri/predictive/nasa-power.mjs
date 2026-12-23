@@ -43,7 +43,7 @@ export function parseNasaPowerDaily(payload) {
 }
 
 export async function fetchNasaPowerDaily({
-  latitude, longitude, startDate, endDate, fetchImpl = fetch, timeoutMs = 25000
+  latitude, longitude, elevationM, startDate, endDate, fetchImpl = fetch, timeoutMs = 25000
 }) {
   const lat = Number(latitude), lon = Number(longitude);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw new Error("latitude is invalid.");
@@ -59,6 +59,7 @@ export async function fetchNasaPowerDaily({
   url.searchParams.set("community", "AG");
   url.searchParams.set("longitude", String(lon));
   url.searchParams.set("latitude", String(lat));
+  if (Number.isFinite(Number(elevationM))) url.searchParams.set("site-elevation", String(Number(elevationM)));
   url.searchParams.set("start", compactDate(startDate));
   url.searchParams.set("end", compactDate(endDate));
   url.searchParams.set("format", "JSON");
