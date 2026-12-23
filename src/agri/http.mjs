@@ -3,7 +3,7 @@ import { requestIdentity, issueAccessToken, verifyBootstrapSecret, verifyPasswor
 import { withTenant } from "../saas/context.mjs";
 import {
   bootstrapTenant, loginUser, createTenantMember, dashboard,
-  listProducers, createProducer, listLots, createLot, assessLot,
+  listProducers, createProducer, createProductionSite, listLots, createLot, assessLot,
   listBuyers, createBuyer, createRequirement, getMatches,
   createOffer, listOffers, createShipment, listShipments,
   recordShipmentEvent, createMarketObservation, listMarketObservations, listTraceability
@@ -116,11 +116,17 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       const input=await readBody(req);
       if (!input.evidenceUrl || !/^https?:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Verification evidence URL is required."));
       const updated=await client.query(
-        "UPDATE producers SET verification_status='verified',notes=COALESCE(notes,'') || E'\\nVerified evidence: ' || $2,updated_at=now() WHERE id=$1 RETURNING *",
-        [producerVerify[1],String(input.evidenceUrl).slice(0,1000)]
+        "UPDATE producers SET verification_status='verified',verification_evidence_url=$2,verified_by=$3,verified_at=now(),updated_at=now() WHERE id=$1 RETURNING *",
+        [producerVerify[1],String(input.evidenceUrl).slice(0,1000),identity.userId]
       );
       if (!updated.rows[0]) return send(res,404,invalid("Producer not found."));
       return send(res,200,{producer:updated.rows[0]});
+    }
+
+    if (method==="POST" && path==="/api/v1/production-sites") {
+      if (!requireRole(identity,writeRoles,send,res)) return;
+      const site=await createProductionSite(client,await readBody(req),identity.tenantId,identity.userId);
+      return send(res,201,{site});
     }
 
     if (method==="GET" && path==="/api/v1/lots") {
@@ -152,6 +158,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       const actual=Number(input.actualQuantity);
       const available=Number(input.availableQuantity);
       if (!Number.isFinite(actual)||actual<0||!Number.isFinite(available)||available<0) return send(res,400,invalid("actualQuantity and availableQuantity must be non-negative numbers."));
+      const allowedStatuses=["planned","in_production","ready","harvested","stored","partially_reserved","sold","lost","closed"];
+      if (input.status && !allowedStatuses.includes(input.status)) return send(res,400,invalid("Unsupported production lot status."));
       const result=await client.query(
         "UPDATE production_lots SET actual_quantity=$1,available_quantity=$2,status=COALESCE($3,status),updated_at=now() WHERE id=$4 AND reserved_quantity<=$2 RETURNING *",
         [actual,available,input.status || null,updateLot[1]]
@@ -178,8 +186,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       const input=await readBody(req);
       if (!input.evidenceUrl || !/^https?:\/\//i.test(input.evidenceUrl)) return send(res,400,invalid("Verification evidence URL is required."));
       const updated=await client.query(
-        "UPDATE buyers SET verification_status='verified',destination_notes=COALESCE(destination_notes,'') || E'\\nVerified evidence: ' || $2,updated_at=now() WHERE id=$1 RETURNING *",
-        [buyerVerify[1],String(input.evidenceUrl).slice(0,1000)]
+        "UPDATE buyers SET verification_status='verified',verification_evidence_url=$2,verified_by=$3,verified_at=now(),updated_at=now() WHERE id=$1 RETURNING *",
+        [buyerVerify[1],String(input.evidenceUrl).slice(0,1000),identity.userId]
       );
       if (!updated.rows[0]) return send(res,404,invalid("Buyer not found."));
       return send(res,200,{buyer:updated.rows[0]});
@@ -275,9 +283,9 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
         const {series}=item;
         const result=await client.query(
           "INSERT INTO economic_indicators(tenant_id,source_code,source_url,indicator_code,indicator_name,period,geography,value,unit,published_at) " +
-          "VALUES($1,'INEGI_INPC',$2,$3,$4,$5,$6,$7,$8,NULL) " +
+          "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL) " +
           "ON CONFLICT(tenant_id,source_code,indicator_code,period,geography) DO UPDATE SET value=EXCLUDED.value,unit=EXCLUDED.unit,imported_at=now() RETURNING *",
-          [identity.tenantId,item.sourceUrl,item.indicatorId,series.indicatorName,series.period,series.geography,series.value,series.unit]
+          [identity.tenantId,item.code,item.sourceUrl,item.indicatorId,series.indicatorName,series.period,series.geography,series.value,series.unit]
         );
         imported.push(result.rows[0]);
       }
