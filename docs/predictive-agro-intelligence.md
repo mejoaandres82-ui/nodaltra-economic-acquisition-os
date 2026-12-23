@@ -52,6 +52,12 @@ The regional engine emits six recommendations for every municipality (the priori
 5. **Watch local water-balance anomalies.** Compare a three-month precipitation-minus-reference-ET0 anomaly with the same calendar window in at least eight historical years, then cross-check with SMN/CONAGUA's official drought monitor and root-zone field observations. The indicator is an internal z-score, not SPEI, scPDSI or an official drought classification.
 6. **Build harvest prediction from satellite time-series plus measured harvest outcomes.** Collect parcel area, actual gross/saleable/rejected/lost harvest, crop variety and dates. Associate those records with Sentinel-2 NDVI/EVI, weather and management only after field-level plot geometry is available. A vegetation index by itself is not sufficient to promise yield.
 
+## Marketplace demand signal
+
+The assessment also reads the existing `public_marketplace_demands` table under the existing RLS policy, limited to published, unexpired requirements whose destination is in the selected municipality of Querétaro. It aggregates quantity by commodity, production kind, unit and destination, and reports the number of published requirements, buyer workspaces, target-price range and requested delivery window. It does not expose buyer names, contacts or private requirements.
+
+This is a current platform snapshot, not total regional demand, a historical trend, a purchase commitment or a completed transaction. Different units are never summed together. Buyer target prices remain separate from producer quotes and transaction prices. The signal is included to help compare agronomic scenarios with currently published demand; planting decisions still require agronomic suitability, verified buyers, quality specifications, water, costs and season windows.
+
 ## Research basis
 
 - Soria Ruiz et al. (2004), *Methodology for prediction of corn yield using remote sensing satellite data in Central Mexico*. Demonstrates multi-temporal NDVI, degree-days and LAI with crop, climate and terrain data and field interviews; also discusses the need for real crop-status data and calibrated models. https://www.scielo.org.mx/scielo.php?pid=S0188-46112004000300005&script=sci_arttext
