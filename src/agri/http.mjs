@@ -6,13 +6,14 @@ import {
   listProducers, createProducer, createProductionSite, listLots, createLot, assessLot,
   listBuyers, createBuyer, createRequirement, getMatches,
   createOffer, listOffers, createShipment, listShipments,
-  recordShipmentEvent, createMarketObservation, listMarketObservations, listTraceability, listOfficialProductionStatistics
+  recordShipmentEvent, createMarketObservation, listMarketObservations, listTraceability
 } from "./repository.mjs";
 import { createOrder, transitionOrder } from "./orders.mjs";
 import { assessShipmentEvent } from "./domain.mjs";
 import { fetchConfiguredInegi } from "./inegi.mjs";
 import { handleMarketplaceApi } from "./marketplace-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
+import { listOfficialProductionStatistics } from "./operations-repository.mjs";
 
 const sourceRegistry = [
   { code:"SIAP_AGRICULTURE_CLOSE", label:"SIAP — Cierre agrícola anual", publisher:"Secretaría de Agricultura / SIAP", class:"official_statistical", url:"https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php", cadence:"annual", caveat:"Historical production, area, yield, PMR and value. Not live farm inventory." },
