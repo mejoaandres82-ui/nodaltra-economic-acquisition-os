@@ -29,6 +29,7 @@ export function parseNasaPowerDaily(payload) {
   return dateKeys.map(key => {
     if (!/^\d{8}$/.test(key)) throw new Error("NASA POWER returned an invalid date key.");
     const get = name => finiteOrNull(parameters[name]?.[key]);
+    const solarRadiationKwhM2Day=get("ALLSKY_SFC_SW_DWN");
     return {
       date: key.slice(0,4)+"-"+key.slice(4,6)+"-"+key.slice(6,8),
       precipitationMm: get("PRECTOTCORR"),
@@ -37,7 +38,8 @@ export function parseNasaPowerDaily(payload) {
       temperatureMinC: get("T2M_MIN"),
       relativeHumidityPct: get("RH2M"),
       windSpeed2mMs: get("WS2M"),
-      solarRadiationMjm2: get("ALLSKY_SFC_SW_DWN")
+      solarRadiationKwhM2Day,
+      solarRadiationMjm2: solarRadiationKwhM2Day===null?null:solarRadiationKwhM2Day*3.6
     };
   });
 }
