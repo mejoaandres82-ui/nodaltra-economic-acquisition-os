@@ -96,7 +96,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (!verifyBootstrapSecret(secret,process.env.SAAS_BOOTSTRAP_SECRET)) return send(res,403,invalid("Invalid bootstrap credentials."));
     const created=await bootstrapTenant(input,getPool());
     const accessToken=issueAccessToken(created,process.env.SAAS_JWT_SECRET);
-    return send(res,201,{accessToken,tokenType:"Bearer",expiresIn:43200,user:created.user,tenant:created.tenant,role:created.role});
+    setSessionCookie(res,accessToken);
+    return send(res,201,{authenticated:true,tokenType:"HttpOnlyCookie",expiresIn:43200,user:created.user,tenant:created.tenant,role:created.role});
   }
 
   if (method==="POST" && path==="/api/v1/auth/login") {
