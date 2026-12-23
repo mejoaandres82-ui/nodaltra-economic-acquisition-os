@@ -3,7 +3,7 @@ import {
   buildRegionalClimateProfile, validateRegionalYieldModel
 } from "./models.mjs";
 import {
-  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,
+  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,officialCropAliases,
   savePredictiveRun,listPredictiveRuns
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
@@ -29,8 +29,9 @@ async function localYieldBaseline(client,{tenantId,season}) {
     "JOIN harvest_events h ON h.season_id=fs.id AND h.tenant_id=fs.tenant_id "+
     "WHERE fs.tenant_id=$1 AND fs.status='closed' AND lower(fs.crop)=lower($2) "+
     "AND fs.production_system=$3 AND lower(ps.municipality)=lower($4) "+
+    "AND fs.cycle IS NOT DISTINCT FROM $5 AND fs.irrigation_method IS NOT DISTINCT FROM $6 AND fs.soil_type IS NOT DISTINCT FROM $7 "+
     "GROUP BY fs.id,fs.area_hectares HAVING COUNT(*) FILTER (WHERE h.unit NOT IN ('kg','ton'))=0",
-    [tenantId,season.crop,season.production_system,season.municipality]
+    [tenantId,season.crop,season.production_system,season.municipality,season.cycle,season.irrigation_method,season.soil_type]
   );
   const yields=historical.rows.map(row=>Number(row.gross_kg)/Number(row.area_hectares))
     .filter(value=>Number.isFinite(value)&&value>0);
@@ -81,7 +82,14 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
         return fail(send,res,400,"Selected SIAP water modality does not match the selected field season."),true;
       }
     }
-    const crop=String(input.crop||season?.crop||"").trim().slice(0,100)||null;
+    if(season&&input.crop){
+      const requestedLabels=new Set(officialCropAliases(input.crop));
+      const seasonLabels=officialCropAliases(season.crop);
+      if(!seasonLabels.some(value=>requestedLabels.has(value))){
+        return fail(send,res,400,"Requested crop does not match the selected field season."),true;
+      }
+    }
+    const crop=String(season?.crop||input.crop||"").trim().slice(0,100)||null;
     const {startDate,endDate}=dateWindow();
     const climate=await getNasaPowerHistory(client,{
       tenantId:identity.tenantId,location,startDate,endDate
