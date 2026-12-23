@@ -154,6 +154,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       action:"Antes de aumentar o cambiar superficie, validar con el comprador calidad, unidad, volumen, precio objetivo, destino y fecha; buscar compromisos repetibles y no sembrar sólo porque exista un requerimiento abierto.",
       rationale:"La oferta planeada debe contrastarse con necesidades verificables de compra. Esta señal procede de requerimientos vigentes de la red NODALTRA; no se extrapola a demanda estatal total.",
       evidence:["NODALTRA_PUBLIC_B2B_DEMAND"],
+      evidenceRefs:[{code:"NODALTRA_PUBLIC_B2B_DEMAND",publisher:"NODALTRA B2B Marketplace",url:null}],
       confidence:marketDemandSignals.length?"published_platform_snapshot":"no_published_signal"
     });
     model.sourceRefs.push({
