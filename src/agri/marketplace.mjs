@@ -447,7 +447,7 @@ export async function transitionMarketplaceOrder(client, orderId, nextStatus, te
       [id]
     );
     await adjustBuyerRequirement(client,order,"release");
-  } else if (tenantId===order.seller_tenant_id && nextStatus==="cancelled" && ["accepted","confirmed"].includes(order.status)) {
+  } else if (tenantId===order.seller_tenant_id && nextStatus==="cancelled" && ["requested","accepted","confirmed"].includes(order.status)) {
     const shipment = await client.query(
       "SELECT id,dispatched_at FROM marketplace_shipments WHERE marketplace_order_id=$1 FOR UPDATE",
       [id]
@@ -456,7 +456,7 @@ export async function transitionMarketplaceOrder(client, orderId, nextStatus, te
     if (shipment.rows[0]) {
       await client.query("UPDATE marketplace_shipments SET status='cancelled',updated_at=now() WHERE id=$1",[shipment.rows[0].id]);
     }
-    await releaseSellerInventory(client,order);
+    if (order.status==="accepted" || order.status==="confirmed") await releaseSellerInventory(client,order);
     updated = await client.query(
       "UPDATE marketplace_orders SET status='cancelled',cancellation_initiated_by='seller',updated_at=now() WHERE id=$1 RETURNING *",
       [id]
