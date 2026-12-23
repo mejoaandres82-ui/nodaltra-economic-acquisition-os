@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 let token="",user=null,tenant=null,role=null,timer=null;
-const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],dashboard:{},publicOffers:[],publicDemands:[],crossMatches:{buyerSide:[],sellerSide:[]},crossOrders:[],crossShipments:[],crossSettlements:[],carriers:[]};
+const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],accountingConnection:null,dashboard:{},publicOffers:[],publicDemands:[],crossMatches:{buyerSide:[],sellerSide:[]},crossOrders:[],crossShipments:[],crossSettlements:[],carriers:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?new Intl.NumberFormat("es-MX",{maximumFractionDigits:d}).format(Number(v)):esc(v);
 const dt=v=>{if(!v)return"—";const d=new Date(v);return isNaN(d.getTime())?esc(v):d.toLocaleDateString("es-MX");};
@@ -97,6 +97,22 @@ function render(){
  const d=S.dashboard||{};$("metric-producers").textContent=fmt(d.producers,0);$("metric-lots").textContent=fmt(d.activeLots,0);$("metric-volume").textContent=fmt(d.availableQuantity);$("metric-buyers").textContent=fmt(d.buyers,0);$("metric-offers").textContent=fmt(d.publishedOffers,0);$("metric-orders").textContent=fmt(d.openOrders,0);$("metric-shipments").textContent=fmt(d.activeShipments,0);$("metric-risk").textContent=fmt(d.highRiskLotsRecent,0);
  selectors();
 }
+async function refreshAccountingConnection(){
+ try {
+  const result=await api("/api/v1/accounting/connection");
+  S.accountingConnection=result.connection||null;
+  const status=$("accounting-connection-status");
+  if(status)status.textContent=S.accountingConnection
+   ? "Conectado a la organización "+S.accountingConnection.accountant_organization_id+" · entidad "+S.accountingConnection.accountant_legal_entity_id+" · "+label(S.accountingConnection.status)
+   : "Sin conexión a Accountant.";
+  const queue=result.queue||{};
+  if($("accounting-pending-count"))$("accounting-pending-count").textContent=fmt(queue.pending,0);
+  if($("accounting-delivered-count"))$("accounting-delivered-count").textContent=fmt(queue.delivered,0);
+  if($("accounting-failed-count"))$("accounting-failed-count").textContent=fmt(queue.failed,0);
+ } catch(error) {
+  if($("accounting-connection-status"))$("accounting-connection-status").textContent=error.message;
+ }
+}
 async function loadAll(){
  const jobs=[["dashboard","/api/v1/dashboard","dashboard"],["producers","/api/v1/producers","producers"],["sites","/api/v1/sites","sites"],["lots","/api/v1/lots","lots"],["seasons","/api/v1/field-seasons","seasons"],["lossAlerts","/api/v1/loss-alerts","alerts"],["lossIncidents","/api/v1/loss-incidents","incidents"],["buyers","/api/v1/buyers","buyers"],["requirements","/api/v1/buyer-requirements","requirements"],["offers","/api/v1/offers","offers"],["matches","/api/v1/matches","matches"],["orders","/api/v1/orders","orders"],["shipments","/api/v1/shipments","shipments"],["settlements","/api/v1/settlements","settlements"],["animals","/api/v1/animals","animals"],["market","/api/v1/market-observations","observations"],["official","/api/v1/market-intelligence/official-production","statistics"],["documents","/api/v1/regulatory-documents","documents"],["publicOffers","/api/v1/marketplace/offers","offers"],["publicDemands","/api/v1/marketplace/demands","demands"],["crossMatches","/api/v1/marketplace/matches","matches"],["crossOrders","/api/v1/marketplace/orders","orders"],["crossShipments","/api/v1/marketplace/shipments","shipments"],["crossSettlements","/api/v1/marketplace/settlements","settlements"],["carriers","/api/v1/carriers","carriers"]];
  const results=await Promise.all(jobs.map(async j=>{try{return[j[0],await api(j[1]),null];}catch(e){return[j[0],null,e];}}));
@@ -176,7 +192,41 @@ document.addEventListener("click",async e=>{
 });
 $("refresh-inegi").addEventListener("click",async()=>{const el=$("inegi-status");el.textContent="Consultando series...";try{const d=await api("/api/v1/market-intelligence/inegi");el.innerHTML=d.indicators.map(x=>'<div class="source-item"><span class="source-indicator"></span><div><strong>'+esc(x.label)+' · '+esc(label(x.status))+'</strong><small>'+esc(x.reason||x.series?.period||"Serie configurada")+"</small></div></div>").join("");}catch(e){el.textContent=e.message;}});
 $("import-inegi").addEventListener("click",async()=>{try{const d=await api("/api/v1/market-intelligence/inegi/import",{method:"POST",body:"{}"});$("inegi-import-result").textContent="Importadas: "+d.importedCount+". "+d.connectorStatus.map(x=>x.label+": "+x.status).join(" · ");await loadAll();}catch(e){notify(e.message,"error");}});
-const viewMeta={overview:["CONTROL ROOM / AGROECONOMÍA","Resumen operativo","Visibilidad sobre producción, riesgo, demanda y cumplimiento."],producers:["01 / SUPPLY NETWORK","Productores y predios","Registra unidades productivas, sitios y evidencia."],production:["02 / PRODUCTION INTELLIGENCE","Producción e inventario","Temporadas, lotes, cosechas y disponibilidad."],losses:["03 / LOSS PREVENTION","Mermas y riesgos","Separa señales de riesgo, pérdida física y disposición."],livestock:["04 / LIVESTOCK TRACE","Pecuario","Hato, animales, eventos sanitarios y trazabilidad."],buyers:["05 / BUYER NETWORK","Compradores","Captura demanda estructurada y valida contrapartes."],market:["06 / B2B COMMERCE","Mercado B2B","Ofertas, matching, órdenes y reservas."],logistics:["07 / LOGISTICS CONTROL","Logística y cobro","Transportistas, embarques, recepción y liquidaciones."],economy:["08 / ECONOMIC INTELLIGENCE","Inteligencia económica","Precios de referencia, cotizaciones y estadísticas."],compliance:["09 / TRACEABILITY & COMPLIANCE","Documentos y trazabilidad","Referencias documentales y eventos por lote."]};
+$("accounting-connection-form").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const form=e.currentTarget,button=form.querySelector("button");
+ button.disabled=true;
+ try{
+  const payload=formData(form);
+  await api("/api/v1/accounting/connection",{method:"POST",body:JSON.stringify(payload)});
+  form.reset();
+  $("accounting-sync-result").textContent="Conexión guardada. La credencial quedó cifrada y no se vuelve a mostrar.";
+  notify("NODALTRA Accountant conectado.");
+  await refreshAccountingConnection();
+ }catch(error){notify(error.message,"error");}
+ finally{button.disabled=false;}
+});
+$("accounting-sync-button").addEventListener("click",async()=>{
+ const button=$("accounting-sync-button");button.disabled=true;
+ try{
+  const result=await api("/api/v1/accounting/sync",{method:"POST",body:"{}"});
+  $("accounting-sync-result").textContent="Intentados: "+fmt(result.attempted,0)+
+   " · Entregados: "+fmt(result.delivered,0)+" · Duplicados: "+fmt(result.duplicates,0)+
+   " · Fallidos: "+fmt(result.failed,0)+". Los aceptados permanecen como borradores contables.";
+  notify("Sincronización completada.");
+  await refreshAccountingConnection();
+ }catch(error){$("accounting-sync-result").textContent=error.message;notify(error.message,"error");}
+ finally{button.disabled=false;}
+});
+$("accounting-revoke-button").addEventListener("click",async()=>{
+ if(!confirm("¿Revocar la conexión con Accountant? Se borrará la credencial cifrada y la cola pendiente permanecerá sin enviar."))return;
+ try{
+  await api("/api/v1/accounting/connection/revoke",{method:"POST",body:"{}"});
+  $("accounting-sync-result").textContent="Conexión revocada. Los eventos pendientes permanecen en la cola de este workspace.";
+  await refreshAccountingConnection();
+ }catch(error){notify(error.message,"error");}
+});
+const viewMeta={overview:["CONTROL ROOM / AGROECONOMÍA","Resumen operativo","Visibilidad sobre producción, riesgo, demanda y cumplimiento."],producers:["01 / SUPPLY NETWORK","Productores y predios","Registra unidades productivas, sitios y evidencia."],production:["02 / PRODUCTION INTELLIGENCE","Producción e inventario","Temporadas, lotes, cosechas y disponibilidad."],losses:["03 / LOSS PREVENTION","Mermas y riesgos","Separa señales de riesgo, pérdida física y disposición."],livestock:["04 / LIVESTOCK TRACE","Pecuario","Hato, animales, eventos sanitarios y trazabilidad."],buyers:["05 / BUYER NETWORK","Compradores","Captura demanda estructurada y valida contrapartes."],market:["06 / B2B COMMERCE","Mercado B2B","Ofertas, matching, órdenes y reservas."],logistics:["07 / LOGISTICS CONTROL","Logística y cobro","Transportistas, embarques, recepción y liquidaciones."],economy:["08 / ECONOMIC INTELLIGENCE","Inteligencia económica","Precios de referencia, cotizaciones y estadísticas."],compliance:["09 / TRACEABILITY & COMPLIANCE","Documentos y trazabilidad","Referencias documentales y eventos por lote."],accounting:["10 / ACCOUNTING BRIDGE","Accountant OS","Conecta el ledger de eventos Agro con los borradores contables de NODALTRA Accountant."]};
 document.querySelectorAll(".nav-link").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(n=>n.classList.toggle("active",n===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+b.dataset.view));const m=viewMeta[b.dataset.view];$("view-kicker").textContent=m[0];$("view-title").textContent=m[1];$("view-subtitle").textContent=m[2];}));
 async function startSession(d){user=d.user;tenant=d.tenant;role=d.role;$("tenant-name").textContent=tenant?.name||"Workspace";$("tenant-role").textContent=label(role);$("user-avatar").textContent=(user?.displayName||user?.email||"N").slice(0,1).toUpperCase();$("auth-shell").classList.add("hidden");$("app-shell").classList.remove("hidden");await loadAll();}
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;try{await startSession(await publicPost("/api/v1/auth/login",formData(e.currentTarget)));}catch(err){$("auth-error").textContent=err.message;}finally{b.disabled=false;}});
