@@ -298,20 +298,75 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
     };
   }
   const cohort={cropCycle:cropCycles[0],waterModality:waterModalities[0]};
-  const usable=[];
+  const annualGroups=new Map();
+  let validSourceRows=0;
   for (const row of sourceRows) {
     const year=Number(row.reference_year??row.referenceYear);
     const yieldKgHa=normalizeYieldKgHa(row.yield_value??row.yieldValue,row.yield_unit??row.yieldUnit);
     if (!Number.isInteger(year)||yieldKgHa===null) continue;
-    const features=seasonalClimateFeatures(climateRows,year,row.crop_cycle??row.cropCycle);
+    validSourceRows+=1;
+    const group=annualGroups.get(year)||[];
+    group.push({
+      yieldKgHa,
+      sourceCode:row.source_code??row.sourceCode??"unknown",
+      datasetVersion:row.dataset_version??row.datasetVersion??null,
+      sourceFileSha256:row.source_file_sha256??row.sourceFileSha256??null,
+      sourceUrl:row.source_url??row.sourceUrl??null,
+      commodityCode:row.commodity_code??row.commodityCode??null,
+      variety:row.variety_or_species??row.varietyOrSpecies??null
+    });
+    annualGroups.set(year,group);
+  }
+  const annualObservations=[];
+  const conflictingYears=[];
+  for (const [year,observations] of [...annualGroups.entries()].sort((a,b)=>a[0]-b[0])) {
+    const values=observations.map(x=>x.yieldKgHa);
+    const minimum=Math.min(...values),maximum=Math.max(...values);
+    const tolerance=Math.max(1,Math.abs((minimum+maximum)/2)*0.005);
+    if(maximum-minimum>tolerance) {
+      conflictingYears.push({
+        year,
+        yieldsKgHa:observations.map(x=>Number(x.yieldKgHa.toFixed(1))),
+        sources:[...new Set(observations.map(x=>x.sourceCode))]
+      });
+      continue;
+    }
+    const sorted=[...values].sort((a,b)=>a-b);
+    const middle=Math.floor(sorted.length/2);
+    const consolidated=sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+    annualObservations.push({
+      year,yieldKgHa:consolidated,
+      sourceCodes:[...new Set(observations.map(x=>x.sourceCode))],
+      sourceFileHashes:[...new Set(observations.map(x=>x.sourceFileSha256).filter(Boolean))]
+    });
+  }
+  if(conflictingYears.length) {
+    return {
+      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      sourceRows:sourceRows.length,validSourceRows,distinctYears:annualGroups.size,
+      prediction:null,conflictingYears,
+      cohort,
+      reason:"Hay valores de rendimiento discordantes para el mismo año en las fuentes oficiales seleccionadas. El modelo se bloquea hasta reconciliar SIAP/SIACON y variedades; no promedia discrepancias entre fuentes."
+    };
+  }
+  const usable=[];
+  for (const annual of annualObservations) {
+    const sourceRowsForYear=annualGroups.get(annual.year)||[];
+    const seasonalCycle=sourceRowsForYear[0]?.crop_cycle??sourceRowsForYear[0]?.cropCycle;
+    const features=seasonalClimateFeatures(climateRows,annual.year,seasonalCycle);
     if (![features.precipitationMm,features.referenceEt0Mm,features.gddBase10,features.hotDays35].every(Number.isFinite)) continue;
-    usable.push({year,yieldKgHa,features:[features.precipitationMm,features.referenceEt0Mm,features.gddBase10,features.hotDays35]});
+    usable.push({
+      year:annual.year,yieldKgHa:annual.yieldKgHa,
+      sourceCodes:annual.sourceCodes,sourceFileHashes:annual.sourceFileHashes,
+      features:[features.precipitationMm,features.referenceEt0Mm,features.gddBase10,features.hotDays35]
+    });
   }
   usable.sort((a,b)=>a.year-b.year);
   const years=[...new Set(usable.map(x=>x.year))];
   if (usable.length<20||years.length<12) {
-    return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,
-      distinctYears:years.length,prediction:null,reason:"Se requieren al menos 20 observaciones municipales válidas y 12 años distintos con unidades de rendimiento verificadas."};
+    return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",sourceRows:sourceRows.length,
+      validSourceRows,trainingRows:usable.length,deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
+      distinctYears:years.length,prediction:null,reason:"Se requieren al menos 20 observaciones anuales municipales válidas después de deduplicar fuentes y 12 años distintos con unidades de rendimiento verificadas."};
   }
   const validationStartYear=years[Math.max(1,Math.floor(years.length*0.8))];
   const training=usable.filter(row=>row.year<validationStartYear);
@@ -331,8 +386,9 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const meanBiasPct=observedMean>0?Math.abs(average(errors))/observedMean*100:null;
   const promoted=mae<baselineMae*0.9&&r2!==null&&r2>0&&meanBiasPct!==null&&meanBiasPct<=20;
   if (!promoted) return {
-    status:"not_promoted",method:"ridge_regression_climate_yield_v1",trainingRows:training.length,
-    validationRows:holdout.length,distinctYears:years.length,validationStartYear,cohort,metrics:{maeKgHa:Number(mae.toFixed(1)),
+    status:"not_promoted",method:"ridge_regression_climate_yield_v1",sourceRows:sourceRows.length,validSourceRows,trainingRows:training.length,
+    validationRows:holdout.length,deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
+    distinctYears:years.length,validationStartYear,cohort,metrics:{maeKgHa:Number(mae.toFixed(1)),
       rmseKgHa:Number(rmse.toFixed(1)),baselineMaeKgHa:Number(baselineMae.toFixed(1)),
       r2:Number(r2?.toFixed(3)??"NaN"),meanBiasPct:Number(meanBiasPct?.toFixed(2)??"NaN")},
     prediction:null,reason:"El modelo no superó el baseline de mediana histórica con el margen de seguridad requerido; no se publica una predicción de rendimiento."
@@ -345,7 +401,9 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const residualP80=quantile(errors.map(Math.abs),0.8)||mae;
   return {
     status:"validated_experimental",method:"ridge_regression_climate_yield_v1",
-    trainingRows:usable.length,validationRows:holdout.length,distinctYears:years.length,validationStartYear,cohort,
+    sourceRows:sourceRows.length,validSourceRows,trainingRows:usable.length,validationRows:holdout.length,
+    deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
+    distinctYears:years.length,validationStartYear,cohort,
     metrics:{maeKgHa:Number(mae.toFixed(1)),rmseKgHa:Number(rmse.toFixed(1)),
       baselineMaeKgHa:Number(baselineMae.toFixed(1)),r2:Number(r2.toFixed(3)),meanBiasPct:Number(meanBiasPct.toFixed(2))},
     prediction:{expectedYieldKgHa:Number(prediction.toFixed(1)),
