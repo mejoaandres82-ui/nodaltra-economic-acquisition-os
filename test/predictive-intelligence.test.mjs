@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {deriveYieldUnitFromProductionUnit} from "../src/agri/predictive/siap-normalization.mjs";
 import {parseMetNoForecast,fetchMetNoForecast} from "../src/agri/predictive/metno-forecast.mjs";
+import {getMetNoForecastCached} from "../src/agri/predictive/forecast-repository.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel,normalizeOfficialCropCycle,normalizeOfficialWaterModality} from "../src/agri/predictive/models.mjs";
 import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory,getOfficialMunicipalYields} from "../src/agri/predictive/repository.mjs";
 
@@ -79,6 +80,46 @@ test("MET Norway parser aggregates variable hourly/six-hour precipitation period
   assert.equal(day23.precipitationProbabilityPct,80);
   assert.equal(day23.cloudCoverPct,50);
   assert.equal(result.alerts.length,0);
+});
+
+test("MET Norway forecast cache is shared across tenants and keyed by point, not altitude",async()=>{
+  let cached=null,fetchCalls=0,insertArgs=null;
+  const client={query:async(sql,args)=>{
+    if(sql.startsWith("SELECT payload")){
+      assert.ok(sql.includes("WHERE location_key=$1"));
+      assert.equal(args.length,1);
+      return {rows:cached?[cached]:[]};
+    }
+    if(sql.startsWith("INSERT INTO predictive_weather_forecast_cache")){
+      assert.ok(sql.includes("VALUES(NULL,$1"));
+      insertArgs=args;
+      const payload=JSON.parse(args[7]);
+      cached={
+        payload,
+        fetched_at:args[5],
+        expires_at:args[6],
+        model_updated_at:args[4]
+      };
+      return {rows:[{fetched_at:args[5],expires_at:args[6],model_updated_at:args[4]}]};
+    }
+    throw new Error("Unexpected cache query: "+sql);
+  }};
+  const now=new Date();
+  const first=await getMetNoForecastCached(client,{
+    tenantId:"tenant-a",location:{...location,latitude:20.5933911,longitude:-100.3899572,elevationM:1832},
+    contactEmail:"ops@nodaltra.example",now,
+    fetchImpl:async()=>{fetchCalls++;return {ok:true,status:200,json:async()=>metNoSample};}
+  });
+  const second=await getMetNoForecastCached(client,{
+    tenantId:"tenant-b",location:{...location,latitude:20.59339,longitude:-100.38995,elevationM:2450},
+    contactEmail:"ops@nodaltra.example",now,
+    fetchImpl:async()=>{fetchCalls++;throw new Error("A shared cache hit must not call the provider again.");}
+  });
+  assert.equal(first.status,"available");
+  assert.equal(second.status,"available");
+  assert.equal(fetchCalls,1);
+  assert.equal(second.cache.hit,true);
+  assert.equal(insertArgs[0],"20.5934:-100.3900");
 });
 
 test("MET Norway adapter does not invent sea-level altitude when site elevation is unknown",async()=>{
