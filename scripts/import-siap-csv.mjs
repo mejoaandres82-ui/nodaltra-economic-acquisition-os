@@ -36,11 +36,12 @@ if (!mapping.sourceUrl||!/^https:\/\//i.test(mapping.sourceUrl)) throw new Error
 if (!["crop","livestock","animal_product"].includes(mapping.productionKind)) throw new Error("productionKind must be crop, livestock or animal_product.");
 if (!mapping.datasetVersion) throw new Error("datasetVersion is required.");
 const columns=mapping.columns||{};
-for (const field of ["referenceYear","commodityName"]) {
-  if (!columns[field]||!headers.includes(columns[field])) throw new Error("Map "+field+" to an exact CSV header. Available headers: "+headers.join(" | "));
-}
+const missingRequiredMappings=["referenceYear","commodityName"].filter(field=>!columns[field]||!headers.includes(columns[field]));
 const invalidMappings=Object.entries(columns).filter(([field,header])=>header&&!headers.includes(header));
-if(invalidMappings.length){
+if(!dryRun&&missingRequiredMappings.length){
+  throw new Error("Map required fields "+missingRequiredMappings.join(", ")+" to exact CSV headers. Available headers: "+headers.join(" | "));
+}
+if(!dryRun&&invalidMappings.length){
   throw new Error("Mapped CSV headers not found: "+invalidMappings.map(([field,header])=>field+" -> "+header).join(", ")+". Available headers: "+headers.join(" | "));
 }
 const get=(row,key)=>columns[key]?row[columns[key]]??"":(mapping.constants?.[key]??"");
@@ -53,6 +54,8 @@ if(dryRun){
     dryRun:true,file:resolve(file),fileSha256:fileSha,recordCount:records.length,
     delimiter:delimiter==="\\t"?"TAB":delimiter,headers,
     mappingStatus:mapping.mappingStatus||"UNMARKED",
+    missingRequiredMappings,
+    invalidMappings:invalidMappings.map(([field,header])=>({field,header})),
     mappedColumns:columns,preview
   },null,2)+"\\n");
   process.exit(0);
