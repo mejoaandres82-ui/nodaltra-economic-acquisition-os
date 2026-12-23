@@ -207,8 +207,8 @@ function threeMonthWaterBalanceAnomaly(rows) {
 }
 
 function seasonalClimateFeatures(rows, year, cropCycle) {
-  const cycle=String(cropCycle||"").toLowerCase();
-  const winter=/autumn|winter|otoño|invierno|oi/.test(cycle);
+  const cycle=String(cropCycle||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const winter=/autumn|winter|otono|invierno|\boi\b/.test(cycle);
   const from=winter?11:5, to=winter?4:10;
   const selected=rows.filter(row=>{
     if (winter) return (row.year===year-1&&row.month>=11)||(row.year===year&&row.month<=4);
@@ -289,8 +289,8 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   const normalizeLabel=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
   const normalizeCycle=value=>{
     const label=normalizeLabel(value);
-    if(["spring_summer","primavera-verano","primavera verano"].includes(label))return "spring_summer";
-    if(["autumn_winter","otono-invierno","otono invierno"].includes(label))return "autumn_winter";
+    if(["pv","spring_summer","primavera-verano","primavera verano","primavera-verano (pv)","primavera verano (pv)"].includes(label)||/\bpv\b/.test(label))return "spring_summer";
+    if(["oi","autumn_winter","otono-invierno","otono invierno","otono-invierno (oi)","otono invierno (oi)"].includes(label)||/\boi\b/.test(label))return "autumn_winter";
     if(["perennial","perenne"].includes(label))return "perennial";
     return label;
   };
