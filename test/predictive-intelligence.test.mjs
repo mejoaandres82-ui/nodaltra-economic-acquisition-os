@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
 import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals} from "../src/agri/predictive/repository.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832};
 const samplePayload={
@@ -172,8 +172,22 @@ test("climate cache key is stable and uses location/elevation precision",()=>{
   assert.equal(makeLocationKey(location),makeLocationKey({...location,latitude:20.59339113}));
 });
 
-test("ten-year climate lookback is delayed to reduce incomplete near-real-time observations",()=>{
-  const window=getClimateWindow({now:new Date("2026-12-23T00:00:00Z"),years:10});
+test("NASA POWER history splits thirty years into contiguous bounded requests",()=>{
+  const chunks=splitDateRange("1996-11-30","2026-11-30",10);
+  assert.equal(chunks.length,3);
+  assert.equal(chunks[0].startDate,"1996-11-30");
+  assert.equal(chunks[2].endDate,"2026-11-30");
+  for(let i=1;i<chunks.length;i++){
+    const priorEnd=new Date(chunks[i-1].endDate+"T00:00:00Z");
+    priorEnd.setUTCDate(priorEnd.getUTCDate()+1);
+    assert.equal(chunks[i].startDate,priorEnd.toISOString().slice(0,10));
+  }
+  assert.throws(()=>splitDateRange("2026-99-99","2027-01-01",10),/Invalid ISO date range/i);
+  assert.throws(()=>splitDateRange("2020-01-01","2021-01-01",13),/Invalid ISO date range/i);
+});
+
+test("30-year climate lookback ends on the last completed month",()=>{
+  const window=getClimateWindow({now:new Date("2026-12-23T00:00:00Z")});
   assert.equal(window.endDate,"2026-11-30");
-  assert.equal(window.startDate,"2016-11-30");
+  assert.equal(window.startDate,"1996-11-30");
 });
