@@ -12,7 +12,7 @@ const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail=(send,res,status,message)=>send(res,status,{error:message});
 const municipalities=JSON.parse(await readFile(new URL("../../../config/queretaro-municipalities.json",import.meta.url),"utf8"));
-const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 const municipalityByName=new Map(municipalities.map(item=>[normalizeMunicipality(item.municipality),item]));
 
 function allowed(identity,send,res) {
