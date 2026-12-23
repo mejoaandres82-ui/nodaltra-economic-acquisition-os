@@ -71,6 +71,12 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   const method = req.method || "GET";
   const path = url.pathname;
 
+  if (method==="POST" && path==="/api/v1/auth/logout") {
+    if (!requestOriginAllowed(req)) return send(res,403,invalid("Cross-origin logout rejected."));
+    clearSessionCookie(res);
+    return send(res,200,{loggedOut:true});
+  }
+
   if (method==="GET" && path==="/api/v1/platform/setup") {
     const {rows}=await getPool().query("SELECT EXISTS(SELECT 1 FROM saas_tenants) AS has_tenants");
     return send(res,200,{initialBootstrapAvailable:!rows[0].has_tenants,tenantRegistrationEnabled:Boolean(process.env.SAAS_TENANT_REGISTRATION_SECRET)});
