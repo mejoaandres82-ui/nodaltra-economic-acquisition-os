@@ -266,11 +266,25 @@ export async function createRequirement(client,input,tenantId) {
 }
 
 export async function getMatches(client) {
-  const [lots,requirements] = await Promise.all([
-    client.query("SELECT id,commodity,production_kind,unit,available_quantity,reserved_quantity,quality_grade FROM production_lots WHERE status NOT IN ('sold','lost','closed')"),
-    client.query("SELECT id,commodity,production_kind,unit,quantity,minimum_quality,target_price_mxn FROM buyer_requirements WHERE status='open'")
+  const [offers,requirements]=await Promise.all([
+    client.query(
+      "SELECT o.id AS offer_id,l.id,l.commodity,l.production_kind,l.unit,"+
+      "LEAST(o.quantity-o.reserved_quantity,l.available_quantity-l.reserved_quantity) AS available_quantity,"+
+      "0::numeric AS reserved_quantity,o.unit_price_mxn,l.quality_grade,o.available_from,o.available_until,"+
+      "ps.state,ps.municipality,p.display_name AS producer_name "+
+      "FROM offers o JOIN production_lots l ON l.id=o.production_lot_id AND l.tenant_id=o.tenant_id "+
+      "JOIN producers p ON p.id=l.producer_id AND p.tenant_id=l.tenant_id "+
+      "LEFT JOIN production_sites ps ON ps.id=l.site_id AND ps.tenant_id=l.tenant_id "+
+      "WHERE o.status='published' AND p.verification_status='verified' "+
+      "AND o.quantity-o.reserved_quantity>0 AND l.available_quantity-l.reserved_quantity>0"
+    ),
+    client.query(
+      "SELECT r.*,b.display_name AS buyer_name FROM buyer_requirements r "+
+      "JOIN buyers b ON b.id=r.buyer_id AND b.tenant_id=r.tenant_id "+
+      "WHERE r.status='open' AND b.verification_status='verified'"
+    )
   ]);
-  return matchSupplyToDemand(lots.rows,requirements.rows);
+  return matchSupplyToDemand(offers.rows,requirements.rows);
 }
 
 export async function createOffer(client,input,tenantId) {
