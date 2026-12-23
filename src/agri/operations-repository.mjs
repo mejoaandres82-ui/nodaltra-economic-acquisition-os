@@ -58,7 +58,7 @@ export async function createInputTransaction(client,input,tenantId,userId) {
     await enqueueAccountingEvent(client,{
       sourceEventKey:"input_purchase:"+rows[0].id,sourceType:"input_transaction",sourceRecordId:rows[0].id,
       eventType:"agro.input_purchase",occurredAt:rows[0].occurred_at,
-      transactionDate:String(rows[0].occurred_at).slice(0,10),
+      transactionDate:rows[0].occurred_at,
       description:"Compra de insumos agrícolas o pecuarios",
       amountMxn:rows[0].total_cost_mxn,
       metadata:{sourceRecordType:"input_transaction",sourceRecordId:rows[0].id,
@@ -121,7 +121,7 @@ export async function recordLossIncident(client,rawInput,tenantId,userId) {
     await enqueueAccountingEvent(client,{
       sourceEventKey:"loss_incident:"+rows[0].id,sourceType:"loss_incident",sourceRecordId:rows[0].id,
       eventType:"agro.loss_recorded",occurredAt:rows[0].occurred_at,
-      transactionDate:String(rows[0].occurred_at).slice(0,10),
+      transactionDate:rows[0].occurred_at,
       description:"Merma registrada en operación productiva",
       amountMxn:input.estimatedValueLostMxn,
       metadata:{sourceRecordType:"loss_incident",sourceRecordId:rows[0].id,productionLotId:rawInput.productionLotId,
