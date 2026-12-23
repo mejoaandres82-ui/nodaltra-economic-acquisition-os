@@ -80,3 +80,40 @@ test("no cold-chain excursion is asserted when limits are unknown", () => {
   });
   assert.equal(result.coldChainExcursion,false);
 });
+
+
+test("cross-tenant matching returns the public listing and buyer identifiers with normalized units", () => {
+  const matches=matchSupplyToDemand(
+    [{
+      id:"public-offer-1",offerId:"public-offer-1",commodity:"Maíz",productionKind:"crop",
+      unit:"ton",availableQuantity:2,reservedQuantity:0,qualityGrade:4,unitPriceMxn:8200,
+      state:"Querétaro",availableFrom:"2026-12-23",availableUntil:"2026-12-30"
+    }],
+    [{
+      id:"buyer-requirement-1",buyerId:"buyer-1",buyerName:"Comprador A",
+      commodity:"Maíz",productionKind:"crop",unit:"kg",quantity:750,
+      minimumQuality:3,targetPriceMxn:9,state:"Querétaro",
+      neededFrom:"2026-12-24",neededUntil:"2026-12-29"
+    }]
+  );
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].offerId,"public-offer-1");
+  assert.equal(matches[0].buyerId,"buyer-1");
+  assert.equal(matches[0].requestedQuantity,0.75);
+  assert.equal(matches[0].unit,"ton");
+  assert.equal(matches[0].locationMatch,true);
+  assert.equal(matches[0].priceCheckRequired,false);
+});
+
+test("matching rejects conflicting dates, missing quality evidence and unsupported unit conversions", () => {
+  const lot={id:"l1",commodity:"Leche",productionKind:"animal_product",unit:"liter",
+    availableQuantity:1000,reservedQuantity:0,qualityGrade:null,availableFrom:"2026-12-30"};
+  const requirements=[
+    {id:"r-date",commodity:"Leche",productionKind:"animal_product",unit:"liter",quantity:100,
+      neededUntil:"2026-12-20"},
+    {id:"r-quality",commodity:"Leche",productionKind:"animal_product",unit:"liter",quantity:100,
+      minimumQuality:4},
+    {id:"r-unit",commodity:"Leche",productionKind:"animal_product",unit:"crate",quantity:5}
+  ];
+  assert.equal(matchSupplyToDemand([lot],requirements).length,0);
+});
