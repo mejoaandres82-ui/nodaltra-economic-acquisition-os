@@ -11,6 +11,7 @@ import {
 import { createOrder, transitionOrder } from "./orders.mjs";
 import { assessShipmentEvent } from "./domain.mjs";
 import { fetchConfiguredInegi } from "./inegi.mjs";
+import { handleMarketplaceApi } from "./marketplace-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
 
 const sourceRegistry = [
@@ -96,6 +97,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (!membership.rows[0] || membership.rows[0].status!=="active") return sendAuthError(send,res);
     identity.role=membership.rows[0].role;
 
+    const marketplaceHandled=await handleMarketplaceApi({method,path,url,client,identity,readBody,req,send,res});
+    if (marketplaceHandled || res.writableEnded) return;
     const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
     if (operationsHandled || res.writableEnded) return;
 
