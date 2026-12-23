@@ -119,14 +119,37 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
         cropCycle:selectedCycle,waterModality:selectedWaterModality
       });
       officialYieldRows=officialRows.length;
+      const officialSourceFiles=[...new Map(officialRows
+        .filter(row=>row.source_file_sha256)
+        .map(row=>[row.source_code+":"+row.source_file_sha256,{
+          sourceCode:row.source_code,
+          datasetVersion:row.dataset_version,
+          sourceUrl:row.source_url,
+          fileSha256:row.source_file_sha256,
+          firstReferenceYear:Number(row.reference_year),
+          lastReferenceYear:Number(row.reference_year)
+        }]))
+        .values()];
+      for(const source of officialSourceFiles){
+        const existing=model.sourceRefs.find(item=>item.code===source.sourceCode&&item.fileSha256===source.fileSha256);
+        if(!existing)model.sourceRefs.push({
+          code:source.sourceCode,
+          publisher:source.sourceCode==="SIACON"?"SIAP / SIACON":"SIAP",
+          url:source.sourceUrl,
+          datasetVersion:source.datasetVersion,
+          fileSha256:source.fileSha256,
+          use:"Archivo oficial importado para cohortes de rendimiento municipal."
+        });
+      }
       officialYieldModel=validateRegionalYieldModel(officialRows,climate.records);
       model.yieldModel={
         scope:"municipal_crop",
         crop,
         selectedCohort:{cropCycle:selectedCycle,waterModality:selectedWaterModality},
         officialRows:officialYieldRows,
+        sourceFiles:officialSourceFiles,
         result:officialYieldModel,
-        warning:"Modelo municipal experimental; no sustituye un pronóstico de parcela. Sólo se expone si supera validación cronológica frente al baseline."
+        warning:"Modelo municipal experimental; no sustituye un pronóstico de parcela. Sólo se expone si supera validación cronológica frente al baseline. Se bloquea ante rendimientos discordantes por año."
       };
     }
     if (season) {
