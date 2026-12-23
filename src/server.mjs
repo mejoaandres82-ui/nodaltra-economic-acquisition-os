@@ -59,7 +59,7 @@ async function handler(req,res) {
       try { pathname=decodeURIComponent(url.pathname); }
       catch { return send(res,400,{error:"Invalid URL path."}); }
       if (pathname.includes("..") || pathname.includes("\\\\")) return send(res,400,{error:"Invalid URL path."});
-      const filePath=pathname==="/" ? "/index.html" : pathname;
+      const filePath=pathname==="/" ? "/agro.html" : pathname;
       const extension=filePath.slice(filePath.lastIndexOf("."));
       try {
         const file=await readFile(new URL("../public"+filePath,import.meta.url));
