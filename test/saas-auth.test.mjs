@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import {
   hashPassword,verifyPassword,issueAccessToken,verifyAccessToken,normalizeEmail,verifyBootstrapSecret
@@ -27,8 +28,18 @@ test("access token rejects tampering, the wrong secret and expiry",()=>{
   const token=issueAccessToken({userId:"user-1",tenantId:"tenant-1",role:"owner"},secret,60);
   assert.equal(verifyAccessToken(token+"x",secret),null);
   assert.equal(verifyAccessToken(token,"another-secret-that-is-also-long-enough"),null);
-  const expired=issueAccessToken({userId:"user-1",tenantId:"tenant-1",role:"owner"},secret,-1);
-  assert.equal(verifyAccessToken(expired,secret),null);
+  const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header=encode({alg:"HS256",typ:"JWT"});
+  const payload=encode({
+    sub:"user-1",tid:"tenant-1",role:"owner",
+    iat:Math.floor(Date.now()/1000)-60,exp:Math.floor(Date.now()/1000)-1,
+    iss:"nodaltra-agro-saas",aud:"nodaltra-agro-api"
+  });
+  const unsigned=header+"."+payload;
+  const signature=crypto.createHmac("sha256",secret).update(unsigned).digest("base64url");
+  assert.equal(verifyAccessToken(unsigned+"."+signature,secret),null);
+  assert.throws(()=>issueAccessToken({userId:"user-1",tenantId:"tenant-1",role:"owner"},secret,0));
+  assert.throws(()=>issueAccessToken({userId:"user-1",tenantId:"tenant-1",role:"owner"},secret,-1));
 });
 
 test("invalid roles and weak JWT secrets are rejected",()=>{
