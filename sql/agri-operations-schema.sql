@@ -382,7 +382,7 @@ CREATE TABLE IF NOT EXISTS commercial_settlements (
 
 CREATE TABLE IF NOT EXISTS source_import_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
   source_code text NOT NULL,
   source_url text NOT NULL,
   dataset_name text NOT NULL,
@@ -420,7 +420,7 @@ CREATE INDEX IF NOT EXISTS settlements_tenant_status_idx ON commercial_settlemen
 -- Official production statistics imported from SIAP with source lineage.
 CREATE TABLE IF NOT EXISTS official_production_statistics (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
   source_code text NOT NULL CHECK (source_code IN ('SIAP_AGRICULTURA','SIAP_PECUARIO','SIACON')),
   dataset_version text NOT NULL,
   reference_year smallint NOT NULL CHECK (reference_year BETWEEN 1980 AND 2100),
@@ -449,13 +449,14 @@ CREATE TABLE IF NOT EXISTS official_production_statistics (
   raw_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   source_url text NOT NULL,
   source_file_sha256 text NOT NULL,
+  row_key text NOT NULL,
   imported_at timestamptz NOT NULL DEFAULT now(),
   CHECK (planted_area_ha IS NULL OR planted_area_ha >= 0),
   CHECK (harvested_area_ha IS NULL OR harvested_area_ha >= 0),
   CHECK (damaged_area_ha IS NULL OR damaged_area_ha >= 0),
   CHECK (production_volume IS NULL OR production_volume >= 0),
   CHECK (producer_price_mxn IS NULL OR producer_price_mxn >= 0),
-  UNIQUE (tenant_id,source_code,reference_year,geography_level,state_code,municipality_code,commodity_code,variety_or_species,crop_cycle,water_modality)
+  UNIQUE (tenant_id,source_code,reference_year,row_key)
 );
 
 CREATE TABLE IF NOT EXISTS settlement_payments (
@@ -499,4 +500,19 @@ BEGIN
       t
     );
   END LOOP;
-END $$;
+END $;
+
+
+-- Public statistical datasets are shared read-only reference data across tenants.
+DO $
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['official_production_statistics','source_import_runs'] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I',t);
+    EXECUTE format('DROP POLICY IF EXISTS shared_or_tenant ON %I',t);
+    EXECUTE format(
+      'CREATE POLICY shared_or_tenant ON %I USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id()) WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())',
+      t
+    );
+  END LOOP;
+END $;
