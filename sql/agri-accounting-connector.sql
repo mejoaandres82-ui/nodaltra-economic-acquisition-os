@@ -6,9 +6,9 @@ CREATE TABLE IF NOT EXISTS accounting_connector_connections (
   tenant_id uuid PRIMARY KEY REFERENCES saas_tenants(id) ON DELETE CASCADE,
   accountant_organization_id uuid NOT NULL,
   accountant_legal_entity_id uuid NOT NULL,
-  token_ciphertext bytea NOT NULL,
-  token_nonce bytea NOT NULL CHECK (octet_length(token_nonce)=12),
-  token_auth_tag bytea NOT NULL CHECK (octet_length(token_auth_tag)=16),
+  token_ciphertext bytea,
+  token_nonce bytea CHECK (token_nonce IS NULL OR octet_length(token_nonce)=12),
+  token_auth_tag bytea CHECK (token_auth_tag IS NULL OR octet_length(token_auth_tag)=16),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS accounting_export_outbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,source_event_key),
-  FOREIGN KEY (tenant_id) REFERENCES saas_tenants(id) ON DELETE CASCADE
+  CHECK (status='revoked' OR (token_ciphertext IS NOT NULL AND token_nonce IS NOT NULL AND token_auth_tag IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS ix_accounting_export_outbox_pending
