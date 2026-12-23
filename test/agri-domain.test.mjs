@@ -117,3 +117,30 @@ test("matching rejects conflicting dates, missing quality evidence and unsupport
   ];
   assert.equal(matchSupplyToDemand([lot],requirements).length,0);
 });
+
+
+test("blank and null risk measurements are treated as missing instead of zero", () => {
+  const crop = assessLossRisk({
+    productionKind:"crop",availableQuantity:400,
+    daysToExpiry:null,storageCoverageRatio:"",committedDemandRatio:null,transportDelayDays:null
+  });
+  assert.equal(crop.riskScore,0);
+  assert.equal(crop.factors.length,0);
+  assert.equal(crop.exposedQuantity,400);
+
+  const livestock = assessLossRisk({
+    productionKind:"livestock",availableQuantity:20,
+    feedCoverDays:null,mortality30dPct:"",committedDemandRatio:"",transportDelayDays:null
+  });
+  assert.equal(livestock.riskScore,0);
+  assert.equal(livestock.factors.length,0);
+});
+
+test("risk assessment rejects invalid or out-of-range measurements", () => {
+  assert.throws(() => assessLossRisk({productionKind:"crop",daysToExpiry:"unknown"}), /daysToExpiry.*finite number/i);
+  assert.throws(() => assessLossRisk({productionKind:"crop",storageCoverageRatio:-0.1}), /storageCoverageRatio.*at least 0/i);
+  assert.throws(() => assessLossRisk({productionKind:"livestock",mortality30dPct:101}), /mortality30dPct.*at most 100/i);
+  assert.throws(() => assessLossRisk({productionKind:"crop",committedDemandRatio:1.1}), /committedDemandRatio.*at most 1/i);
+  assert.throws(() => assessLossRisk({productionKind:"crop",weatherRiskIndex:-1}), /weatherRiskIndex.*at least 0/i);
+});
+
