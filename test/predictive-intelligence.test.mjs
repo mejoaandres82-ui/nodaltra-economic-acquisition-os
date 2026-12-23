@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseNasaPowerDaily,fetchNasaPowerDaily} from "../src/agri/predictive/nasa-power.mjs";
-import {calculateFao56Et0,buildRegionalClimateProfile,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
-import {getClimateWindow,makeLocationKey,officialCropAliases,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
+import {calculateFao56Et0,buildRegionalClimateProfile,deriveRegionalClimateRows,validateRegionalYieldModel} from "../src/agri/predictive/models.mjs";
+import {getClimateWindow,makeLocationKey,officialCropAliases,getOfficialMunicipalYields,getPublishedDemandSignals,splitDateRange,getNasaPowerHistory} from "../src/agri/predictive/repository.mjs";
 
 const location={municipality:"Querétaro",latitude:20.5933911,longitude:-100.3899572,elevationM:1832,coordinateType:"municipal_headquarters"};
 const samplePayload={
@@ -57,6 +57,35 @@ test("NASA POWER connector rejects date windows longer than twelve years",async(
   }),/limited to 12 years/i);
 });
 
+test("raw NASA POWER rows are converted to year/month, ET0 and degree-day features",()=>{
+  const rows=deriveRegionalClimateRows([{
+    date:"2024-06-15",precipitationMm:3,temperatureMeanC:24,temperatureMaxC:31,
+    temperatureMinC:17,relativeHumidityPct:55,windSpeed2mMs:1.4,solarRadiationMjm2:21
+  }],location);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].year,2024);
+  assert.equal(rows[0].month,6);
+  assert.ok(Number.isFinite(rows[0].et0Mm));
+  assert.equal(rows[0].gddBase10,14);
+});
+
+test("official municipal yield query selects agricultural records and source hashes",async()=>{
+  let capturedSql="";
+  const client={query:async sql=>{
+    capturedSql=sql;
+    return {rows:[]};
+  }};
+  await getOfficialMunicipalYields(client,{
+    tenantId:"11111111-1111-4111-8111-111111111111",
+    municipality:"Querétaro",crop:"Maíz",cropCycle:"spring_summer",waterModality:"rainfed"
+  });
+  assert.ok(capturedSql.includes("production_kind='crop'"));
+  assert.ok(capturedSql.includes("dataset_version"));
+  assert.ok(capturedSql.includes("source_file_sha256"));
+  assert.ok(capturedSql.includes("commodity_code"));
+  assert.ok(capturedSql.includes("variety_or_species"));
+});
+
 test("FAO-56 reference evapotranspiration is finite and non-negative",()=>{
   const et0=calculateFao56Et0({
     date:"2024-06-15",temperatureMeanC:24,temperatureMaxC:31,temperatureMinC:17,
@@ -100,7 +129,7 @@ test("water-balance anomaly compares the same three-month calendar window across
       const rain=month>=5&&month<=10?2+(year-2016)*0.25:0.2;
       for(let day=1;day<=days;day++){
         records.push({
-          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),
+          date:new Date(Date.UTC(year,month-1,day)).toISOString().slice(0,10),year,month,
           precipitationMm:rain,temperatureMeanC:22,temperatureMaxC:29,temperatureMinC:15,
           relativeHumidityPct:55,windSpeed2mMs:1.2,solarRadiationMjm2:19
         });
