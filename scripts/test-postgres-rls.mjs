@@ -374,6 +374,12 @@ try {
       [seller.id,JSON.stringify({test:true,records:[]})]
     );
     assert.equal(climate.rowCount,1,"Seller tenant must create its own climate cache.");
+    const weather=await client.query(
+      "INSERT INTO predictive_weather_forecast_cache(tenant_id,location_key,provider_code,latitude,longitude,elevation_m,fetched_at,expires_at,payload) "+
+      "VALUES($1,'20.5934:-100.3899:1832','MET_NORWAY_LOCATIONFORECAST_2',20.5934,-100.3899,1832,now(),now()+interval '4 hours',$2::jsonb) RETURNING id",
+      [seller.id,JSON.stringify({provider:"MET_NORWAY_LOCATIONFORECAST_2",test:true})]
+    );
+    assert.equal(weather.rowCount,1,"Seller tenant must cache its own short-range weather forecast.");
     const run=await client.query(
       "INSERT INTO predictive_model_runs(tenant_id,model_family,model_version,geography_type,municipality,crop,status,output,source_refs,created_by) "+
       "VALUES($1,'agroclimatic_screening_fao56','qro-climate-screen-v1','municipality','Colón','Maíz','exploratory_regional',$2::jsonb,'[]'::jsonb,$3) RETURNING id",
@@ -397,6 +403,8 @@ try {
     assert.equal(hiddenRun.rowCount,0,"Buyer tenant must not read seller model runs.");
     const hiddenClimate=await client.query("SELECT id FROM predictive_climate_cache WHERE tenant_id=$1",[seller.id]);
     assert.equal(hiddenClimate.rowCount,0,"Buyer tenant must not read seller climate cache.");
+    const hiddenWeather=await client.query("SELECT id FROM predictive_weather_forecast_cache WHERE tenant_id=$1",[seller.id]);
+    assert.equal(hiddenWeather.rowCount,0,"Buyer tenant must not read seller MET Norway forecast cache.");
     await client.query("SAVEPOINT predictive_cross_tenant_write");
     let denied=false;
     try {
