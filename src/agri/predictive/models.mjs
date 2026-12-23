@@ -79,6 +79,14 @@ function deriveDaily(record, location) {
   };
 }
 
+export function deriveRegionalClimateRows(records,location) {
+  if(!Array.isArray(records))throw new Error("records must be an array.");
+  if(!location||!Number.isFinite(Number(location.latitude))||!Number.isFinite(Number(location.elevationM))) {
+    throw new Error("A valid climate location with latitude and elevation is required.");
+  }
+  return records.map(record=>deriveDaily(record,location)).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+}
+
 function summarizeWindow(rows) {
   const rain=rows.map(x=>x.precipitationMm).filter(Number.isFinite);
   const et0=rows.map(x=>x.et0Mm).filter(Number.isFinite);
@@ -434,7 +442,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
 
 export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   if (!Array.isArray(records)||records.length<365) throw new Error("At least one year of daily climate records is required.");
-  const derived=records.map(record=>deriveDaily(record,location)).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+  const derived=deriveRegionalClimateRows(records,location);
   const validRain=derived.filter(x=>Number.isFinite(x.precipitationMm));
   const validTemp=derived.filter(x=>Number.isFinite(x.temperatureMeanC));
   const validEt0=derived.filter(x=>Number.isFinite(x.et0Mm));
