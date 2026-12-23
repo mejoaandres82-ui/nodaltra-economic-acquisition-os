@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encryptAccountingToken,decryptAccountingToken,accountantEventsUrl } from "../src/agri/accounting-connector.mjs";
+import { encryptAccountingToken,decryptAccountingToken,accountantEventsUrl,isoDate } from "../src/agri/accounting-connector.mjs";
 
 const token="a".repeat(64);
 const key=Buffer.alloc(32,7).toString("base64");
@@ -32,4 +32,10 @@ test("Accountant endpoint is fixed to an HTTPS origin; only localhost may use HT
     "https://accountant.example.com/api/v1/integrations/nodaltra-agro/events");
   assert.throws(()=>accountantEventsUrl("https://user:pass@accountant.example.com"),/HTTPS origin/);
   assert.throws(()=>accountantEventsUrl("https://accountant.example.com/path"),/HTTPS origin/);
+});
+
+test("accounting dates normalize JavaScript Date objects and reject invalid dates",()=>{
+  assert.equal(isoDate(new Date("2026-12-23T18:00:00.000Z")),"2026-12-23");
+  assert.equal(isoDate("2026-12-23"),"2026-12-23");
+  assert.throws(()=>isoDate("2026-02-31"),/valid accounting date/);
 });
