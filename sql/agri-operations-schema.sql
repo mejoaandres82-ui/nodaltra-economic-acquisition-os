@@ -1,0 +1,431 @@
+-- Operational lifecycle extensions for NODALTRA Agro & Livestock OS.
+-- Each row belongs to one tenant. No external official record is represented as issued by NODALTRA.
+
+CREATE TABLE IF NOT EXISTS field_seasons (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  producer_id uuid NOT NULL,
+  site_id uuid NOT NULL,
+  season_code text NOT NULL,
+  crop text NOT NULL,
+  variety text,
+  cycle text CHECK (cycle IS NULL OR cycle IN ('autumn_winter','spring_summer','perennial','protected')),
+  production_system text NOT NULL DEFAULT 'open_field'
+    CHECK (production_system IN ('open_field','greenhouse','shade_house','hydroponic','orchard','other')),
+  area_hectares numeric(14,4) NOT NULL CHECK (area_hectares > 0),
+  irrigation_method text CHECK (irrigation_method IS NULL OR irrigation_method IN ('rainfed','gravity','drip','sprinkler','micro_sprinkler','other')),
+  soil_type text,
+  planted_at date,
+  expected_harvest_start date,
+  expected_harvest_end date,
+  status text NOT NULL DEFAULT 'planned'
+    CHECK (status IN ('planned','planted','growing','harvesting','closed','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,site_id,season_code,crop),
+  FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (expected_harvest_end IS NULL OR expected_harvest_start IS NULL OR expected_harvest_end >= expected_harvest_start)
+);
+
+CREATE TABLE IF NOT EXISTS field_observations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  season_id uuid NOT NULL,
+  observed_at timestamptz NOT NULL DEFAULT now(),
+  observation_type text NOT NULL CHECK (observation_type IN ('weather','soil','irrigation','pest','disease_symptom','crop_condition','other')),
+  rainfall_mm numeric(10,2) CHECK (rainfall_mm IS NULL OR rainfall_mm >= 0),
+  min_temperature_c numeric(6,2),
+  max_temperature_c numeric(6,2),
+  soil_moisture_pct numeric(5,2) CHECK (soil_moisture_pct IS NULL OR soil_moisture_pct BETWEEN 0 AND 100),
+  irrigation_volume_m3 numeric(14,3) CHECK (irrigation_volume_m3 IS NULL OR irrigation_volume_m3 >= 0),
+  pest_or_symptom text,
+  severity smallint CHECK (severity IS NULL OR severity BETWEEN 0 AND 5),
+  affected_area_pct numeric(5,2) CHECK (affected_area_pct IS NULL OR affected_area_pct BETWEEN 0 AND 100),
+  source_class text NOT NULL DEFAULT 'operator_report'
+    CHECK (source_class IN ('operator_report','producer_sensor','official_weather','verified_provider')),
+  source_url text,
+  evidence_url text,
+  notes text,
+  actor_user_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE CASCADE,
+  CHECK (min_temperature_c IS NULL OR max_temperature_c IS NULL OR min_temperature_c <= max_temperature_c)
+);
+
+CREATE TABLE IF NOT EXISTS input_catalog (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  name text NOT NULL,
+  category text NOT NULL CHECK (category IN ('seed','fertilizer','soil_amendment','crop_protection','feed','veterinary','fuel','packaging','other')),
+  unit text NOT NULL,
+  active_ingredient text,
+  registration_reference text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,name,category)
+);
+
+CREATE TABLE IF NOT EXISTS input_transactions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  producer_id uuid NOT NULL,
+  site_id uuid,
+  input_id uuid NOT NULL,
+  transaction_type text NOT NULL CHECK (transaction_type IN ('purchase','application','feed_consumption','adjustment','return')),
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  unit text NOT NULL,
+  unit_cost_mxn numeric(14,4) CHECK (unit_cost_mxn IS NULL OR unit_cost_mxn >= 0),
+  total_cost_mxn numeric(14,2) CHECK (total_cost_mxn IS NULL OR total_cost_mxn >= 0),
+  supplier_name text,
+  supplier_document_ref text,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  season_id uuid,
+  production_lot_id uuid,
+  applied_area_hectares numeric(14,4) CHECK (applied_area_hectares IS NULL OR applied_area_hectares >= 0),
+  dosage text,
+  reentry_interval_hours integer CHECK (reentry_interval_hours IS NULL OR reentry_interval_hours >= 0),
+  preharvest_interval_days integer CHECK (preharvest_interval_days IS NULL OR preharvest_interval_days >= 0),
+  notes text,
+  actor_user_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,input_id) REFERENCES input_catalog(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS harvest_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  production_lot_id uuid NOT NULL,
+  season_id uuid,
+  harvested_at timestamptz NOT NULL DEFAULT now(),
+  gross_quantity numeric(14,3) NOT NULL CHECK (gross_quantity >= 0),
+  saleable_quantity numeric(14,3) NOT NULL CHECK (saleable_quantity >= 0),
+  rejected_quantity numeric(14,3) NOT NULL DEFAULT 0 CHECK (rejected_quantity >= 0),
+  lost_quantity numeric(14,3) NOT NULL DEFAULT 0 CHECK (lost_quantity >= 0),
+  unit text NOT NULL,
+  harvest_method text,
+  crew_size integer CHECK (crew_size IS NULL OR crew_size >= 0),
+  labour_cost_mxn numeric(14,2) CHECK (labour_cost_mxn IS NULL OR labour_cost_mxn >= 0),
+  evidence_url text,
+  notes text,
+  actor_user_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (saleable_quantity + rejected_quantity + lost_quantity <= gross_quantity)
+);
+
+CREATE TABLE IF NOT EXISTS loss_incidents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  production_lot_id uuid NOT NULL,
+  harvest_event_id uuid,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  stage text NOT NULL CHECK (stage IN ('preharvest','harvest','on_farm_handling','packing','storage','transport','processing','buyer_rejection')),
+  cause_category text NOT NULL CHECK (cause_category IN ('weather','pest','disease','water','labour','handling','quality','storage','transport','market','theft','other')),
+  cause_detail text NOT NULL,
+  quantity_lost numeric(14,3) NOT NULL CHECK (quantity_lost > 0),
+  unit text NOT NULL,
+  estimated_value_lost_mxn numeric(14,2) CHECK (estimated_value_lost_mxn IS NULL OR estimated_value_lost_mxn >= 0),
+  disposition text NOT NULL DEFAULT 'unknown'
+    CHECK (disposition IN ('unknown','discarded','composted','animal_feed','processed','donated','discounted_sale','recovered')),
+  evidence_url text,
+  corrective_action text,
+  actor_user_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,harvest_event_id) REFERENCES harvest_events(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS production_forecasts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  season_id uuid NOT NULL,
+  forecast_type text NOT NULL CHECK (forecast_type IN ('yield_baseline','availability_window','harvest_date','operator_estimate')),
+  method text NOT NULL,
+  model_version text NOT NULL,
+  generated_at timestamptz NOT NULL DEFAULT now(),
+  expected_quantity numeric(14,3),
+  lower_quantity numeric(14,3),
+  upper_quantity numeric(14,3),
+  unit text,
+  expected_harvest_start date,
+  expected_harvest_end date,
+  data_coverage_score smallint CHECK (data_coverage_score IS NULL OR data_coverage_score BETWEEN 0 AND 100),
+  calibration_status text NOT NULL DEFAULT 'not_validated'
+    CHECK (calibration_status IN ('insufficient_data','exploratory','backtested','production_validated')),
+  sample_cycles integer NOT NULL DEFAULT 0 CHECK (sample_cycles >= 0),
+  source_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
+  assumptions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  actual_quantity numeric(14,3),
+  error_pct numeric(8,3),
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE CASCADE,
+  CHECK (lower_quantity IS NULL OR expected_quantity IS NULL OR lower_quantity <= expected_quantity),
+  CHECK (upper_quantity IS NULL OR expected_quantity IS NULL OR upper_quantity >= expected_quantity)
+);
+
+CREATE TABLE IF NOT EXISTS quality_inspections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  production_lot_id uuid NOT NULL,
+  inspected_at timestamptz NOT NULL DEFAULT now(),
+  inspection_stage text NOT NULL CHECK (inspection_stage IN ('harvest','packing','storage','dispatch','receipt')),
+  grade smallint CHECK (grade IS NULL OR grade BETWEEN 1 AND 5),
+  moisture_pct numeric(5,2),
+  temperature_c numeric(6,2),
+  brix numeric(7,3),
+  size_spec text,
+  defects jsonb NOT NULL DEFAULT '[]'::jsonb,
+  accepted_quantity numeric(14,3) CHECK (accepted_quantity IS NULL OR accepted_quantity >= 0),
+  rejected_quantity numeric(14,3) CHECK (rejected_quantity IS NULL OR rejected_quantity >= 0),
+  evidence_url text,
+  inspector text,
+  notes text,
+  actor_user_id uuid,
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS storage_assets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  site_id uuid,
+  name text NOT NULL,
+  storage_type text NOT NULL CHECK (storage_type IN ('ambient_warehouse','cold_room','freezer','silo','tank','yard','other')),
+  capacity numeric(14,3) CHECK (capacity IS NULL OR capacity >= 0),
+  unit text,
+  min_temperature_c numeric(6,2),
+  max_temperature_c numeric(6,2),
+  active boolean NOT NULL DEFAULT true,
+  evidence_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
+  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (min_temperature_c IS NULL OR max_temperature_c IS NULL OR min_temperature_c <= max_temperature_c)
+);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  production_lot_id uuid NOT NULL,
+  storage_asset_id uuid,
+  movement_type text NOT NULL CHECK (movement_type IN ('received','stored','moved','reserved','released','dispatched','sold','lost','adjustment')),
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  unit text NOT NULL,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  reference_type text,
+  reference_id uuid,
+  from_location text,
+  to_location text,
+  evidence_url text,
+  notes text,
+  actor_user_id uuid,
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,storage_asset_id) REFERENCES storage_assets(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS livestock_animals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  producer_id uuid NOT NULL,
+  production_lot_id uuid,
+  official_identifier text,
+  official_identifier_system text,
+  species text NOT NULL CHECK (species IN ('bovine','porcine','ovine','caprine','poultry','turkey','bee','other')),
+  sex text CHECK (sex IS NULL OR sex IN ('female','male','unknown')),
+  breed text,
+  birth_date date,
+  origin_location text,
+  current_location text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','sold','slaughtered','dead','missing','transferred')),
+  weight_kg numeric(10,3) CHECK (weight_kg IS NULL OR weight_kg >= 0),
+  identification_evidence_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,official_identifier_system,official_identifier),
+  FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS livestock_health_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  animal_id uuid NOT NULL,
+  event_type text NOT NULL CHECK (event_type IN ('vaccination','treatment','veterinary_visit','test_result','reproductive_event','mortality','weight_check','other')),
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  product_or_procedure text,
+  active_ingredient text,
+  dosage text,
+  batch_number text,
+  withdrawal_days integer CHECK (withdrawal_days IS NULL OR withdrawal_days >= 0),
+  veterinarian_name text,
+  professional_license text,
+  diagnosis_reference text,
+  outcome text,
+  evidence_url text,
+  notes text,
+  actor_user_id uuid,
+  FOREIGN KEY (tenant_id,animal_id) REFERENCES livestock_animals(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS livestock_movements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  animal_id uuid NOT NULL,
+  moved_at timestamptz NOT NULL DEFAULT now(),
+  origin text NOT NULL,
+  destination text NOT NULL,
+  movement_reason text NOT NULL,
+  official_system text,
+  official_movement_reference text,
+  sanitary_certificate_reference text,
+  official_status text NOT NULL DEFAULT 'not_checked'
+    CHECK (official_status IN ('not_checked','pending','validated_by_authority','rejected','expired')),
+  evidence_url text,
+  notes text,
+  actor_user_id uuid,
+  FOREIGN KEY (tenant_id,animal_id) REFERENCES livestock_animals(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS regulatory_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  entity_type text NOT NULL CHECK (entity_type IN ('producer','production_site','production_lot','animal','buyer','order','shipment','carrier')),
+  entity_id uuid NOT NULL,
+  document_type text NOT NULL CHECK (document_type IN ('producer_registration','PGN','SINIIGA','REEMO','SINAMOPE','zoosanitary_certificate','phytosanitary_certificate','CFDI','carta_porte','food_safety','water_concession','land_rights','buyer_contract','other')),
+  authority_name text,
+  external_reference text,
+  issued_at date,
+  valid_until date,
+  verification_status text NOT NULL DEFAULT 'not_checked'
+    CHECK (verification_status IN ('not_checked','pending','verified','rejected','expired')),
+  evidence_url text,
+  notes text,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (valid_until IS NULL OR issued_at IS NULL OR valid_until >= issued_at)
+);
+
+CREATE TABLE IF NOT EXISTS carrier_profiles (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  legal_name text NOT NULL,
+  contact_name text,
+  phone text,
+  email text,
+  service_regions jsonb NOT NULL DEFAULT '[]'::jsonb,
+  vehicle_types jsonb NOT NULL DEFAULT '[]'::jsonb,
+  cold_chain_capable boolean NOT NULL DEFAULT false,
+  insurance_reference text,
+  operating_permits jsonb NOT NULL DEFAULT '[]'::jsonb,
+  verification_status text NOT NULL DEFAULT 'unverified'
+    CHECK (verification_status IN ('unverified','pending','verified','rejected')),
+  evidence_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id)
+);
+
+CREATE TABLE IF NOT EXISTS freight_quotes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  carrier_id uuid NOT NULL,
+  order_id uuid,
+  origin jsonb NOT NULL,
+  destination jsonb NOT NULL,
+  commodity text NOT NULL,
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  unit text NOT NULL,
+  quoted_price_mxn numeric(14,2) NOT NULL CHECK (quoted_price_mxn >= 0),
+  expected_pickup_at timestamptz,
+  estimated_arrival_at timestamptz,
+  cold_chain_required boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'quoted' CHECK (status IN ('quoted','accepted','rejected','expired')),
+  quote_valid_until timestamptz,
+  evidence_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,carrier_id) REFERENCES carrier_profiles(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,order_id) REFERENCES orders(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS commercial_settlements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  order_id uuid NOT NULL,
+  gross_amount_mxn numeric(14,2) NOT NULL CHECK (gross_amount_mxn >= 0),
+  deductions_mxn numeric(14,2) NOT NULL DEFAULT 0 CHECK (deductions_mxn >= 0),
+  logistics_amount_mxn numeric(14,2) NOT NULL DEFAULT 0 CHECK (logistics_amount_mxn >= 0),
+  net_amount_mxn numeric(14,2) NOT NULL CHECK (net_amount_mxn >= 0),
+  payment_reference text,
+  payment_method text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','partially_paid','paid','disputed','refunded')),
+  due_at date,
+  settled_at timestamptz,
+  evidence_url text,
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id,order_id) REFERENCES orders(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (net_amount_mxn = gross_amount_mxn - deductions_mxn - logistics_amount_mxn)
+);
+
+CREATE TABLE IF NOT EXISTS source_import_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  source_code text NOT NULL,
+  source_url text NOT NULL,
+  dataset_name text NOT NULL,
+  geography text,
+  period text,
+  file_sha256 text,
+  record_count integer NOT NULL DEFAULT 0 CHECK (record_count >= 0),
+  imported_count integer NOT NULL DEFAULT 0 CHECK (imported_count >= 0),
+  skipped_count integer NOT NULL DEFAULT 0 CHECK (skipped_count >= 0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','partial')),
+  error_summary text,
+  started_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS field_seasons_tenant_crop_idx ON field_seasons(tenant_id,crop,status);
+CREATE INDEX IF NOT EXISTS field_observations_tenant_season_idx ON field_observations(tenant_id,season_id,observed_at DESC);
+CREATE INDEX IF NOT EXISTS input_transactions_tenant_date_idx ON input_transactions(tenant_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS harvest_events_tenant_lot_idx ON harvest_events(tenant_id,production_lot_id,harvested_at DESC);
+CREATE INDEX IF NOT EXISTS loss_incidents_tenant_date_idx ON loss_incidents(tenant_id,occurred_at DESC,cause_category);
+CREATE INDEX IF NOT EXISTS forecasts_tenant_season_idx ON production_forecasts(tenant_id,season_id,generated_at DESC);
+CREATE INDEX IF NOT EXISTS quality_inspections_tenant_lot_idx ON quality_inspections(tenant_id,production_lot_id,inspected_at DESC);
+CREATE INDEX IF NOT EXISTS inventory_movements_tenant_lot_idx ON inventory_movements(tenant_id,production_lot_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS animal_tenant_species_idx ON livestock_animals(tenant_id,species,status);
+CREATE INDEX IF NOT EXISTS animal_health_tenant_time_idx ON livestock_health_events(tenant_id,animal_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS animal_movement_tenant_time_idx ON livestock_movements(tenant_id,animal_id,moved_at DESC);
+CREATE INDEX IF NOT EXISTS regulatory_docs_tenant_entity_idx ON regulatory_documents(tenant_id,entity_type,entity_id,document_type);
+CREATE INDEX IF NOT EXISTS carriers_tenant_status_idx ON carrier_profiles(tenant_id,verification_status);
+CREATE INDEX IF NOT EXISTS freight_quotes_tenant_status_idx ON freight_quotes(tenant_id,status,quote_valid_until);
+CREATE INDEX IF NOT EXISTS settlements_tenant_status_idx ON commercial_settlements(tenant_id,status,due_at);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'field_seasons','field_observations','input_catalog','input_transactions','harvest_events',
+    'loss_incidents','production_forecasts','quality_inspections','storage_assets','inventory_movements',
+    'livestock_animals','livestock_health_events','livestock_movements','regulatory_documents',
+    'carrier_profiles','freight_quotes','commercial_settlements','source_import_runs'
+  ] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I',t);
+    EXECUTE format(
+      'CREATE POLICY tenant_isolation ON %I USING (tenant_id = nodaltra_current_tenant_id()) WITH CHECK (tenant_id = nodaltra_current_tenant_id())',
+      t
+    );
+  END LOOP;
+END $$;
