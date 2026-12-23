@@ -289,6 +289,14 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
       reason:"Las observaciones SIAP mezclan o no identifican ciclo agrícola y modalidad hídrica. Selecciona una sola cohorte (ciclo + temporal/riego); no se entrenan juntos rendimientos agronómicamente distintos."
     };
   }
+  if(!["spring_summer","autumn_winter","primavera-verano","otono-invierno","primavera verano","otono invierno"].includes(cropCycles[0])){
+    return {
+      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      trainingRows:0,distinctYears:0,prediction:null,
+      availableCohorts:{cropCycles,waterModalities},
+      reason:"Este modelo sólo tiene ventanas fenológicas definidas para ciclos primavera–verano y otoño–invierno. Cultivos perennes/protegidos requieren un calendario y modelo específico; no se extrapola mayo–octubre."
+    };
+  }
   const cohort={cropCycle:cropCycles[0],waterModality:waterModalities[0]};
   const usable=[];
   for (const row of sourceRows) {
