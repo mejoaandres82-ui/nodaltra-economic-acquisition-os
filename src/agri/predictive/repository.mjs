@@ -117,10 +117,11 @@ function officialWaterAliases(value) {
 
 export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null}) {
   const {rows}=await client.query(
-    "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
+    "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,dataset_version,source_url,source_file_sha256,commodity_code,commodity_name,variety_or_species,harvested_area_ha "+
     "FROM official_production_statistics "+
     "WHERE (tenant_id IS NULL OR tenant_id=$1) "+
     "AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
+    "AND production_kind='crop' "+
     "AND geography_level='municipality' "+
     "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
     "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
