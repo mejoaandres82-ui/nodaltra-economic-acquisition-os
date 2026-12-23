@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 let token=sessionStorage.getItem("nodaltra_agro_token")||"",user=null,tenant=null,role=null,timer=null;
-const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],dashboard:{}};
+const S={producers:[],sites:[],lots:[],seasons:[],buyers:[],requirements:[],offers:[],matches:[],orders:[],shipments:[],settlements:[],animals:[],lossAlerts:[],lossIncidents:[],market:[],official:[],documents:[],dashboard:{},publicOffers:[],publicDemands:[],crossMatches:{buyerSide:[],sellerSide:[]},crossOrders:[],crossShipments:[],crossSettlements:[],carriers:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?new Intl.NumberFormat("es-MX",{maximumFractionDigits:d}).format(Number(v)):esc(v);
 const dt=v=>{if(!v)return"—";const d=new Date(v);return isNaN(d.getTime())?esc(v):d.toLocaleDateString("es-MX");};
@@ -30,6 +30,16 @@ function selectors(){
  setOpts("offer-lot-select",S.lots.filter(x=>["ready","harvested","stored"].includes(x.status)),lotName);
  setOpts("animal-lot-select",S.lots.filter(x=>["livestock","animal_product"].includes(x.production_kind)),lotName,"Sin lote");
  setOpts("health-animal-select",S.animals,x=>(x.official_identifier||x.id.slice(0,8))+" · "+x.species);
+ setOpts("marketplace-own-offer-select",S.offers.filter(x=>x.status==="published"||x.status==="reserved"),x=>x.commodity+" · "+x.id.slice(0,8));
+ setOpts("marketplace-own-demand-select",S.requirements.filter(x=>x.status==="open"),x=>x.commodity+" · "+fmt(x.quantity)+" "+x.unit+" · "+x.buyer_name,"Selecciona requerimiento");
+ setOpts("marketplace-public-offer-select",S.publicOffers.filter(x=>!x.is_own),x=>x.producer_display_name+" · "+x.commodity+" · "+fmt(x.available_quantity)+" "+x.unit);
+ setOpts("marketplace-buyer-select",S.buyers.filter(x=>x.verification_status==="verified"),x=>x.display_name);
+ setOpts("marketplace-buyer-requirement-select",S.requirements.filter(x=>x.status==="open"),x=>x.commodity+" · "+fmt(x.quantity)+" "+x.unit,"Sin requerimiento vinculado");
+ setOpts("marketplace-shipment-order-select",S.crossOrders.filter(x=>x.is_seller&&x.status==="confirmed"),x=>x.id.slice(0,8)+" · "+x.commodity);
+ setOpts("marketplace-shipment-select",S.crossShipments.filter(x=>!["delivered","cancelled"].includes(x.status)),x=>x.id.slice(0,8)+" · "+x.commodity+" · "+label(x.status));
+ setOpts("marketplace-settlement-order-select",S.crossOrders.filter(x=>x.is_seller&&x.status==="delivered"&&x.inventory_reconciled_at),x=>x.id.slice(0,8)+" · "+x.commodity);
+ setOpts("marketplace-settlement-select",S.crossSettlements.filter(x=>!x.is_seller&&["pending","partially_paid"].includes(x.status)),x=>x.id.slice(0,8)+" · saldo "+fmt(Number(x.net_amount_mxn)-Number(x.paid_amount_mxn)));
+ setOpts("marketplace-carrier-select",S.carriers.filter(x=>x.verification_status==="verified"),x=>x.business_name,"Sin transportista vinculado");
 }
 function render(){
  table("producer-rows",S.producers,p=>'<tr><td><strong>'+esc(p.display_name)+'</strong><small>'+esc(p.legal_name)+'</small></td><td>'+esc(label(p.producer_type))+'</td><td>'+esc(p.municipality)+", "+esc(p.state)+'</td><td>'+chip(p.verification_status)+'</td><td>'+(p.verification_status==="verified"?"—":'<button class="table-action" data-verify-producer="'+esc(p.id)+'">Verificar</button>')+"</td></tr>");
@@ -55,9 +65,9 @@ function render(){
  selectors();
 }
 async function loadAll(){
- const jobs=[["dashboard","/api/v1/dashboard","dashboard"],["producers","/api/v1/producers","producers"],["sites","/api/v1/sites","sites"],["lots","/api/v1/lots","lots"],["seasons","/api/v1/field-seasons","seasons"],["lossAlerts","/api/v1/loss-alerts","alerts"],["lossIncidents","/api/v1/loss-incidents","incidents"],["buyers","/api/v1/buyers","buyers"],["requirements","/api/v1/buyer-requirements","requirements"],["offers","/api/v1/offers","offers"],["matches","/api/v1/matches","matches"],["orders","/api/v1/orders","orders"],["shipments","/api/v1/shipments","shipments"],["settlements","/api/v1/settlements","settlements"],["animals","/api/v1/animals","animals"],["market","/api/v1/market-observations","observations"],["official","/api/v1/market-intelligence/official-production","statistics"],["documents","/api/v1/regulatory-documents","documents"]];
+ const jobs=[["dashboard","/api/v1/dashboard","dashboard"],["producers","/api/v1/producers","producers"],["sites","/api/v1/sites","sites"],["lots","/api/v1/lots","lots"],["seasons","/api/v1/field-seasons","seasons"],["lossAlerts","/api/v1/loss-alerts","alerts"],["lossIncidents","/api/v1/loss-incidents","incidents"],["buyers","/api/v1/buyers","buyers"],["requirements","/api/v1/buyer-requirements","requirements"],["offers","/api/v1/offers","offers"],["matches","/api/v1/matches","matches"],["orders","/api/v1/orders","orders"],["shipments","/api/v1/shipments","shipments"],["settlements","/api/v1/settlements","settlements"],["animals","/api/v1/animals","animals"],["market","/api/v1/market-observations","observations"],["official","/api/v1/market-intelligence/official-production","statistics"],["documents","/api/v1/regulatory-documents","documents"],["publicOffers","/api/v1/marketplace/offers","offers"],["publicDemands","/api/v1/marketplace/demands","demands"],["crossMatches","/api/v1/marketplace/matches","matches"],["crossOrders","/api/v1/marketplace/orders","orders"],["crossShipments","/api/v1/marketplace/shipments","shipments"],["crossSettlements","/api/v1/marketplace/settlements","settlements"],["carriers","/api/v1/carriers","carriers"]];
  const results=await Promise.all(jobs.map(async j=>{try{return[j[0],await api(j[1]),null];}catch(e){return[j[0],null,e];}}));
- results.forEach(r=>{if(!r[1])return;if(r[0]==="dashboard"){S.dashboard=r[1].dashboard;return;}const job=jobs.find(j=>j[0]===r[0]);S[r[0]]=r[1][job[2]]||[];});
+ results.forEach(r=>{if(!r[1])return;if(r[0]==="dashboard"){S.dashboard=r[1].dashboard;return;}if(r[0]==="crossMatches"){S.crossMatches=r[1].matches||{buyerSide:[],sellerSide:[]};return;}const job=jobs.find(j=>j[0]===r[0]);S[r[0]]=r[1][job[2]]||[];});
  render();$("connection-status").textContent="API SaaS disponible";
 }
 function submit(id,path,transform){
@@ -80,6 +90,20 @@ submit("settlement-form","/api/v1/settlements",num(["grossAmountMxn","deductions
 submit("payment-form","/api/v1/settlement-payments",num(["amountMxn"]));
 submit("market-form","/api/v1/market-observations",num(["priceMinMxn","priceTypicalMxn","priceMaxMxn"]));
 submit("document-form","/api/v1/regulatory-documents");
+
+submit("marketplace-publish-offer-form","/api/v1/marketplace/offers");
+submit("marketplace-publish-demand-form","/api/v1/marketplace/demands");
+submit("marketplace-order-form","/api/v1/marketplace/orders",p=>{toNum(p,["quantity"]);if(!p.buyerRequirementId)delete p.buyerRequirementId;return p;});
+submit("marketplace-shipment-form","/api/v1/marketplace/shipments",p=>{toNum(p,["minTemperatureC","maxTemperatureC"]);p.coldChainRequired=p.coldChainRequired==="true";p.origin={};p.destination={};if(!p.carrierId)delete p.carrierId;return p;});
+submit("marketplace-settlement-form","/api/v1/marketplace/settlements",num(["grossAmountMxn","deductionsMxn","logisticsAmountMxn"]));
+submit("marketplace-payment-form","/api/v1/marketplace/settlement-payments",num(["amountMxn"]));
+$("marketplace-shipment-event-form").addEventListener("submit",async e=>{
+  e.preventDefault();const f=e.currentTarget,p=formData(f),id=p.shipmentId;delete p.shipmentId;toNum(p,["temperatureC"]);
+  if(!p.qualityDisposition)delete p.qualityDisposition;
+  try{await api("/api/v1/marketplace/shipments/"+encodeURIComponent(id)+"/events",{method:"POST",body:JSON.stringify(p)});f.reset();notify("Evento multiempresa guardado.");await loadAll();}
+  catch(err){notify(err.message,"error");}
+});
+
 $("health-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,p=formData(f),id=p.animalId;delete p.animalId;toNum(p,["withdrawalDays"]);try{await api("/api/v1/animals/"+encodeURIComponent(id)+"/health-events",{method:"POST",body:JSON.stringify(p)});f.reset();notify("Evento sanitario guardado.");await loadAll();}catch(err){notify(err.message,"error");}});
 $("risk-form").addEventListener("submit",async e=>{e.preventDefault();const p=formData(e.currentTarget),id=p.lotId;delete p.lotId;toNum(p,["daysToExpiry","storageCoverageRatio","committedDemandRatio","transportDelayDays","feedCoverDays","mortality30dPct"]);try{const r=await api("/api/v1/lots/"+encodeURIComponent(id)+"/risk",{method:"POST",body:JSON.stringify(p)});$("risk-result").innerHTML='<div class="risk-display"><strong>'+fmt(r.assessment.risk_score,0)+'/100 · '+esc(label(r.assessment.risk_level))+'</strong><small>Expuesto: '+fmt(r.assessment.exposed_quantity)+'</small><p>'+esc(r.interpretation)+'</p></div>';notify("Evaluación registrada.");await loadAll();}catch(err){notify(err.message,"error");}});
 $("shipment-event-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,p=formData(f),id=p.shipmentId;delete p.shipmentId;toNum(p,["temperatureC"]);try{await api("/api/v1/shipments/"+encodeURIComponent(id)+"/events",{method:"POST",body:JSON.stringify(p)});f.reset();notify("Evento logístico registrado.");await loadAll();}catch(err){notify(err.message,"error");}});
@@ -93,7 +117,25 @@ document.addEventListener("click",async e=>{
   else if(b.dataset.createOrder){await api("/api/v1/orders",{method:"POST",body:JSON.stringify({offerId:b.dataset.createOrder,buyerId:b.dataset.buyer,quantity:Number(b.dataset.quantity)})});notify("Solicitud de orden creada.");await loadAll();}
   else if(b.dataset.acceptOrder){await api("/api/v1/orders/"+b.dataset.acceptOrder,{method:"PATCH",body:JSON.stringify({status:"accepted"})});notify("Orden aceptada e inventario reservado.");await loadAll();}
   else if(b.dataset.reviewDocument){const note=prompt("Nota de revisión (opcional):")||"";if(!confirm("¿Comprobaste el documento contra el emisor oficial?"))return;await api("/api/v1/regulatory-documents/"+b.dataset.reviewDocument+"/review",{method:"PATCH",body:JSON.stringify({status:"verified",evidenceConfirmed:true,reviewNote:note})});notify("Documento revisado.");await loadAll();}
-  else if(b.dataset.refresh){await loadAll();notify("Datos actualizados.");}
+  else if(b.dataset.marketMatchOrder){
+    await api("/api/v1/marketplace/orders",{method:"POST",body:JSON.stringify({
+      publicOfferId:b.dataset.marketMatchOrder,buyerId:b.dataset.marketMatchBuyer,
+      buyerRequirementId:b.dataset.marketMatchRequirement,quantity:Number(b.dataset.marketMatchQuantity)
+    })});notify("Solicitud de compra enviada al vendedor.");await loadAll();
+  } else if(b.dataset.marketOrderAccept){
+    await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderAccept,{method:"PATCH",body:JSON.stringify({status:"accepted"})});notify("Orden aceptada; inventario reservado.");await loadAll();
+  } else if(b.dataset.marketOrderConfirm){
+    await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderConfirm,{method:"PATCH",body:JSON.stringify({status:"confirmed"})});notify("Orden confirmada.");await loadAll();
+  } else if(b.dataset.marketOrderCancel){
+    if(!confirm("¿Confirmas cancelar esta orden? Si ya fue aceptada, el vendedor liberará su reserva y el comprador deberá acusar la cancelación."))return;
+    await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderCancel,{method:"PATCH",body:JSON.stringify({status:"cancelled"})});notify("Orden cancelada.");await loadAll();
+  } else if(b.dataset.marketOrderAckCancel){
+    await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderAckCancel+"/acknowledge-cancellation",{method:"POST",body:"{}"});notify("Cancelación acusada y requerimiento liberado.");await loadAll();
+  } else if(b.dataset.marketReconcile){
+    if(!confirm("¿Comprobaste el acuse de entrega del comprador y la calidad aceptada? Se descontará el inventario reservado."))return;
+    await api("/api/v1/marketplace/shipments/"+b.dataset.marketReconcile+"/reconcile-delivery",{method:"POST",body:"{}"});notify("Recepción conciliada e inventario actualizado.");await loadAll();
+  }
+    else if(b.dataset.refresh){await loadAll();notify("Datos actualizados.");}
  }catch(err){notify(err.message,"error");}
 });
 $("refresh-inegi").addEventListener("click",async()=>{const el=$("inegi-status");el.textContent="Consultando series...";try{const d=await api("/api/v1/market-intelligence/inegi");el.innerHTML=d.indicators.map(x=>'<div class="source-item"><span class="source-indicator"></span><div><strong>'+esc(x.label)+' · '+esc(label(x.status))+'</strong><small>'+esc(x.reason||x.series?.period||"Serie configurada")+"</small></div></div>").join("");}catch(e){el.textContent=e.message;}});
