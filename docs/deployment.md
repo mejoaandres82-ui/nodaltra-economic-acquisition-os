@@ -75,3 +75,26 @@ Este resultado prueba el código y el esquema en CI. No significa que exista una
 ## No conectados todavía
 
 El puente opcional a NODALTRA Accountant está implementado en la rama, pero requiere configurar el Worker Accountant, su URL y la clave AES del entorno Agro. No se declara activo ningún conector de SNIIM, SENASICA/SINIIGA/REEMO/SINAMOPE, SAT CFDI/Carta Porte, transportistas, rutas/ETA, sensores, mensajería ni pasarela bancaria. La app puede guardar sus referencias y evidencias internas; no sustituye validaciones o autorizaciones del emisor.
+
+
+## Cloudflare Workers — Network OS
+
+La versión Workers de esta rama usa un Worker independiente llamado `nodaltra-network-os`. No modifica ni reutiliza el Worker legado `nodaltra-api`.
+
+- Runtime: Node.js compatibility + `pg@8.16.3` sobre Hyperdrive.
+- Datos: PostgreSQL directo de un proyecto Supabase de staging; Hyperdrive usa un límite de conexiones de cinco y caché de consultas desactivada.
+- Sitio: Workers Static Assets desde `public/`; `/` abre Agro OS y `/network.html` abre Network OS.
+- Secretos: `SAAS_JWT_SECRET` y `SAAS_BOOTSTRAP_SECRET` se configuran como secretos del Worker; nunca se guardan en Git.
+- La CI construye `dist/worker.mjs` como artefacto `network-os-worker-<commit>`, que se publica junto con los recursos estáticos.
+- La migración de Network OS se aplica junto al esquema Agro, con rol de runtime independiente y sin permisos sobre tablas del producto heredado.
+
+### Despliegue inicial
+
+1. Ejecutar las cuatro migraciones Agro en el proyecto Supabase de staging: SaaS, operaciones, puente contable y Network OS.
+2. Crear `nodaltra_network_app` (NOLOGIN/NOBYPASSRLS) y `nodaltra_network_runtime` (LOGIN/NOBYPASSRLS), con permisos sólo sobre el esquema de esta aplicación.
+3. Crear un Hyperdrive dedicado sobre el endpoint PostgreSQL directo del proyecto staging; límite 5, `caching.disabled=true`.
+4. Publicar el bundle de la CI y `public/` como assets del Worker, con bindings `HYPERDRIVE` y `ASSETS`.
+5. Establecer `SAAS_JWT_SECRET` y `SAAS_BOOTSTRAP_SECRET` mediante el secret manager del Worker. El alta inicial del owner es un paso de bootstrap, no un registro público.
+6. Verificar `GET /api/health`, login/bootstrap y `/network.html` antes de importar contactos reales.
+
+No se despliega R2, no se reutiliza el Worker de Koffein ni se expone el esquema de la vertical de restaurantes.

@@ -53,6 +53,15 @@ jobs:
         run: npm run db:migrate
       - name: PostgreSQL RLS and marketplace integration
         run: npm run test:postgres
+      - name: Build Cloudflare Worker bundle
+        run: npm run build:worker
+      - name: Upload Cloudflare Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-os-worker-${{ github.sha }}
+          path: dist/worker.mjs
+          if-no-files-found: error
+          retention-days: 1
       - name: Runtime HTTP and database readiness smoke test
         env:
           NODE_ENV: production
