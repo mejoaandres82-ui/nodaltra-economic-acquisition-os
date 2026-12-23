@@ -738,7 +738,7 @@ export async function createMarketplaceSettlement(client, input, tenantId, userI
   await enqueueAccountingEvent(client,{
     sourceEventKey:"marketplace_settlement:"+rows[0].id,sourceType:"marketplace_settlement",
     sourceRecordId:rows[0].id,eventType:"agro.marketplace_settlement_issued",
-    occurredAt:rows[0].created_at,transactionDate:String(rows[0].created_at).slice(0,10),
+    occurredAt:rows[0].created_at,transactionDate:rows[0].created_at,
     description:"Liquidación de venta B2B de producción agropecuaria",amountMxn:gross,
     metadata:{sourceRecordType:"marketplace_settlement",sourceRecordId:rows[0].id,
       marketplaceOrderId:order.id,grossAmountMxn:gross,deductionsMxn:deductions,
@@ -787,7 +787,7 @@ export async function recordMarketplaceSettlementPayment(client, input, tenantId
     sourceEventKey:"marketplace_payment:"+rows[0].id,sourceType:"marketplace_settlement_payment",
     sourceRecordId:rows[0].id,eventType:"agro.marketplace_payment_confirmed",
     occurredAt:rows[0].paid_at||new Date().toISOString(),
-    transactionDate:String(rows[0].paid_at||new Date().toISOString()).slice(0,10),
+    transactionDate:rows[0].paid_at||new Date(),
     description:"Pago confirmado de compra B2B agropecuaria",amountMxn:amount,
     metadata:{sourceRecordType:"marketplace_settlement_payment",sourceRecordId:rows[0].id,
       settlementId,marketplaceOrderId:settlement.marketplace_order_id,
