@@ -61,10 +61,30 @@ export function rowsToObjects(rows) {
 export function parseLocaleNumber(value,{decimalSeparator=".",thousandsSeparator=decimalSeparator===","?".":","}={}) {
   const raw=String(value??"").trim();
   if (!raw) return null;
-  let normalized=raw.replace(/\s/g,"");
-  if (thousandsSeparator) normalized=normalized.split(thousandsSeparator).join("");
-  if (decimalSeparator!==".") normalized=normalized.replace(decimalSeparator,".");
-  if (!/^-?\d+(?:\.\d+)?$/.test(normalized)) throw new Error("Invalid numeric value: "+raw);
+  if (typeof decimalSeparator!=="string" || decimalSeparator.length!==1 ||
+      (thousandsSeparator!==null && (typeof thousandsSeparator!=="string" || thousandsSeparator.length!==1 || thousandsSeparator===decimalSeparator))) {
+    throw new Error("Invalid numeric separator configuration.");
+  }
+  const compact=raw.replace(/[\s\u00a0]/g,"");
+  const sign=compact.startsWith("-")?"-":compact.startsWith("+")?"+":"";
+  const unsigned=sign?compact.slice(1):compact;
+  if (!unsigned) throw new Error("Invalid numeric value: "+raw);
+  const decimalParts=unsigned.split(decimalSeparator);
+  if (decimalParts.length>2) throw new Error("Invalid numeric value: "+raw);
+  const integerPart=decimalParts[0];
+  const fraction=decimalParts.length===2?decimalParts[1]:null;
+  if (fraction!==null && !/^\d+$/.test(fraction)) throw new Error("Invalid numeric value: "+raw);
+  let integerDigits=integerPart;
+  if (thousandsSeparator && integerPart.includes(thousandsSeparator)) {
+    const groups=integerPart.split(thousandsSeparator);
+    if (!/^\d{1,3}$/.test(groups[0]) || groups.slice(1).some(group=>!/^\d{3}$/.test(group))) {
+      throw new Error("Invalid numeric value: "+raw);
+    }
+    integerDigits=groups.join("");
+  } else if (!/^\d+$/.test(integerPart)) {
+    throw new Error("Invalid numeric value: "+raw);
+  }
+  const normalized=sign+integerDigits+(fraction===null?"":"."+fraction);
   const number=Number(normalized);
   if (!Number.isFinite(number)) throw new Error("Non-finite numeric value: "+raw);
   return number;
