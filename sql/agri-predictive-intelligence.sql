@@ -101,6 +101,8 @@ ALTER TABLE predictive_weather_forecast_cache
 ALTER TABLE predictive_weather_forecast_cache
   DROP CONSTRAINT IF EXISTS predictive_weather_forecast_cache_location_key_provider_code_key;
 ALTER TABLE predictive_weather_forecast_cache
+  DROP CONSTRAINT IF EXISTS predictive_weather_forecast_cache_location_provider_unique;
+ALTER TABLE predictive_weather_forecast_cache
   ADD CONSTRAINT predictive_weather_forecast_cache_location_provider_unique UNIQUE(location_key,provider_code);
 
 DROP INDEX IF EXISTS predictive_weather_cache_expiry_idx;
