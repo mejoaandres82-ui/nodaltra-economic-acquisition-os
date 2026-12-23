@@ -1,0 +1,20 @@
+[
+  {"municipality":"Querétaro","latitude":20.5933911,"longitude":-100.3899572,"elevationM":1832,"operationalZone":"Querétaro","coordinateType":"municipal_headquarters"},
+  {"municipality":"Corregidora","latitude":20.5524358,"longitude":-100.4458831,"elevationM":1811,"operationalZone":"Querétaro","coordinateType":"municipal_headquarters"},
+  {"municipality":"Huimilpan","latitude":20.3752450,"longitude":-100.2743336,"elevationM":2278,"operationalZone":"Querétaro","coordinateType":"municipal_headquarters"},
+  {"municipality":"El Marqués","latitude":20.6065697,"longitude":-100.3310967,"elevationM":1864,"operationalZone":"Querétaro","coordinateType":"municipal_headquarters"},
+  {"municipality":"San Juan del Río","latitude":20.3864414,"longitude":-99.9996317,"elevationM":1928,"operationalZone":"San Juan del Río","coordinateType":"municipal_headquarters"},
+  {"municipality":"Pedro Escobedo","latitude":20.5024936,"longitude":-100.1447303,"elevationM":1913,"operationalZone":"San Juan del Río","coordinateType":"municipal_headquarters"},
+  {"municipality":"Amealco de Bonfil","latitude":20.1864439,"longitude":-100.1441950,"elevationM":2639,"operationalZone":"San Juan del Río","coordinateType":"municipal_headquarters"},
+  {"municipality":"Tequisquiapan","latitude":20.5188175,"longitude":-99.8838400,"elevationM":1870,"operationalZone":"San Juan del Río","coordinateType":"municipal_headquarters"},
+  {"municipality":"Cadereyta de Montes","latitude":20.6950233,"longitude":-99.8156331,"elevationM":2043,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"Colón","latitude":20.7883264,"longitude":-100.0454306,"elevationM":1904,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"Ezequiel Montes","latitude":20.6652950,"longitude":-99.8984056,"elevationM":1974,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"Peñamiller","latitude":21.0536314,"longitude":-99.8145261,"elevationM":1329,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"San Joaquín","latitude":20.9160614,"longitude":-99.5663592,"elevationM":2426,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"Tolimán","latitude":20.9081492,"longitude":-99.9308008,"elevationM":1562,"operationalZone":"Cadereyta","coordinateType":"municipal_headquarters"},
+  {"municipality":"Jalpan de Serra","latitude":21.2168022,"longitude":-99.4729108,"elevationM":762,"operationalZone":"Jalpan","coordinateType":"municipal_headquarters"},
+  {"municipality":"Arroyo Seco","latitude":21.5480364,"longitude":-99.6891664,"elevationM":984,"operationalZone":"Jalpan","coordinateType":"municipal_headquarters"},
+  {"municipality":"Landa de Matamoros","latitude":21.1834558,"longitude":-99.3219147,"elevationM":1046,"operationalZone":"Jalpan","coordinateType":"municipal_headquarters"},
+  {"municipality":"Pinal de Amoles","latitude":21.1353025,"longitude":-99.6275403,"elevationM":2357,"operationalZone":"Jalpan","coordinateType":"municipal_headquarters"}
+]
