@@ -1123,3 +1123,85 @@ CREATE TRIGGER marketplace_shipment_insert_guard
 BEFORE INSERT ON marketplace_shipments
 FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_shipment_insert();
 
+
+
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS cancellation_initiated_by text
+  CHECK (cancellation_initiated_by IS NULL OR cancellation_initiated_by IN ('buyer','seller'));
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS cancellation_acknowledged_at timestamptz;
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_order_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE actor_tenant uuid := nodaltra_current_tenant_id();
+DECLARE allowed boolean := false;
+DECLARE reconcile boolean := current_setting('app.marketplace_delivery_reconcile',true) = 'true';
+BEGIN
+  IF NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.seller_offer_id IS DISTINCT FROM OLD.seller_offer_id
+     OR NEW.seller_lot_id IS DISTINCT FROM OLD.seller_lot_id
+     OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id
+     OR NEW.buyer_requirement_id IS DISTINCT FROM OLD.buyer_requirement_id
+     OR NEW.quantity IS DISTINCT FROM OLD.quantity
+     OR NEW.unit IS DISTINCT FROM OLD.unit
+     OR NEW.unit_price_mxn IS DISTINCT FROM OLD.unit_price_mxn
+     OR NEW.commodity IS DISTINCT FROM OLD.commodity
+     OR NEW.production_kind IS DISTINCT FROM OLD.production_kind
+     OR NEW.seller_display_name IS DISTINCT FROM OLD.seller_display_name
+     OR NEW.buyer_display_name IS DISTINCT FROM OLD.buyer_display_name
+     OR NEW.commercial_terms IS DISTINCT FROM OLD.commercial_terms THEN
+    RAISE EXCEPTION 'Marketplace order commercial terms and parties are immutable; use an amendment event.';
+  END IF;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF actor_tenant = OLD.seller_tenant_id THEN
+      allowed := (OLD.status = 'requested' AND NEW.status = 'accepted')
+        OR (OLD.status IN ('accepted','confirmed') AND NEW.status = 'cancelled')
+        OR (OLD.status = 'confirmed' AND NEW.status = 'in_transit')
+        OR (OLD.status = 'in_transit' AND NEW.status = 'delivered' AND reconcile);
+    ELSIF actor_tenant = OLD.buyer_tenant_id THEN
+      allowed := (OLD.status = 'accepted' AND NEW.status = 'confirmed')
+        OR (OLD.status = 'requested' AND NEW.status = 'cancelled')
+        OR (OLD.status IN ('accepted','confirmed','in_transit') AND NEW.status = 'disputed');
+    END IF;
+    IF NOT allowed THEN RAISE EXCEPTION 'Invalid marketplace order status transition for the current party.'; END IF;
+  END IF;
+
+  IF NEW.cancellation_initiated_by IS DISTINCT FROM OLD.cancellation_initiated_by THEN
+    IF NEW.status <> 'cancelled'
+       OR OLD.status = 'cancelled'
+       OR (actor_tenant = OLD.buyer_tenant_id AND NEW.cancellation_initiated_by <> 'buyer')
+       OR (actor_tenant = OLD.seller_tenant_id AND NEW.cancellation_initiated_by <> 'seller')
+       OR actor_tenant NOT IN (OLD.seller_tenant_id,OLD.buyer_tenant_id) THEN
+      RAISE EXCEPTION 'Cancellation origin must identify the party that initiated a permitted cancellation.';
+    END IF;
+  END IF;
+
+  IF NEW.cancellation_acknowledged_at IS DISTINCT FROM OLD.cancellation_acknowledged_at THEN
+    IF actor_tenant IS DISTINCT FROM OLD.buyer_tenant_id
+       OR NEW.status <> 'cancelled'
+       OR NEW.cancellation_initiated_by <> 'seller'
+       OR OLD.cancellation_acknowledged_at IS NOT NULL
+       OR NEW.cancellation_acknowledged_at IS NULL THEN
+      RAISE EXCEPTION 'Only the buyer may acknowledge a seller-initiated cancellation, once.';
+    END IF;
+  END IF;
+
+  IF actor_tenant = OLD.seller_tenant_id AND NOT reconcile
+     AND NEW.inventory_reconciled_at IS DISTINCT FROM OLD.inventory_reconciled_at THEN
+    RAISE EXCEPTION 'Only controlled delivery reconciliation may change inventory_reconciled_at.';
+  END IF;
+  IF actor_tenant = OLD.buyer_tenant_id
+     AND NEW.inventory_reconciled_at IS DISTINCT FROM OLD.inventory_reconciled_at THEN
+    RAISE EXCEPTION 'Buyer tenant cannot modify seller inventory reconciliation.';
+  END IF;
+  IF actor_tenant = OLD.seller_tenant_id
+     AND NEW.buyer_confirmed_at IS DISTINCT FROM OLD.buyer_confirmed_at THEN
+    RAISE EXCEPTION 'Only the buyer tenant can confirm an order.';
+  END IF;
+  IF actor_tenant = OLD.buyer_tenant_id AND NEW.buyer_confirmed_at IS DISTINCT FROM OLD.buyer_confirmed_at
+     AND NOT (OLD.status='accepted' AND NEW.status='confirmed' AND NEW.buyer_confirmed_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'Buyer confirmation timestamp can only be set while confirming an accepted order.';
+  END IF;
+  RETURN NEW;
+END $$;
+
