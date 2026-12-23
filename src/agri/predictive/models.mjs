@@ -368,7 +368,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       observation:wettestMonth?"En la climatología de mayo–octubre, el mes con mayor precipitación media es "+wettestMonth.month+" ( "+wettestMonth.meanRainMm+" mm/mes ).":"No hay cobertura suficiente para identificar el periodo lluvioso.",
       action:"Usar la ventana lluviosa histórica como referencia y confirmar el establecimiento efectivo de humedad en el suelo antes de sembrar. No convertir una fecha promedio en una orden automática de siembra.",
       rationale:"El calendario debe adaptarse a la variación interanual y al inicio real del temporal; la guía técnica de frijol de temporal de Querétaro condiciona las fechas al establecimiento de las lluvias.",
-      evidence:["NASA_POWER_10Y_DAILY","INIFAP_QRO_BEAN_GUIDE_2004"],
+      evidence:["NASA_POWER_10Y_DAILY","QUERETARO_PEACCEQ_2021_2050"],
       confidence:coverageSufficient?"regional_climatology":"insufficient"
     },
     {
@@ -430,7 +430,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       observation:"La predicción parcelaria requiere cosecha real conciliada con superficie, variedad, sistema productivo y temporada. Sentinel-2 permite generar series de NDVI/EVI para observar el desarrollo del cultivo; la imagen sola no sustituye la validación de campo.",
       action:"En cada cosecha registrar superficie, kg cosechados, humedad/estándar de calidad y pérdidas; asociar esa temporada con clima y serie NDVI/EVI. Mantener la predicción bloqueada hasta contar con historial suficiente y validación temporal.",
       rationale:"Un estudio de maíz en el centro de México usó NDVI, grados-día y LAI; un estudio de Sentinel-2 en Acambay encontró utilidad del NDVI pero también riesgo de sobreestimación en ciertos rangos.",
-      evidence:["UNAM_CENTRO_MEXICO_MAIZE_2012","INIFAP_SENTINEL2_ACAMBAY_2025","CROP_YIELD_VALIDATION_REVIEW_2026"],
+      evidence:["UNAM_CENTRO_MEXICO_MAIZE_2012","INIFAP_SENTINEL2_ACAMBAY_2025"],
       confidence:"method_evidence_local_calibration_required"
     }
   ];
