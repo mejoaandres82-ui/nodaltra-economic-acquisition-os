@@ -19,7 +19,7 @@ function allowed(identity,send,res) {
   return true;
 }
 function dateWindow() {
-  return getClimateWindow({now:new Date(),years:10,lagDays:7});
+  return getClimateWindow({now:new Date(),years:30});
 }
 
 async function localYieldBaseline(client,{tenantId,season}) {
