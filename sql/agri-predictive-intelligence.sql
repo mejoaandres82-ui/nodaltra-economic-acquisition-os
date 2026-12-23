@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS predictive_model_runs (
   source_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE SET NULL,
-  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE SET NULL
+  FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS predictive_climate_cache_lookup_idx
