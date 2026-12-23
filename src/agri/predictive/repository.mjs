@@ -102,8 +102,8 @@ function normalizeDataLabel(value) {
 function officialCycleAliases(value) {
   if(!value)return null;
   const cycle=normalizeDataLabel(value);
-  if(["spring_summer","primavera-verano","primavera verano"].includes(cycle)) return ["spring_summer","primavera-verano","primavera verano"];
-  if(["autumn_winter","otoño-invierno","otono-invierno","otono invierno"].includes(cycle)) return ["autumn_winter","otoño-invierno","otono-invierno","otono invierno"];
+  if(["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)","primavera-verano (pv)"].includes(cycle)) return ["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)","primavera-verano (pv)"];
+  if(["oi","autumn_winter","otoño-invierno","otono-invierno","otono invierno","otono invierno (oi)","otoño-invierno (oi)"].includes(cycle)) return ["oi","autumn_winter","otoño-invierno","otono-invierno","otono invierno","otono invierno (oi)","otoño-invierno (oi)"];
   if(["perennial","perenne"].includes(cycle)) return ["perennial","perenne"];
   return [cycle];
 }
@@ -115,7 +115,7 @@ function officialWaterAliases(value) {
   return [mode];
 }
 
-export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null}) {
+export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null,commodityCode=null,variety=null}) {
   const {rows}=await client.query(
     "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,dataset_version,source_url,source_file_sha256,commodity_code,commodity_name,variety_or_species,harvested_area_ha "+
     "FROM official_production_statistics "+
@@ -128,9 +128,32 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     "AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[]) "+
     "AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[])) "+
     "AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[])) "+
+    "AND ($6::text IS NULL OR commodity_code=$6) "+
+    "AND ($7::text[] IS NULL OR lower(translate(COALESCE(variety_or_species,''),'áéíóúüñ','aeiouun'))=ANY($7::text[])) "+
     "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
     "ORDER BY reference_year ASC,crop_cycle,water_modality",
-    [tenantId,municipality,officialCropAliases(crop),officialCycleAliases(cropCycle),officialWaterAliases(waterModality)]
+    [tenantId,municipality,officialCropAliases(crop),officialCycleAliases(cropCycle),officialWaterAliases(waterModality),commodityCode,variety?[normalizeDataLabel(variety)]:null]
+  );
+  return rows;
+}
+
+
+export async function listOfficialCropCohorts(client,{tenantId,municipality}) {
+  const {rows}=await client.query(
+    "SELECT commodity_name AS crop,commodity_code AS commodity_code,variety_or_species AS variety,"+
+    "crop_cycle,water_modality,MAX(reference_year)::integer AS latest_year,"+
+    "COUNT(DISTINCT reference_year)::integer AS annual_observations,"+
+    "COUNT(DISTINCT source_file_sha256)::integer AS source_file_count "+
+    "FROM official_production_statistics "+
+    "WHERE (tenant_id IS NULL OR tenant_id=$1) AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
+    "AND geography_level='municipality' AND production_kind='crop' "+
+    "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
+    "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
+    "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
+    "AND lower(replace(yield_unit,' ','')) IN ('kg/ha','kgha-1','kgha^-1','kghectarea','t/ha','ton/ha','ton/ha-1','tha-1','t/ha-1','toneladas/ha','toneladas/hectarea') "+
+    "GROUP BY commodity_name,commodity_code,variety_or_species,crop_cycle,water_modality "+
+    "ORDER BY commodity_name,commodity_code,variety_or_species,crop_cycle,water_modality",
+    [tenantId,municipality]
   );
   return rows;
 }
