@@ -3,10 +3,11 @@ import {
   buildRegionalClimateProfile, validateRegionalYieldModel
 } from "./models.mjs";
 import {
-  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,officialCropAliases,
+  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,listOfficialCropCohorts,officialCropAliases,
   savePredictiveRun,listPredictiveRuns
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
+import { getMetNoForecastCached } from "./forecast-repository.mjs";
 
 const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -14,6 +15,9 @@ const fail=(send,res,status,message)=>send(res,status,{error:message});
 const municipalities=JSON.parse(await readFile(new URL("../../../config/queretaro-municipalities.json",import.meta.url),"utf8"));
 const normalizeMunicipality=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 const municipalityByName=new Map(municipalities.map(item=>[normalizeMunicipality(item.municipality),item]));
+const normalizeCycle=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const canonicalCycle=value=>{const cycle=normalizeCycle(value);if(["pv","spring_summer","primavera-verano","primavera verano","primavera verano (pv)"].includes(cycle))return "spring_summer";if(["oi","autumn_winter","otoño-invierno","otono-invierno","otono invierno"].includes(cycle))return "autumn_winter";return cycle;};
+const canonicalWater=value=>{const mode=normalizeCycle(value);if(["rainfed","temporal","secano"].includes(mode))return "rainfed";if(["irrigated","riego","irrigado"].includes(mode))return "irrigated";return mode;};
 
 function allowed(identity,send,res) {
   if (!writeRoles.has(identity.role)) { fail(send,res,403,"Insufficient tenant role."); return false; }
@@ -47,6 +51,14 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     return send(res,200,{municipalities,coordinateDisclaimer:"Coordenadas de cabeceras municipales según INEGI; no son centroides de polígonos ni coordenadas de parcelas."});
   }
 
+  if (method==="GET" && path==="/api/v1/predictive/crop-catalog") {
+    const municipalityName=String(url.searchParams.get("municipality")||"").trim();
+    const location=municipalityByName.get(normalizeMunicipality(municipalityName));
+    if(!location)return fail(send,res,400,"Selecciona uno de los 18 municipios válidos de Querétaro."),true;
+    const cohorts=await listOfficialCropCohorts(client,{tenantId:identity.tenantId,municipality:location.municipality});
+    return send(res,200,{municipality:location.municipality,cohorts,caveat:"El catálogo solo incluye cohortes con datos oficiales importados y unidades de rendimiento compatibles; no indica disponibilidad actual ni recomienda sembrar."});
+  }
+
   if (method==="GET" && path==="/api/v1/predictive/runs") {
     return send(res,200,{runs:await listPredictiveRuns(client,{
       municipality:url.searchParams.get("municipality")||null,
@@ -64,7 +76,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     if (input.fieldSeasonId) {
       if (!uuid.test(input.fieldSeasonId)) return fail(send,res,400,"Invalid field season ID."),true;
       const found=await client.query(
-        "SELECT fs.*,ps.municipality,ps.state FROM field_seasons fs "+
+        "SELECT fs.*,ps.municipality,ps.state,ps.latitude,ps.longitude,ps.elevation_m,ps.name AS site_name FROM field_seasons fs "+
         "JOIN production_sites ps ON ps.id=fs.site_id AND ps.tenant_id=fs.tenant_id "+
         "WHERE fs.id=$1 AND fs.tenant_id=$2 LIMIT 1",
         [input.fieldSeasonId,identity.tenantId]
@@ -74,12 +86,12 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       if (normalizeMunicipality(season.municipality)!==normalizeMunicipality(location.municipality)) {
         return fail(send,res,400,"Field season municipality does not match the requested municipality."),true;
       }
-      if(input.cropCycle&&season.cycle&&input.cropCycle!==season.cycle) {
+      if(input.cropCycle&&season.cycle&&canonicalCycle(input.cropCycle)!==canonicalCycle(season.cycle)) {
         return fail(send,res,400,"Selected SIAP crop cycle does not match the selected field season."),true;
       }
       const seasonWaterModality=season.irrigation_method==="rainfed"?"rainfed":
         season.irrigation_method?"irrigated":null;
-      if(input.waterModality&&seasonWaterModality&&input.waterModality!==seasonWaterModality) {
+      if(input.waterModality&&seasonWaterModality&&canonicalWater(input.waterModality)!==canonicalWater(seasonWaterModality)) {
         return fail(send,res,400,"Selected SIAP water modality does not match the selected field season."),true;
       }
     }
@@ -116,7 +128,8 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
           season?.irrigation_method?"irrigated":null);
       const officialRows=await getOfficialMunicipalYields(client,{
         tenantId:identity.tenantId,municipality:location.municipality,crop,
-        cropCycle:selectedCycle,waterModality:selectedWaterModality
+        cropCycle:selectedCycle,waterModality:selectedWaterModality,
+        commodityCode:input.commodityCode||null,variety:input.variety||null
       });
       officialYieldRows=officialRows.length;
       const officialSourceMap=new Map();
