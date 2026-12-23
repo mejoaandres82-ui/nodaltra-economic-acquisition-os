@@ -7,6 +7,7 @@ import {
   savePredictiveRun,listPredictiveRuns
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
+import { getMetNoForecastCached } from "./forecast-repository.mjs";
 
 const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +48,27 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     return send(res,200,{municipalities,coordinateDisclaimer:"Coordenadas de cabeceras municipales según INEGI; no son centroides de polígonos ni coordenadas de parcelas."});
   }
 
+  if (method==="GET" && path==="/api/v1/predictive/crop-catalog") {
+    const municipalityName=String(url.searchParams.get("municipality")||"").trim();
+    const location=municipalityByName.get(normalizeMunicipality(municipalityName));
+    if(!location)return fail(send,res,400,"Selecciona uno de los 18 municipios válidos de Querétaro."),true;
+    const {rows}=await client.query(
+      "SELECT commodity_name AS crop,crop_cycle,water_modality,MAX(reference_year)::integer AS latest_year,"+
+      "COUNT(DISTINCT reference_year)::integer AS annual_observations "+
+      "FROM official_production_statistics "+
+      "WHERE (tenant_id IS NULL OR tenant_id=$1) AND source_code IN ('SIAP_AGRICULTURA','SIACON') "+
+      "AND geography_level='municipality' AND production_kind='crop' "+
+      "AND lower(translate(state_name,'áéíóúüñ','aeiouun'))='queretaro' "+
+      "AND lower(translate(municipality_name,'áéíóúüñ','aeiouun'))=lower(translate($2,'áéíóúüñ','aeiouun')) "+
+      "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
+      "GROUP BY commodity_name,crop_cycle,water_modality "+
+      "ORDER BY commodity_name,crop_cycle,water_modality",
+      [identity.tenantId,location.municipality]
+    );
+    return send(res,200,{cohorts:rows,municipality:location.municipality,
+      caveat:"El catálogo refleja únicamente cultivos con estadísticas oficiales de rendimiento importadas; no significa que estén disponibles hoy."});
+  }
+
   if (method==="GET" && path==="/api/v1/predictive/runs") {
     return send(res,200,{runs:await listPredictiveRuns(client,{
       municipality:url.searchParams.get("municipality")||null,
@@ -64,7 +86,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     if (input.fieldSeasonId) {
       if (!uuid.test(input.fieldSeasonId)) return fail(send,res,400,"Invalid field season ID."),true;
       const found=await client.query(
-        "SELECT fs.*,ps.municipality,ps.state FROM field_seasons fs "+
+        "SELECT fs.*,ps.municipality,ps.state,ps.latitude,ps.longitude,ps.name AS site_name FROM field_seasons fs "+
         "JOIN production_sites ps ON ps.id=fs.site_id AND ps.tenant_id=fs.tenant_id "+
         "WHERE fs.id=$1 AND fs.tenant_id=$2 LIMIT 1",
         [input.fieldSeasonId,identity.tenantId]
