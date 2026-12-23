@@ -93,7 +93,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     if (input.fieldSeasonId) {
       if (!uuid.test(input.fieldSeasonId)) return fail(send,res,400,"Invalid field season ID."),true;
       const found=await client.query(
-        "SELECT fs.*,ps.municipality,ps.state,ps.latitude,ps.longitude,ps.name AS site_name FROM field_seasons fs "+
+        "SELECT fs.*,ps.municipality,ps.state,ps.latitude,ps.longitude,ps.elevation_m,ps.name AS site_name FROM field_seasons fs "+
         "JOIN production_sites ps ON ps.id=fs.site_id AND ps.tenant_id=fs.tenant_id "+
         "WHERE fs.id=$1 AND fs.tenant_id=$2 LIMIT 1",
         [input.fieldSeasonId,identity.tenantId]
@@ -124,14 +124,23 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
     const siteCoordinates=season&&season.latitude!==null&&season.latitude!==undefined&&
       season.longitude!==null&&season.longitude!==undefined&&
       Number.isFinite(Number(season.latitude))&&Number.isFinite(Number(season.longitude));
+    const measuredSiteElevation=season&&season.elevation_m!==null&&season.elevation_m!==undefined&&
+      Number.isFinite(Number(season.elevation_m))?Number(season.elevation_m):null;
+    const climateElevation=siteCoordinates
+      ?(measuredSiteElevation??Number(location.elevationM))
+      :Number(location.elevationM);
+    const elevationSource=siteCoordinates
+      ?(measuredSiteElevation===null?"municipal_headquarters_proxy":"producer_site_reported")
+      :"municipal_headquarters_reference";
+    const forecastElevation=siteCoordinates?measuredSiteElevation:Number(location.elevationM);
     const forecastLocation=siteCoordinates
       ?{...location,latitude:Number(season.latitude),longitude:Number(season.longitude),
-          elevationM:null,coordinateType:"production_site",siteName:season.site_name}
+          elevationM:forecastElevation,coordinateType:"production_site",siteName:season.site_name}
       :{...location,coordinateType:"municipal_headquarters"};
     const climateLocation=siteCoordinates
       ?{...location,latitude:Number(season.latitude),longitude:Number(season.longitude),
-          elevationM:null,coordinateType:"production_site",siteName:season.site_name}
-      :{...location,coordinateType:"municipal_headquarters"};
+          elevationM:climateElevation,elevationSource,coordinateType:"production_site",siteName:season.site_name}
+      :{...location,coordinateType:"municipal_headquarters",elevationSource};
     const [climate,shortRangeForecast]=await Promise.all([
       getNasaPowerHistory(client,{tenantId:identity.tenantId,location:climateLocation,startDate,endDate}),
       getMetNoForecastCached(client,{
@@ -149,6 +158,9 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       shortRangeForecastStale:shortRangeForecast.cache?.stale===true
     };
     model.shortRangeForecast=shortRangeForecast;
+    if(siteCoordinates&&measuredSiteElevation===null){
+      model.dataQuality.push("El predio tiene coordenadas registradas, pero no altitud medida. ET0 usa la elevación de referencia de la cabecera municipal como proxy; registra la elevación del predio para mejorar la corrección de presión.");
+    }
     model.sourceRefs.push({
       code:"MET_NORWAY_LOCATIONFORECAST_2",
       publisher:"MET Norway",
@@ -248,6 +260,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       geography:climateLocation.coordinateType,
       shortRangeForecastProvider:shortRangeForecast.provider||null,
       shortRangeForecastLocationType:forecastLocation.coordinateType,
+      elevationSource,
       cropYieldSource:crop?"official_production_statistics_SIAP_or_SIACON":null,
       localHarvestSource:season?"tenant_harvest_events":null
     };
