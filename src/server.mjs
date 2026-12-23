@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { createServer } from "node:http";
 import { URL } from "node:url";
-import { config } from "./config.mjs";
+import { config, readiness } from "./config.mjs";
+import { getPool, closePool } from "./db.mjs";
 import { handleAgriApi } from "./agri/http.mjs";
 import { readFile } from "node:fs/promises";
 
@@ -37,13 +38,27 @@ async function readBody(req) {
 async function handler(req,res) {
   const url=new URL(req.url,"http://"+(req.headers.host||"localhost"));
   if (req.method==="GET" && url.pathname==="/api/health") {
-    return send(res,200,{
-      status:"ok",
+    const settings=readiness();
+    let databaseConnected=false;
+    if (settings.databaseConfigured) {
+      try {
+        await getPool().query("SELECT 1");
+        databaseConnected=true;
+      } catch {
+        databaseConnected=false;
+      }
+    }
+    const ready=databaseConnected&&settings.saasConfigured;
+    return send(res,ready?200:503,{
+      status:ready?"ok":"degraded",
       product:"NODALTRA Agro & Livestock OS",
       apiVersion:"v1",
-      databaseConfigured:Boolean(config.databaseUrl),
-      saasConfigured:Boolean(process.env.SAAS_JWT_SECRET&&process.env.SAAS_JWT_SECRET.length>=32),
-      tenantRegistrationEnabled:Boolean(process.env.SAAS_TENANT_REGISTRATION_SECRET)
+      databaseConfigured:settings.databaseConfigured,
+      databaseConnected,
+      saasConfigured:settings.saasConfigured,
+      bootstrapConfigured:settings.bootstrapConfigured,
+      tenantRegistrationEnabled:settings.tenantRegistrationEnabled,
+      inegiConfigured:settings.inegiConfigured
     });
   }
   try {
@@ -85,9 +100,21 @@ async function handler(req,res) {
 }
 
 if (process.env.NODE_ENV==="production") {
+  if (!config.databaseUrl) throw new Error("DATABASE_URL for the least-privilege runtime role is required in production.");
   if (!process.env.SAAS_JWT_SECRET || process.env.SAAS_JWT_SECRET.length<32) throw new Error("SAAS_JWT_SECRET (32+ chars) is required in production.");
   if (!process.env.SAAS_BOOTSTRAP_SECRET || process.env.SAAS_BOOTSTRAP_SECRET.length<32) throw new Error("SAAS_BOOTSTRAP_SECRET (32+ chars) is required in production.");
 }
-createServer(handler).listen(config.port,config.host,()=>{
+const server=createServer(handler);
+server.listen(config.port,config.host,()=>{
   process.stdout.write("NODALTRA Agro & Livestock OS listening on http://"+config.host+":"+config.port+"\n");
 });
+
+for (const signal of ["SIGINT","SIGTERM"]) {
+  process.once(signal,()=>{
+    server.close(async()=>{
+      await closePool().catch(error=>{
+        process.stderr.write("Database pool shutdown failed: "+(error.message||error)+"\n");
+      });
+    });
+  });
+}
