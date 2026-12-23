@@ -64,7 +64,7 @@ test("FAO-56 reference evapotranspiration is finite and non-negative",()=>{
   assert.ok(et0>0&&et0<15);
 });
 
-test("municipality climate profile emits five evidence-linked recommendations",()=>{
+test("municipality climate profile emits six evidence-linked recommendations",()=>{
   const records=[];
   for(let year=2023;year<=2024;year++){
     const start=new Date(Date.UTC(year,0,1));
@@ -134,7 +134,7 @@ test("climate cache key is stable and uses location/elevation precision",()=>{
 });
 
 test("ten-year climate lookback is delayed to reduce incomplete near-real-time observations",()=>{
-  const window=getClimateWindow({now:new Date("2026-12-23T00:00:00Z"),years:10,lagDays:7});
-  assert.equal(window.endDate,"2026-12-16");
-  assert.equal(window.startDate,"2016-12-16");
+  const window=getClimateWindow({now:new Date("2026-12-23T00:00:00Z"),years:10});
+  assert.equal(window.endDate,"2026-11-30");
+  assert.equal(window.startDate,"2016-11-30");
 });
