@@ -21,6 +21,22 @@ async function requestLogout({origin,cookie}={}) {
   return {handled,res};
 }
 
+async function requestPreAuth(path,origin) {
+  const req={method:"POST",headers:{host:"nodaltra.example",origin}};
+  const res={headers:{},statusCode:null,body:null,writableEnded:false,setHeader(name,value){this.headers[name]=value;}};
+  const send=(response,status,body)=>{response.statusCode=status;response.body=body;response.writableEnded=true;return true;};
+  const handled=await handleAgriApi({req,res,url:new URL("https://nodaltra.example"+path),readBody:async()=>({}),send});
+  return {handled,res};
+}
+
+test("cross-origin login, bootstrap and tenant registration are rejected before reading credentials",async()=>{
+  for(const path of ["/api/v1/auth/login","/api/v1/auth/bootstrap","/api/v1/tenants/register"]){
+    const {handled,res}=await requestPreAuth(path,"https://attacker.example");
+    assert.equal(handled,true);
+    assert.equal(res.statusCode,403,path+" must reject a foreign Origin.");
+  }
+});
+
 test("same-origin logout expires the HttpOnly session cookie",async()=>{
   const {handled,res}=await requestLogout({
     origin:"https://nodaltra.example",cookie:"nodaltra_access=existing-session"
