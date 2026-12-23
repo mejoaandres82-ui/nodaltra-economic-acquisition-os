@@ -6,7 +6,7 @@ import {
   listProducers, createProducer, createProductionSite, listLots, createLot, assessLot,
   listBuyers, createBuyer, createRequirement, getMatches,
   createOffer, listOffers, createShipment, listShipments,
-  recordShipmentEvent, createMarketObservation, listMarketObservations, listTraceability
+  recordShipmentEvent, createMarketObservation, listMarketObservations, listTraceability, listOfficialProductionStatistics
 } from "./repository.mjs";
 import { createOrder, transitionOrder } from "./orders.mjs";
 import { assessShipmentEvent } from "./domain.mjs";
@@ -281,12 +281,24 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
       return send(res,201,{observation:result,sourceCaveat:source.caveat});
     }
 
+    if (method==="GET" && path==="/api/v1/market-intelligence/official-production") {
+      const statistics=await listOfficialProductionStatistics(client,{
+        sourceCode:url.searchParams.get("sourceCode")||undefined,
+        commodity:url.searchParams.get("commodity")||undefined,
+        year:url.searchParams.get("year")||undefined,
+        municipality:url.searchParams.get("municipality")||undefined,
+        limit:url.searchParams.get("limit")||100
+      });
+      return send(res,200,{statistics,scope:"shared_official_reference_data",sources:["SIAP_AGRICULTURA","SIAP_PECUARIO","SIACON"]});
+    }
+
     if (method==="GET" && path==="/api/v1/market-intelligence") {
-      const [indicators,observations]=await Promise.all([
+      const [indicators,observations,officialProduction]=await Promise.all([
         client.query("SELECT * FROM economic_indicators ORDER BY period DESC LIMIT 100"),
-        client.query("SELECT * FROM market_observations ORDER BY observed_on DESC LIMIT 100")
+        client.query("SELECT * FROM market_observations ORDER BY observed_on DESC LIMIT 100"),
+        client.query("SELECT * FROM official_production_statistics ORDER BY reference_year DESC,commodity_name LIMIT 100")
       ]);
-      return send(res,200,{indicators:indicators.rows,observations:observations.rows,sources:sourceRegistry});
+      return send(res,200,{indicators:indicators.rows,observations:observations.rows,officialProduction:officialProduction.rows,sources:sourceRegistry});
     }
     if (method==="GET" && path==="/api/v1/market-intelligence/inegi") {
       if (!requireRole(identity,adminRoles,send,res)) return;
@@ -303,7 +315,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
           "INSERT INTO economic_indicators(tenant_id,source_code,source_url,indicator_code,indicator_name,period,geography,value,unit,published_at) " +
           "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL) " +
           "ON CONFLICT(tenant_id,source_code,indicator_code,period,geography) DO UPDATE SET value=EXCLUDED.value,unit=EXCLUDED.unit,imported_at=now() RETURNING *",
-          [null,item.code,item.sourceUrl,item.indicatorId,series.indicatorName,series.period,series.geography,series.value,series.unit]
+          [null,item.code,item.sourceUrl,item.indicatorId,item.label,series.period,series.geography,series.value,series.unit]
         );
         imported.push(result.rows[0]);
       }
