@@ -134,6 +134,12 @@ export async function dashboard(client) {
 }
 
 export async function createProductionSite(client,input,tenantId,userId) {
+  if(input.elevationM!==undefined&&input.elevationM!==null&&input.elevationM!==""){
+    const elevation=Number(input.elevationM);
+    if(!Number.isInteger(elevation)||elevation < -500||elevation > 9000){
+      throw new Error("elevationM must be an integer between -500 and 9000 metres.");
+    }
+  }
   const { rows } = await client.query(
     "INSERT INTO production_sites(tenant_id,producer_id,name,site_type,state,municipality,locality,latitude,longitude,elevation_m,storage_capacity,storage_capacity_unit) " +
     "SELECT $1,p.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM producers p WHERE p.id=$2 RETURNING *",
