@@ -516,3 +516,242 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+
+-- Cross-tenant B2B network: explicit public projections expose only commercial fields.
+CREATE TABLE IF NOT EXISTS public_marketplace_offers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  offer_id uuid NOT NULL,
+  production_lot_id uuid NOT NULL,
+  producer_display_name text NOT NULL,
+  commodity text NOT NULL,
+  production_kind text NOT NULL CHECK (production_kind IN ('crop','livestock','animal_product')),
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  available_quantity numeric(14,3) NOT NULL CHECK (available_quantity >= 0),
+  unit text NOT NULL,
+  unit_price_mxn numeric(14,2) NOT NULL CHECK (unit_price_mxn >= 0),
+  minimum_quality smallint CHECK (minimum_quality IS NULL OR minimum_quality BETWEEN 1 AND 5),
+  state text,
+  municipality text,
+  available_from date,
+  available_until date,
+  delivery_terms text,
+  publication_status text NOT NULL DEFAULT 'draft' CHECK (publication_status IN ('draft','published','paused','withdrawn')),
+  published_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,offer_id),
+  FOREIGN KEY (tenant_id,offer_id) REFERENCES offers(tenant_id,id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS public_marketplace_demands (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  requirement_id uuid NOT NULL,
+  buyer_display_name text NOT NULL,
+  buyer_type text NOT NULL,
+  commodity text NOT NULL,
+  production_kind text NOT NULL CHECK (production_kind IN ('crop','livestock','animal_product')),
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  unit text NOT NULL,
+  minimum_quality smallint CHECK (minimum_quality IS NULL OR minimum_quality BETWEEN 1 AND 5),
+  target_price_mxn numeric(14,2),
+  needed_from date,
+  needed_until date,
+  destination_state text NOT NULL,
+  destination_municipality text NOT NULL,
+  publication_status text NOT NULL DEFAULT 'draft' CHECK (publication_status IN ('draft','published','paused','withdrawn')),
+  published_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,requirement_id),
+  FOREIGN KEY (tenant_id,requirement_id) REFERENCES buyer_requirements(tenant_id,id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+  buyer_tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+  seller_offer_id uuid NOT NULL,
+  seller_lot_id uuid NOT NULL,
+  buyer_id uuid NOT NULL,
+  buyer_requirement_id uuid,
+  seller_display_name text NOT NULL,
+  buyer_display_name text NOT NULL,
+  commodity text NOT NULL,
+  production_kind text NOT NULL CHECK (production_kind IN ('crop','livestock','animal_product')),
+  quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  unit text NOT NULL,
+  unit_price_mxn numeric(14,2) NOT NULL CHECK (unit_price_mxn >= 0),
+  status text NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','accepted','confirmed','in_transit','delivered','cancelled','disputed')),
+  delivery_due_at date,
+  commercial_terms jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id,seller_tenant_id,buyer_tenant_id),
+  FOREIGN KEY (seller_tenant_id,seller_offer_id) REFERENCES offers(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (seller_tenant_id,seller_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (buyer_tenant_id,buyer_id) REFERENCES buyers(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (buyer_tenant_id,buyer_requirement_id) REFERENCES buyer_requirements(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (seller_tenant_id <> buyer_tenant_id)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_order_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  marketplace_order_id uuid NOT NULL,
+  seller_tenant_id uuid NOT NULL,
+  buyer_tenant_id uuid NOT NULL,
+  event_type text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  actor_user_id uuid,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (marketplace_order_id,seller_tenant_id,buyer_tenant_id)
+    REFERENCES marketplace_orders(id,seller_tenant_id,buyer_tenant_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_shipments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  marketplace_order_id uuid NOT NULL,
+  seller_tenant_id uuid NOT NULL,
+  buyer_tenant_id uuid NOT NULL,
+  carrier_name text,
+  vehicle_reference text,
+  origin jsonb NOT NULL DEFAULT '{}'::jsonb,
+  destination jsonb NOT NULL DEFAULT '{}'::jsonb,
+  planned_dispatch_at timestamptz,
+  dispatched_at timestamptz,
+  estimated_arrival_at timestamptz,
+  delivered_at timestamptz,
+  cold_chain_required boolean NOT NULL DEFAULT false,
+  min_temperature_c numeric(5,2),
+  max_temperature_c numeric(5,2),
+  status text NOT NULL DEFAULT 'planned'
+    CHECK (status IN ('planned','ready','dispatched','in_transit','delayed','delivered','incident','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (marketplace_order_id),
+  UNIQUE (id,seller_tenant_id,buyer_tenant_id),
+  FOREIGN KEY (marketplace_order_id,seller_tenant_id,buyer_tenant_id)
+    REFERENCES marketplace_orders(id,seller_tenant_id,buyer_tenant_id) ON DELETE RESTRICT,
+  CHECK (min_temperature_c IS NULL OR max_temperature_c IS NULL OR min_temperature_c <= max_temperature_c)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_shipment_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  shipment_id uuid NOT NULL,
+  seller_tenant_id uuid NOT NULL,
+  buyer_tenant_id uuid NOT NULL,
+  event_type text NOT NULL
+    CHECK (event_type IN ('ready','dispatched','checkpoint','temperature_reading','delay','incident','delivered','cancelled')),
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  latitude numeric(9,6),
+  longitude numeric(9,6),
+  temperature_c numeric(5,2),
+  quality_disposition text CHECK (quality_disposition IS NULL OR quality_disposition IN ('accepted','rejected','quarantined')),
+  notes text,
+  evidence_url text,
+  actor_user_id uuid,
+  FOREIGN KEY (shipment_id,seller_tenant_id,buyer_tenant_id)
+    REFERENCES marketplace_shipments(id,seller_tenant_id,buyer_tenant_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_settlements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  marketplace_order_id uuid NOT NULL,
+  seller_tenant_id uuid NOT NULL,
+  buyer_tenant_id uuid NOT NULL,
+  gross_amount_mxn numeric(14,2) NOT NULL CHECK (gross_amount_mxn >= 0),
+  deductions_mxn numeric(14,2) NOT NULL DEFAULT 0 CHECK (deductions_mxn >= 0),
+  logistics_amount_mxn numeric(14,2) NOT NULL DEFAULT 0 CHECK (logistics_amount_mxn >= 0),
+  net_amount_mxn numeric(14,2) NOT NULL CHECK (net_amount_mxn >= 0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','partially_paid','paid','disputed','refunded')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  settled_at timestamptz,
+  UNIQUE (marketplace_order_id),
+  UNIQUE (id,seller_tenant_id,buyer_tenant_id),
+  FOREIGN KEY (marketplace_order_id,seller_tenant_id,buyer_tenant_id)
+    REFERENCES marketplace_orders(id,seller_tenant_id,buyer_tenant_id) ON DELETE RESTRICT,
+  CHECK (net_amount_mxn = gross_amount_mxn - deductions_mxn - logistics_amount_mxn)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_settlement_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  settlement_id uuid NOT NULL,
+  seller_tenant_id uuid NOT NULL,
+  buyer_tenant_id uuid NOT NULL,
+  amount_mxn numeric(14,2) NOT NULL CHECK (amount_mxn > 0),
+  paid_at timestamptz NOT NULL DEFAULT now(),
+  payment_reference text,
+  payment_method text,
+  evidence_url text,
+  status text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('pending','confirmed','reversed','disputed')),
+  actor_user_id uuid,
+  FOREIGN KEY (settlement_id,seller_tenant_id,buyer_tenant_id)
+    REFERENCES marketplace_settlements(id,seller_tenant_id,buyer_tenant_id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS public_offer_lookup_idx ON public_marketplace_offers(publication_status,commodity,production_kind,available_from);
+CREATE INDEX IF NOT EXISTS public_demand_lookup_idx ON public_marketplace_demands(publication_status,commodity,production_kind,needed_from);
+CREATE INDEX IF NOT EXISTS marketplace_orders_seller_idx ON marketplace_orders(seller_tenant_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_orders_buyer_idx ON marketplace_orders(buyer_tenant_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_events_time_idx ON marketplace_order_events(marketplace_order_id,occurred_at);
+CREATE INDEX IF NOT EXISTS marketplace_shipments_status_idx ON marketplace_shipments(seller_tenant_id,status,estimated_arrival_at);
+CREATE INDEX IF NOT EXISTS marketplace_payments_time_idx ON marketplace_settlement_payments(settlement_id,paid_at DESC);
+
+ALTER TABLE public_marketplace_offers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_marketplace_offers FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_public_read ON public_marketplace_offers;
+CREATE POLICY marketplace_public_read ON public_marketplace_offers
+  USING (tenant_id = nodaltra_current_tenant_id() OR publication_status = 'published')
+  WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE public_marketplace_demands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_marketplace_demands FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_public_read ON public_marketplace_demands;
+CREATE POLICY marketplace_public_read ON public_marketplace_demands
+  USING (tenant_id = nodaltra_current_tenant_id() OR publication_status = 'published')
+  WITH CHECK (tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_orders FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_orders;
+CREATE POLICY marketplace_parties ON marketplace_orders
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_order_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_order_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_order_events;
+CREATE POLICY marketplace_parties ON marketplace_order_events
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_shipments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_shipments FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipments;
+CREATE POLICY marketplace_parties ON marketplace_shipments
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_shipment_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_shipment_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_shipment_events;
+CREATE POLICY marketplace_parties ON marketplace_shipment_events
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_settlements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_settlements FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlements;
+CREATE POLICY marketplace_parties ON marketplace_settlements
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
+ALTER TABLE marketplace_settlement_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace_settlement_payments FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS marketplace_parties ON marketplace_settlement_payments;
+CREATE POLICY marketplace_parties ON marketplace_settlement_payments
+  USING (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (seller_tenant_id = nodaltra_current_tenant_id() OR buyer_tenant_id = nodaltra_current_tenant_id());
+
