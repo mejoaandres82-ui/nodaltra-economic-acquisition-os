@@ -91,7 +91,7 @@ export function parseMetNoForecast(payload,{now=new Date()}={}){
       else if(key==="relative_humidity")item.humidity.push(v);
       else if(key==="wind_speed")item.wind.push(v);
       else if(key==="wind_speed_of_gust")item.gust.push(v);
-      else if(key==="cloud_area_fraction")item.cloudCoverPct=v;
+      else if(key==="cloud_area_fraction")item.cloudCoverPct=v*100;
     }
     const interval=intervalFor(entry);
     if(interval){
@@ -191,7 +191,7 @@ export async function fetchMetNoForecast({
   const url=new URL(BASE_URL);
   url.searchParams.set("lat",String(latitude));
   url.searchParams.set("lon",String(longitude));
-  if(Number.isInteger(Number(location.elevationM))&&Number(location.elevationM)>=-500&&Number(location.elevationM)<=9000){
+  if(location.elevationM!==null&&location.elevationM!==undefined&&Number.isInteger(Number(location.elevationM))&&Number(location.elevationM)>=-500&&Number(location.elevationM)<=9000){
     url.searchParams.set("altitude",String(Number(location.elevationM)));
   }
   const response=await fetchImpl(url,{
