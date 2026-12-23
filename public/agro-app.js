@@ -115,6 +115,61 @@ async function refreshAccountingConnection(){
   if($("accounting-connection-status"))$("accounting-connection-status").textContent=error.message;
  }
 }
+function predictiveSelect(id,rows,valueFn,labelFn,placeholder){
+ const el=$(id);if(!el)return;
+ const old=el.value;
+ el.innerHTML='<option value="">'+esc(placeholder)+'</option>'+
+  rows.map(row=>'<option value="'+esc(valueFn(row))+'">'+esc(labelFn(row))+'</option>').join("");
+ if(rows.some(row=>String(valueFn(row))===old))el.value=old;
+}
+function cycleCaption(value){
+ const v=String(value||"").toLowerCase();
+ if(v==="pv"||v==="spring_summer"||v.includes("primavera"))return "Primavera–verano";
+ if(v==="oi"||v==="autumn_winter"||v.includes("otono")||v.includes("otoño"))return "Otoño–invierno";
+ if(v==="perennial"||v.includes("perenne"))return "Perenne";
+ return value||"Sin ciclo";
+}
+function waterCaption(value){
+ const v=String(value||"").toLowerCase();
+ if(v==="rainfed"||v==="temporal")return "Temporal";
+ if(v==="irrigated"||v==="riego"||v==="irrigado")return "Riego";
+ return value||"Sin modalidad";
+}
+function populatePredictiveCycles(){
+ const crop=$("predictive-crop-select")?.value||"";
+ const rows=predictiveCohorts.filter(x=>x.crop===crop);
+ const unique=[...new Map(rows.map(x=>[String(x.crop_cycle||""),x.crop_cycle])).values()].filter(Boolean);
+ predictiveSelect("predictive-cycle-select",unique,v=>v,cycleCaption,"Selecciona ciclo agrícola");
+ populatePredictiveWater();
+}
+function populatePredictiveWater(){
+ const crop=$("predictive-crop-select")?.value||"";
+ const cycle=$("predictive-cycle-select")?.value||"";
+ const rows=predictiveCohorts.filter(x=>x.crop===crop&&String(x.crop_cycle||"")===cycle);
+ const unique=[...new Map(rows.map(x=>[String(x.water_modality||""),x.water_modality])).values()].filter(Boolean);
+ predictiveSelect("predictive-water-select",unique,v=>v,waterCaption,"Selecciona temporal o riego");
+}
+async function loadPredictiveCropCatalog(municipality){
+ predictiveCohorts=[];
+ predictiveSelect("predictive-crop-select",[],x=>x,x=>x,"Cargando cultivos SIAP...");
+ predictiveSelect("predictive-cycle-select",[],x=>x,x=>x,"Selecciona cultivo primero");
+ predictiveSelect("predictive-water-select",[],x=>x,x=>x,"Selecciona ciclo primero");
+ if(!municipality){
+  predictiveSelect("predictive-crop-select",[],x=>x,x=>x,"Selecciona municipio primero");
+  return;
+ }
+ try{
+  const result=await api("/api/v1/predictive/crop-catalog?municipality="+encodeURIComponent(municipality));
+  predictiveCohorts=result.cohorts||[];
+  const unique=[...new Map(predictiveCohorts.map(x=>[x.crop,x])).values()];
+  predictiveSelect("predictive-crop-select",unique,x=>x.crop,x=>x.crop,
+    unique.length?"Selecciona cultivo con rendimiento oficial":"Sin cultivos SIAP importados para este municipio");
+  populatePredictiveCycles();
+ }catch(error){
+  predictiveSelect("predictive-crop-select",[],x=>x,x=>x,"Catálogo SIAP no disponible");
+  notify("No se pudo cargar el catálogo SIAP: "+error.message,"error");
+ }
+}
 async function loadPredictiveMunicipalities(){
  try{
   const result=await api("/api/v1/predictive/municipalities");
@@ -125,6 +180,7 @@ async function loadPredictiveMunicipalities(){
    select.innerHTML='<option value="">Selecciona municipio</option>'+predictiveMunicipalities.map(x=>'<option value="'+esc(x.municipality)+'">'+esc(x.municipality)+' · '+esc(x.operationalZone)+'</option>').join("");
    if(predictiveMunicipalities.some(x=>x.municipality===old))select.value=old;
   }
+  if(select?.value)await loadPredictiveCropCatalog(select.value);
  }catch(error){notify("No se pudo cargar el catálogo territorial predictivo: "+error.message,"error");}
 }
 function renderPredictiveRuns(){
