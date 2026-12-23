@@ -69,7 +69,7 @@ export async function getNasaPowerHistory(client,{tenantId,location,startDate,en
       "VALUES($1,$2,'NASA_POWER_DAILY',$3,$4,$5::jsonb,$6,$7,$8) "+
       "ON CONFLICT(tenant_id,location_key,source_code,start_date,end_date) DO UPDATE SET "+
       "payload=EXCLUDED.payload,record_count=EXCLUDED.record_count,fetched_at=EXCLUDED.fetched_at,expires_at=EXCLUDED.expires_at RETURNING fetched_at,expires_at,record_count",
-      [tenantId,locationKey,startDate,endDate,JSON.stringify(payload),result.recordCount,result.fetchedAt,cacheExpiresAt()]
+      [tenantId,locationKey,startDate,endDate,JSON.stringify(payload),records.length,payload.fetchedAt,cacheExpiresAt()]
     );
     return {...payload,cache:{hit:false,fetchedAt:rows[0].fetched_at,expiresAt:rows[0].expires_at}};
   } catch (error) {
