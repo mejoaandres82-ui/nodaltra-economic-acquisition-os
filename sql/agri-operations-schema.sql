@@ -117,7 +117,8 @@ CREATE TABLE IF NOT EXISTS harvest_events (
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT,
-  CHECK (saleable_quantity + rejected_quantity + lost_quantity <= gross_quantity)
+  UNIQUE (tenant_id,id),
+  CHECK (saleable_quantity + rejected_quantity + lost_quantity = gross_quantity)
 );
 
 CREATE TABLE IF NOT EXISTS loss_incidents (
@@ -134,6 +135,8 @@ CREATE TABLE IF NOT EXISTS loss_incidents (
   estimated_value_lost_mxn numeric(14,2) CHECK (estimated_value_lost_mxn IS NULL OR estimated_value_lost_mxn >= 0),
   disposition text NOT NULL DEFAULT 'unknown'
     CHECK (disposition IN ('unknown','discarded','composted','animal_feed','processed','donated','discounted_sale','recovered')),
+  inventory_impact text NOT NULL DEFAULT 'not_on_hand'
+    CHECK (inventory_impact IN ('not_on_hand','on_hand')),
   evidence_url text,
   corrective_action text,
   actor_user_id uuid,
@@ -378,7 +381,7 @@ CREATE TABLE IF NOT EXISTS commercial_settlements (
 
 CREATE TABLE IF NOT EXISTS source_import_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL,
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
   source_code text NOT NULL,
   source_url text NOT NULL,
   dataset_name text NOT NULL,
