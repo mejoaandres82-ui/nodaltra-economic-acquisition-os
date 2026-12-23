@@ -354,14 +354,11 @@ export async function listMarketplaceMatches(client, tenantId) {
 
 export async function createMarketplaceOrder(client, input, buyerTenantId, userId, role) {
   requireWriter(role);
-  const publicOfferId = input.publicOfferId ? requiredId(input.publicOfferId,"publicOfferId") : null;
-  const offerId = input.offerId ? requiredId(input.offerId,"offerId") : null;
-  if (!publicOfferId && !offerId) throw new Error("publicOfferId or offerId is required.");
+  const publicOfferId = requiredId(input.publicOfferId,"publicOfferId");
   const quantity = positive(input.quantity,"quantity");
   const listingResult = await client.query(
-    "SELECT * FROM public_marketplace_offers WHERE publication_status='published' AND available_quantity >= $1 " +
-    "AND (($2::uuid IS NOT NULL AND id=$2) OR ($3::uuid IS NOT NULL AND offer_id=$3)) LIMIT 1",
-    [quantity, publicOfferId, offerId]
+    "SELECT * FROM public_marketplace_offers WHERE id=$1 AND publication_status='published' AND available_quantity >= $2 LIMIT 1",
+    [publicOfferId,quantity]
   );
   const listing = listingResult.rows[0];
   if (!listing) throw new Error("Published seller offer is unavailable or has insufficient visible quantity.");
