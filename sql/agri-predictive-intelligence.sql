@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS predictive_weather_forecast_cache (
 -- A global row is safe because the payload contains only public weather data.
 -- Promote any earlier tenant-scoped cache rows into one shared point cache.
 ALTER TABLE predictive_weather_forecast_cache ALTER COLUMN tenant_id DROP NOT NULL;
+UPDATE predictive_weather_forecast_cache SET location_key=split_part(location_key,':',1)||':'||split_part(location_key,':',2);
 WITH ranked AS (
   SELECT id,row_number() OVER (
     PARTITION BY location_key,provider_code ORDER BY fetched_at DESC,id
