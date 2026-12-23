@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS predictive_model_runs (
   FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT
 );
 
+DROP TRIGGER IF EXISTS predictive_model_runs_append_only ON predictive_model_runs;
+CREATE TRIGGER predictive_model_runs_append_only
+BEFORE UPDATE OR DELETE ON predictive_model_runs
+FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_marketplace_event_mutation();
+
 CREATE INDEX IF NOT EXISTS predictive_climate_cache_lookup_idx
   ON predictive_climate_cache(tenant_id,location_key,source_code,end_date DESC,expires_at);
 CREATE INDEX IF NOT EXISTS predictive_runs_tenant_created_idx
