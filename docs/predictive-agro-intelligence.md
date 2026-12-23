@@ -28,6 +28,13 @@ The first implemented scope is **municipal agroclimatic screening for all 18 mun
 - FAO-56 ET0 uses daily mean relative humidity (RH2M) as an approximation where maximum/minimum relative humidity are unavailable. Do not use it as a farm irrigation prescription without local station and soil-water validation.
 - This model is a regional historical/reanalysis screening layer using a rolling 30-year reference window, not an official WMO 30-year climate normal, not a short-range weather forecast or parcel-level soil-moisture measurement.
 
+### Official dataset reconciliation
+
+- Only municipal crop records from SIAP_AGRICULTURA/SIACON enter this candidate. Livestock, national/state rows and non-crop observations are excluded.
+- Each execution records the imported dataset version, source URL, SHA-256 file hash and reference-year range for the official CSV files used.
+- Rows from the same reference year are consolidated to one annual observation only when their normalized yields agree within 0.5% (with a 1 kg/ha minimum tolerance). The model uses the median of equivalent duplicate values.
+- If the same year contains materially discordant yields, or multiple commodity codes/varieties are mixed, the model returns `insufficient_data` and lists the conflict/cohort metadata. It does not average source disagreements into a plausible-looking prediction.
+
 ### B. Municipal climate–yield model
 
 - Version: `ridge_regression_climate_yield_v1`
