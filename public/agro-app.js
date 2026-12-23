@@ -59,6 +59,39 @@ function render(){
  table("market-rows",S.market,x=>'<tr><td>'+esc(x.commodity)+'</td><td>'+esc(x.source_code)+'</td><td>'+dt(x.observed_on)+'</td><td>'+fmt(x.price_typical_mxn)+" MXN</td><td>"+esc(x.unit)+'</td><td>'+esc(x.market_name||x.state||"—")+"</td></tr>");
  table("document-rows",S.documents,x=>'<tr><td>'+esc(label(x.document_type))+'</td><td>'+esc(x.entity_type)+'</td><td>'+esc(x.external_reference||"—")+'</td><td>'+dt(x.valid_until)+'</td><td>'+chip(x.verification_status)+'</td><td>'+(x.verification_status==="pending"?'<button class="table-action" data-review-document="'+esc(x.id)+'">Revisar</button>':"—")+"</td></tr>");
  const matches=$("match-rows");if(matches)matches.innerHTML=S.matches.length?S.matches.map(x=>'<div class="match-card"><div><strong>'+esc(x.buyer_name||"Comprador")+'</strong><small>'+fmt(x.availableQuantity)+" "+esc(x.unit)+" · "+fmt(x.matchScore,0)+"/100</small><small>"+(x.priceCheckRequired?"Precio pendiente":fmt(x.unitPriceMxn)+" MXN")+"</small></div><button class="table-action" data-create-order="'+esc(x.offerId)+'" data-buyer="'+esc(x.buyerId)+'" data-quantity="'+esc(x.requestedQuantity)+'">Solicitar orden</button></div>').join(""):'<div class="empty-state">Sin coincidencias. Se requieren ofertas publicadas y compradores verificados.</div>';
+
+ table("marketplace-public-offer-rows",S.publicOffers.filter(x=>!x.is_own),x=>'<tr><td>'+esc(x.producer_display_name)+'</td><td>'+esc(x.commodity)+'<small>'+esc(label(x.production_kind))+'</small></td><td>'+fmt(x.available_quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.quality_grade||x.minimum_quality,0)+'</td><td>'+fmt(x.unit_price_mxn)+' MXN / '+esc(x.unit)+'</td><td>'+esc(x.municipality||"—")+', '+esc(x.state||"—")+'</td></tr>',"No hay ofertas externas publicadas.");
+ table("marketplace-public-demand-rows",S.publicDemands.filter(x=>x.tenant_id!==tenant?.id),x=>'<tr><td>'+esc(x.buyer_display_name)+'</td><td>'+esc(x.commodity)+'<small>'+esc(label(x.production_kind))+'</small></td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.minimum_quality,0)+'</td><td>'+fmt(x.target_price_mxn)+' MXN</td><td>'+esc(x.destination_municipality)+', '+esc(x.destination_state)+'</td></tr>',"No hay demanda externa publicada.");
+ const networkMatches=$("marketplace-match-rows");
+ if(networkMatches){
+  const buyerSide=Array.isArray(S.crossMatches?.buyerSide)?S.crossMatches.buyerSide:[];
+  const sellerSide=Array.isArray(S.crossMatches?.sellerSide)?S.crossMatches.sellerSide:[];
+  const buyerCards=buyerSide.map(x=>'<div class="match-card"><div><strong>Comprar · '+esc(x.commodity||"Producto")+'</strong><small>'+esc(x.producerDisplayName||"Productor")+' · '+fmt(x.requestedQuantity)+' '+esc(x.unit)+'</small><small>'+esc(x.municipality||"")+', '+esc(x.state||"")+' · '+(x.priceCheckRequired?"Precio por confirmar":fmt(x.unitPriceMxn)+' MXN / '+esc(x.unit))+'</small></div><button class="table-action" data-market-match-order="'+esc(x.publicOfferId)+'" data-market-match-buyer="'+esc(x.buyerId)+'" data-market-match-requirement="'+esc(x.requirementId||"")+'" data-market-match-quantity="'+esc(x.requestedQuantity)+'">Solicitar compra</button></div>').join("");
+  const sellerCards=sellerSide.map(x=>'<div class="match-card"><div><strong>Vender · '+esc(x.commodity||"Producto")+'</strong><small>Tu oferta · '+fmt(x.requestedQuantity)+' '+esc(x.unit)+'</small><small>Demanda de '+esc(x.buyerName||"otra empresa")+' · '+(x.priceCheckRequired?"Precio por confirmar":"Precio dentro del objetivo")+'</small></div><span class="chip">El comprador inicia</span></div>').join("");
+  networkMatches.innerHTML=(buyerCards||sellerCards)?buyerCards+sellerCards:'<div class="empty-state">Sin coincidencias externas. Publica una oferta o demanda y mantén verificadas las contrapartes.</div>';
+ }
+ table("marketplace-order-rows",S.crossOrders,x=>{
+  const party=x.is_seller?"Vendedor":"Comprador";
+  let action="—";
+  if(x.is_seller&&x.status==="requested")action='<button class="table-action" data-market-order-accept="'+esc(x.id)+'">Aceptar y reservar</button>';
+  else if(x.is_buyer&&x.status==="accepted")action='<button class="table-action" data-market-order-confirm="'+esc(x.id)+'">Confirmar orden</button>';
+  else if(x.is_buyer&&x.status==="requested")action='<button class="table-action" data-market-order-cancel="'+esc(x.id)+'">Cancelar</button>';
+  else if(x.is_seller&&["accepted","confirmed"].includes(x.status))action='<button class="table-action" data-market-order-cancel="'+esc(x.id)+'">Cancelar</button>';
+  else if(x.is_buyer&&x.status==="cancelled"&&x.cancellation_initiated_by==="seller"&&!x.cancellation_acknowledged_at)action='<button class="table-action" data-market-order-ack-cancel="'+esc(x.id)+'">Acusar cancelación</button>';
+  else if(x.is_buyer&&["accepted","confirmed","in_transit"].includes(x.status))action='<button class="table-action" data-market-order-dispute="'+esc(x.id)+'">Abrir disputa</button>';
+  return '<tr><td>'+party+'<small>'+esc(x.is_seller?x.buyer_display_name:x.seller_display_name)+'</small></td><td>'+esc(x.commodity)+'</td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.unit_price_mxn)+' MXN</td><td>'+chip(x.status)+'</td><td>'+action+'</td></tr>';
+ },"Todavía no existen órdenes entre empresas.");
+ table("marketplace-shipment-rows",S.crossShipments,x=>{
+  const party=x.is_seller?"Vendedor":"Comprador";
+  const reconcile=x.is_seller&&x.order_status==="in_transit"&&x.receipt_disposition==="accepted"&&x.status!=="delivered"
+   ?'<button class="table-action" data-market-reconcile="'+esc(x.id)+'">Conciliar inventario</button>':"—";
+  return '<tr><td>'+esc(x.commodity)+'<small>'+esc(x.id.slice(0,8))+'</small></td><td>'+party+'</td><td>'+chip(x.status)+'</td><td>'+dt(x.estimated_arrival_at)+'</td><td>'+(x.cold_chain_required?"Requerida":"No")+'</td><td>'+reconcile+'</td></tr>';
+ },"Sin embarques multiempresa.");
+ table("marketplace-settlement-rows",S.crossSettlements,x=>{
+  const party=x.is_seller?"Vendedor":"Comprador";
+  return '<tr><td>'+esc(x.commodity||"Orden")+'<small>'+esc(x.id.slice(0,8))+'</small></td><td>'+party+'</td><td>'+fmt(x.gross_amount_mxn)+' MXN</td><td>'+fmt(x.paid_amount_mxn||0)+' MXN</td><td>'+fmt(x.net_amount_mxn)+' MXN</td><td>'+chip(x.status)+'</td></tr>';
+ },"Sin liquidaciones multiempresa.");
+
  const alert=$("overview-alerts");if(alert)alert.innerHTML=S.lossAlerts.length?S.lossAlerts.slice(0,5).map(x=>'<div class="alert-row"><div><strong>'+esc(x.commodity)+" · "+esc(x.lot_code)+'</strong><small>'+esc(x.producer_name)+" · "+fmt(x.exposed_quantity)+'</small></div>'+chip(x.risk_level)+'</div>').join(""):'<div class="empty-state">No hay alertas de riesgo alto registradas. Esto no significa riesgo cero.</div>';
  const src=$("overview-sources");if(src)src.innerHTML=[["SIAP","Histórico anual · no inventario actual"],["SNIIM","Referencia mayorista · no cotización productor"],["INEGI","Inflación · requiere token e IDs"],["Productor / comprador","Cotización directa con evidencia"]].map(x=>'<div class="source-item"><span class="source-indicator"></span><div><strong>'+esc(x[0])+'</strong><small>'+esc(x[1])+"</small></div></div>").join("");
  const d=S.dashboard||{};$("metric-producers").textContent=fmt(d.producers,0);$("metric-lots").textContent=fmt(d.activeLots,0);$("metric-volume").textContent=fmt(d.availableQuantity);$("metric-buyers").textContent=fmt(d.buyers,0);$("metric-offers").textContent=fmt(d.publishedOffers,0);$("metric-orders").textContent=fmt(d.openOrders,0);$("metric-shipments").textContent=fmt(d.activeShipments,0);$("metric-risk").textContent=fmt(d.highRiskLotsRecent,0);
@@ -131,6 +164,9 @@ document.addEventListener("click",async e=>{
     await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderCancel,{method:"PATCH",body:JSON.stringify({status:"cancelled"})});notify("Orden cancelada.");await loadAll();
   } else if(b.dataset.marketOrderAckCancel){
     await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderAckCancel+"/acknowledge-cancellation",{method:"POST",body:"{}"});notify("Cancelación acusada y requerimiento liberado.");await loadAll();
+  } else if(b.dataset.marketOrderDispute){
+    if(!confirm("¿Confirmas abrir una disputa para esta orden? La orden quedará bloqueada para conciliación normal."))return;
+    await api("/api/v1/marketplace/orders/"+b.dataset.marketOrderDispute,{method:"PATCH",body:JSON.stringify({status:"disputed"})});notify("Disputa abierta; se requiere revisión bilateral.");await loadAll();
   } else if(b.dataset.marketReconcile){
     if(!confirm("¿Comprobaste el acuse de entrega del comprador y la calidad aceptada? Se descontará el inventario reservado."))return;
     await api("/api/v1/marketplace/shipments/"+b.dataset.marketReconcile+"/reconcile-delivery",{method:"POST",body:"{}"});notify("Recepción conciliada e inventario actualizado.");await loadAll();
