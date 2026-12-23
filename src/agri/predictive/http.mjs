@@ -51,7 +51,7 @@ async function localYieldBaseline(client,{tenantId,season}) {
 
 export async function handlePredictiveApi({method,path,url,client,identity,readBody,req,send,res}) {
   if (method==="GET" && path==="/api/v1/predictive/municipalities") {
-    return send(res,200,{municipalities,coordinateDisclaimer:"Coordenadas de cabeceras municipales según INEGI; no son centroides de polígonos ni coordenadas de parcelas."});
+    return send(res,200,{municipalities,coordinateDisclaimer:"Referencias operativas de cabeceras municipales cargadas por NODALTRA; no son centroides oficiales de polígonos ni coordenadas de parcelas. Los predios con GPS registrado usan su propio punto."});
   }
 
   if (method==="GET" && path==="/api/v1/predictive/crop-catalog") {
