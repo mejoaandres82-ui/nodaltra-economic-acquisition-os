@@ -1205,3 +1205,46 @@ BEGIN
   RETURN NEW;
 END $$;
 
+
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_settlement_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE paid numeric(14,2);
+DECLARE actor uuid := nodaltra_current_tenant_id();
+BEGIN
+  IF NEW.marketplace_order_id IS DISTINCT FROM OLD.marketplace_order_id
+     OR NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.gross_amount_mxn IS DISTINCT FROM OLD.gross_amount_mxn
+     OR NEW.deductions_mxn IS DISTINCT FROM OLD.deductions_mxn
+     OR NEW.logistics_amount_mxn IS DISTINCT FROM OLD.logistics_amount_mxn
+     OR NEW.net_amount_mxn IS DISTINCT FROM OLD.net_amount_mxn THEN
+    RAISE EXCEPTION 'Marketplace settlement amounts and parties are immutable.';
+  END IF;
+  IF actor=OLD.seller_tenant_id THEN
+    RAISE EXCEPTION 'Seller cannot mark buyer payments as received; payment status is derived from buyer-side payment records.';
+  END IF;
+  IF actor IS DISTINCT FROM OLD.buyer_tenant_id THEN
+    RAISE EXCEPTION 'Only the buyer may update settlement payment status.';
+  END IF;
+  SELECT COALESCE(SUM(amount_mxn),0)::numeric(14,2) INTO paid
+    FROM marketplace_settlement_payments
+    WHERE settlement_id=OLD.id AND status='confirmed';
+  IF NEW.status='paid' AND paid < OLD.net_amount_mxn-0.005 THEN
+    RAISE EXCEPTION 'Settlement cannot be marked paid before confirmed payments cover the net amount.';
+  END IF;
+  IF NEW.status='partially_paid' AND (paid <= 0 OR paid >= OLD.net_amount_mxn-0.005) THEN
+    RAISE EXCEPTION 'Partially paid status must reflect a positive remaining balance.';
+  END IF;
+  IF NEW.status NOT IN ('paid','partially_paid') THEN
+    RAISE EXCEPTION 'Buyer payment action can only mark a settlement partially_paid or paid.';
+  END IF;
+  IF NEW.status='paid' AND NEW.settled_at IS NULL THEN
+    RAISE EXCEPTION 'A paid settlement must have settled_at.';
+  END IF;
+  IF NEW.status='partially_paid' AND NEW.settled_at IS NOT NULL THEN
+    RAISE EXCEPTION 'A partially paid settlement cannot have settled_at.';
+  END IF;
+  RETURN NEW;
+END $$;
+
