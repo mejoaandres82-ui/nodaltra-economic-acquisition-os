@@ -748,8 +748,11 @@ export async function recordMarketplaceSettlementPayment(client, input, tenantId
 
 export async function listMarketplaceSettlements(client, tenantId) {
   const { rows } = await client.query(
-    "SELECT s.*,(SELECT COALESCE(SUM(p.amount_mxn),0)::numeric(14,2) FROM marketplace_settlement_payments p " +
+    "SELECT s.*,(s.seller_tenant_id=$1) AS is_seller,(s.buyer_tenant_id=$1) AS is_buyer," +
+    "(SELECT COALESCE(SUM(p.amount_mxn),0)::numeric(14,2) FROM marketplace_settlement_payments p " +
     "WHERE p.settlement_id=s.id AND p.status='confirmed') AS total_confirmed_mxn," +
+    "(SELECT COALESCE(SUM(p.amount_mxn),0)::numeric(14,2) FROM marketplace_settlement_payments p " +
+    "WHERE p.settlement_id=s.id AND p.status='confirmed') AS paid_amount_mxn," +
     "(SELECT COALESCE(jsonb_agg(p ORDER BY p.paid_at),'[]'::jsonb) FROM marketplace_settlement_payments p WHERE p.settlement_id=s.id) AS payments " +
     "FROM marketplace_settlements s WHERE s.seller_tenant_id=$1 OR s.buyer_tenant_id=$1 ORDER BY s.created_at DESC LIMIT 250",
     [tenantId]
