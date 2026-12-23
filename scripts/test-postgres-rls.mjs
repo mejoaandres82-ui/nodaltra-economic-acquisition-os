@@ -376,10 +376,10 @@ try {
     assert.equal(climate.rowCount,1,"Seller tenant must create its own climate cache.");
     const weather=await client.query(
       "INSERT INTO predictive_weather_forecast_cache(tenant_id,location_key,provider_code,latitude,longitude,elevation_m,fetched_at,expires_at,payload) "+
-      "VALUES(NULL,'20.5934:-100.3899:1832','MET_NORWAY_LOCATIONFORECAST_2',20.5934,-100.3899,1832,now(),now()+interval '4 hours',$1::jsonb) RETURNING id",
+      "VALUES(NULL,'20.5934:-100.3899','MET_NORWAY_LOCATIONFORECAST_2',20.5934,-100.3899,1832,now(),now()+interval '4 hours',$1::jsonb) RETURNING id",
       [JSON.stringify({provider:"MET_NORWAY_LOCATIONFORECAST_2",test:true})]
     );
-    assert.equal(weather.rowCount,1,"Seller tenant must cache its own short-range weather forecast.");
+    assert.equal(weather.rowCount,1,"The shared public cache must store the weather forecast point.");
     const run=await client.query(
       "INSERT INTO predictive_model_runs(tenant_id,model_family,model_version,geography_type,municipality,crop,status,output,source_refs,created_by) "+
       "VALUES($1,'agroclimatic_screening_fao56','qro-climate-screen-v1','municipality','Colón','Maíz','exploratory_regional',$2::jsonb,'[]'::jsonb,$3) RETURNING id",
