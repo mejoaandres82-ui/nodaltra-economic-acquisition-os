@@ -6,9 +6,12 @@ const schemaFiles = [
   "../sql/agri-saas-schema.sql",
   "../sql/agri-operations-schema.sql"
 ];
-const migrationUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+const isProduction = process.env.NODE_ENV === "production";
+const migrationUrl = process.env.MIGRATION_DATABASE_URL || (!isProduction ? process.env.DATABASE_URL : "");
 if (!migrationUrl) {
-  throw new Error("MIGRATION_DATABASE_URL (or DATABASE_URL for local CI) is required to run migrations.");
+  throw new Error(isProduction
+    ? "MIGRATION_DATABASE_URL is required in production; runtime DATABASE_URL fallback is disabled."
+    : "MIGRATION_DATABASE_URL (or DATABASE_URL for local development/CI) is required to run migrations.");
 }
 
 const client = new pg.Client({
