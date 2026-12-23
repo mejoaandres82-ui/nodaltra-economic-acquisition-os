@@ -172,6 +172,8 @@ CREATE TABLE IF NOT EXISTS buyer_requirements (
   commodity text NOT NULL,
   production_kind text NOT NULL CHECK (production_kind IN ('crop','livestock','animal_product')),
   quantity numeric(14,3) NOT NULL CHECK (quantity > 0),
+  reserved_quantity numeric(14,3) NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0),
+  fulfilled_quantity numeric(14,3) NOT NULL DEFAULT 0 CHECK (fulfilled_quantity >= 0),
   unit text NOT NULL CHECK (unit IN ('kg','ton','piece','head','liter','box','crate','dozen','hive')),
   minimum_quality smallint CHECK (minimum_quality IS NULL OR minimum_quality BETWEEN 1 AND 5),
   target_price_mxn numeric(14,2) CHECK (target_price_mxn IS NULL OR target_price_mxn >= 0),
@@ -183,7 +185,8 @@ CREATE TABLE IF NOT EXISTS buyer_requirements (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,buyer_id) REFERENCES buyers(tenant_id,id) ON DELETE RESTRICT,
-  CHECK (needed_until IS NULL OR needed_from IS NULL OR needed_until >= needed_from)
+  CHECK (needed_until IS NULL OR needed_from IS NULL OR needed_until >= needed_from),
+  CHECK (reserved_quantity + fulfilled_quantity <= quantity)
 );
 
 CREATE TABLE IF NOT EXISTS offers (
