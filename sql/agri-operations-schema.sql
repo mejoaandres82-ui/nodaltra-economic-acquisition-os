@@ -414,14 +414,79 @@ CREATE INDEX IF NOT EXISTS carriers_tenant_status_idx ON carrier_profiles(tenant
 CREATE INDEX IF NOT EXISTS freight_quotes_tenant_status_idx ON freight_quotes(tenant_id,status,quote_valid_until);
 CREATE INDEX IF NOT EXISTS settlements_tenant_status_idx ON commercial_settlements(tenant_id,status,due_at);
 
-DO $$
+
+
+-- Official production statistics imported from SIAP with source lineage.
+CREATE TABLE IF NOT EXISTS official_production_statistics (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  source_code text NOT NULL CHECK (source_code IN ('SIAP_AGRICULTURA','SIAP_PECUARIO','SIACON')),
+  dataset_version text NOT NULL,
+  reference_year smallint NOT NULL CHECK (reference_year BETWEEN 1980 AND 2100),
+  geography_level text NOT NULL CHECK (geography_level IN ('national','state','municipality')),
+  state_code text,
+  state_name text,
+  municipality_code text,
+  municipality_name text,
+  commodity_code text,
+  commodity_name text NOT NULL,
+  variety_or_species text,
+  production_kind text NOT NULL CHECK (production_kind IN ('crop','livestock','animal_product')),
+  crop_cycle text,
+  water_modality text,
+  planted_area_ha numeric(16,4),
+  harvested_area_ha numeric(16,4),
+  damaged_area_ha numeric(16,4),
+  yield_value numeric(18,6),
+  yield_unit text,
+  production_volume numeric(18,6),
+  production_unit text,
+  producer_price_mxn numeric(18,6),
+  production_value_mxn numeric(20,2),
+  headcount numeric(18,3),
+  slaughter_count numeric(18,3),
+  raw_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  source_url text NOT NULL,
+  source_file_sha256 text NOT NULL,
+  imported_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (planted_area_ha IS NULL OR planted_area_ha >= 0),
+  CHECK (harvested_area_ha IS NULL OR harvested_area_ha >= 0),
+  CHECK (damaged_area_ha IS NULL OR damaged_area_ha >= 0),
+  CHECK (production_volume IS NULL OR production_volume >= 0),
+  CHECK (producer_price_mxn IS NULL OR producer_price_mxn >= 0),
+  UNIQUE (tenant_id,source_code,reference_year,geography_level,state_code,municipality_code,commodity_code,variety_or_species,crop_cycle,water_modality)
+);
+
+CREATE TABLE IF NOT EXISTS settlement_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  settlement_id uuid NOT NULL,
+  amount_mxn numeric(14,2) NOT NULL CHECK (amount_mxn > 0),
+  paid_at timestamptz NOT NULL DEFAULT now(),
+  payment_reference text,
+  payment_method text,
+  evidence_url text,
+  status text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('pending','confirmed','reversed','disputed')),
+  recorded_by uuid,
+  notes text,
+  FOREIGN KEY (tenant_id,settlement_id) REFERENCES commercial_settlements(tenant_id,id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS official_stats_lookup_idx
+  ON official_production_statistics(tenant_id,source_code,reference_year,geography_level,commodity_name);
+CREATE INDEX IF NOT EXISTS settlement_payments_time_idx
+  ON settlement_payments(tenant_id,settlement_id,paid_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS shipments_one_per_order_idx
+  ON shipments(tenant_id,order_id);
+
+DO $
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'field_seasons','field_observations','input_catalog','input_transactions','harvest_events',
     'loss_incidents','production_forecasts','quality_inspections','storage_assets','inventory_movements',
     'livestock_animals','livestock_health_events','livestock_movements','regulatory_documents',
-    'carrier_profiles','freight_quotes','commercial_settlements','source_import_runs'
+    'carrier_profiles','freight_quotes','commercial_settlements','source_import_runs','official_production_statistics','settlement_payments'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
