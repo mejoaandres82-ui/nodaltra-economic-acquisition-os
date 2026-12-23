@@ -59,8 +59,12 @@ export function verifyAccessToken(token, secret) {
 }
 
 export function requestIdentity(req, secret) {
-  const match = String(req.headers.authorization ?? "").match(/^Bearer\s+(.+)$/i);
-  return match ? verifyAccessToken(match[1],secret) : null;
+  const bearer = String(req.headers.authorization ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
+  const cookieHeader = String(req.headers.cookie ?? "");
+  const cookie = cookieHeader.split(";").map(x=>x.trim()).find(x=>x.startsWith("nodaltra_access="));
+  const cookieToken = cookie ? cookie.slice("nodaltra_access=".length) : null;
+  const token = bearer || cookieToken;
+  return token ? verifyAccessToken(token,secret) : null;
 }
 
 export function verifyBootstrapSecret(provided, expected) {
