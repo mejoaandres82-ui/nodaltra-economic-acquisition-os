@@ -263,7 +263,7 @@ try {
     assert.equal(inserted.rowCount,1);
     const duplicate=await insertEvent();
     assert.equal(duplicate.rowCount,0,"Outbox source keys must be idempotent within a tenant.");
-    const visible=await client.query("SELECT id FROM accounting_export_outbox WHERE tenant_id=$1",[connectionTenant]);
+    const visible=await client.query("SELECT id FROM accounting_export_outbox WHERE tenant_id=$1 AND source_event_key=$2",[connectionTenant,eventInput[1]]);
     assert.equal(visible.rowCount,1);
   });
   await tenantTransaction(buyer.id,async()=>{
