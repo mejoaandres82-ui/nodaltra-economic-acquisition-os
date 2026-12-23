@@ -142,7 +142,7 @@ export function matchSupplyToDemand(lots, requirements) {
       Number(lot.reservedQuantity ?? lot.reserved_quantity ?? 0);
     if (available <= 0) continue;
     for (const req of requirements) {
-      if (String(lot.commodity).toLocaleLowerCase("es-MX") !== String(req.commodity).toLocaleLowerCase("es-MX")) continue;
+      if (String(lot.commodity).trim().toLocaleLowerCase("es-MX") !== String(req.commodity).trim().toLocaleLowerCase("es-MX")) continue;
       if ((lot.productionKind ?? lot.production_kind) !== (req.productionKind ?? req.production_kind)) continue;
       const lotUnit = lot.unit;
       const reqUnit = req.unit;
@@ -158,9 +158,27 @@ export function matchSupplyToDemand(lots, requirements) {
       const price = Number(lot.unitPriceMxn ?? lot.unit_price_mxn ?? NaN);
       const target = Number(req.targetPriceMxn ?? req.target_price_mxn ?? NaN);
       if (Number.isFinite(target) && Number.isFinite(price) && price > target) continue;
-      const score = clamp(60 + (grade && minGrade ? Math.min(20,(grade-minGrade)*5) : 0) +
-        (Number.isFinite(target) && Number.isFinite(price) ? 10 : 0),0,100);
-      matches.push({ lotId:lot.id, requirementId:req.id, availableQuantity:available, unit:lotUnit, matchScore:score });
+      const offerFrom=lot.availableFrom ?? lot.available_from;
+      const offerUntil=lot.availableUntil ?? lot.available_until;
+      const neededFrom=req.neededFrom ?? req.needed_from;
+      const neededUntil=req.neededUntil ?? req.needed_until;
+      if (offerUntil && neededFrom && new Date(offerUntil)<new Date(neededFrom)) continue;
+      if (offerFrom && neededUntil && new Date(offerFrom)>new Date(neededUntil)) continue;
+      const dateWindowKnown=Boolean(offerFrom||offerUntil) && Boolean(neededFrom||neededUntil);
+      const priceKnown=Number.isFinite(price);
+      const locationMatch=Boolean(
+        lot.state && req.destinationState && String(lot.state).toLowerCase()===String(req.destinationState).toLowerCase()
+      );
+      const score = clamp(55 + (grade && minGrade ? Math.min(20,(grade-minGrade)*5) : 0) +
+        (priceKnown && Number.isFinite(target) ? 10 : 0) + (dateWindowKnown ? 5 : 0) + (locationMatch ? 5 : 0),0,100);
+      matches.push({
+        lotId:lot.id,offerId:lot.offerId ?? lot.offer_id ?? null,
+        requirementId:req.id,buyerId:req.buyerId ?? req.buyer_id ?? null,
+        buyerName:req.buyerName ?? req.buyer_name ?? null,
+        availableQuantity:available,requestedQuantity:Number(req.quantity),unit:lotUnit,
+        unitPriceMxn:priceKnown?price:null,priceCheckRequired:!priceKnown,
+        dateWindowKnown,locationMatch,matchScore:score
+      });
     }
   }
   return matches.sort((a,b)=>b.matchScore-a.matchScore);
