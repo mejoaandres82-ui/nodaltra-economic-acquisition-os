@@ -1,7 +1,7 @@
 import {
   publishMarketplaceOffer, withdrawMarketplaceOffer, publishMarketplaceDemand, withdrawMarketplaceDemand,
   listMarketplaceOffers, listMarketplaceDemands, createMarketplaceOrder, listMarketplaceOrders,
-  transitionMarketplaceOrder, createMarketplaceShipment, listMarketplaceShipments,
+  transitionMarketplaceOrder, acknowledgeMarketplaceCancellation, createMarketplaceShipment, listMarketplaceShipments,
   recordMarketplaceShipmentEvent, reconcileMarketplaceDelivery,
   createMarketplaceSettlement, recordMarketplaceSettlementPayment, listMarketplaceSettlements
 } from "./marketplace.mjs";
@@ -55,6 +55,10 @@ export async function handleMarketplaceApi({method,path,url,client,identity,read
     return send(res,200,{demand:await withdrawMarketplaceDemand(client,withdrawDemand[1],identity.tenantId,identity.userId,identity.role)});
   }
 
+  if(method==="GET" && path==="/api/v1/marketplace/matches") {
+    return send(res,200,{matches:await listMarketplaceMatches(client,identity.tenantId)});
+  }
+
   if(method==="GET" && path==="/api/v1/marketplace/orders") {
     return send(res,200,{orders:await listMarketplaceOrders(client,identity.tenantId,{
       status:url.searchParams.get("status")||undefined,
@@ -67,6 +71,14 @@ export async function handleMarketplaceApi({method,path,url,client,identity,read
     const order=await createMarketplaceOrder(client,input,identity.tenantId,identity.userId,identity.role);
     return send(res,201,{order});
   }
+  const acknowledgeCancel=path.match(/^\/api\/v1\/marketplace\/orders\/([0-9a-f-]+)\/acknowledge-cancellation$/);
+  if(method==="POST" && acknowledgeCancel) {
+    if(!allow(identity,send,res))return true;
+    if(!uuid.test(acknowledgeCancel[1]))return bad(send,res,400,"Invalid marketplace order ID."),true;
+    const order=await acknowledgeMarketplaceCancellation(client,acknowledgeCancel[1],identity.tenantId,identity.userId,identity.role);
+    return send(res,200,{order});
+  }
+
   const orderTransition=path.match(/^\/api\/v1\/marketplace\/orders\/([0-9a-f-]+)$/);
   if(method==="PATCH" && orderTransition) {
     if(!allow(identity,send,res))return true;
