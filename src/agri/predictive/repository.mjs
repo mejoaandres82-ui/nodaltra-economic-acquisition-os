@@ -102,6 +102,28 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
   return rows;
 }
 
+export async function getPublishedDemandSignals(client,{municipality=null,crop=null,limit=30}={}) {
+  const safeLimit=Math.max(1,Math.min(100,Number.parseInt(limit,10)||30));
+  const cropAliases=crop?officialCropAliases(crop):null;
+  const {rows}=await client.query(
+    "SELECT commodity,production_kind,unit,destination_municipality, "+
+    "SUM(quantity)::numeric(16,3) AS requested_quantity,COUNT(*)::integer AS requirement_count, "+
+    "COUNT(DISTINCT tenant_id)::integer AS buyer_workspace_count, "+
+    "MIN(target_price_mxn)::numeric(14,2) AS target_price_min_mxn, "+
+    "MAX(target_price_mxn)::numeric(14,2) AS target_price_max_mxn, "+
+    "MIN(needed_from) AS first_needed_from,MAX(needed_until) AS last_needed_until "+
+    "FROM public_marketplace_demands WHERE publication_status='published' "+
+    "AND lower(translate(destination_state,'áéíóúüñ','aeiouun'))='queretaro' "+
+    "AND (needed_until IS NULL OR needed_until>=current_date) "+
+    "AND ($1::text IS NULL OR lower(translate(destination_municipality,'áéíóúüñ','aeiouun'))=lower(translate($1,'áéíóúüñ','aeiouun'))) "+
+    "AND ($2::text[] IS NULL OR lower(translate(commodity,'áéíóúüñ','aeiouun'))=ANY($2::text[])) "+
+    "GROUP BY commodity,production_kind,unit,destination_municipality "+
+    "ORDER BY SUM(quantity) DESC,COUNT(*) DESC LIMIT $3",
+    [municipality,cropAliases,safeLimit]
+  );
+  return rows;
+}
+
 export async function savePredictiveRun(client,{tenantId,identity,model,municipality,geographyType="municipality",siteId=null,seasonId=null,crop=null}) {
   const sourceRefs=model.sourceRefs||[];
   const {rows}=await client.query(
