@@ -33,6 +33,7 @@ The first deployed scope is **municipal agroclimatic screening for all 18 munici
 - Version: `ridge_regression_climate_yield_v1`
 - Candidate features: growing-season precipitation, FAO-56 reference ET0, base-10 growing-degree-days and hot-day count.
 - Yield source: imported municipal SIAP/ SIACON observations, with units explicitly normalised from kg/ha or t/ha.
+- SIAP rows must belong to one homogeneous cohort: exactly one crop cycle and one water modality. Mixed or missing cycle/modality values block model training; the UI lets the operator select a crop cycle and temporal/irrigated modality, and a selected field season is checked for consistency.
 - Minimum sample gate: 20 valid rows and at least 12 distinct reference years.
 - Validation: oldest 80% of calendar years for training; latest 20% for holdout. Rows from one year are never split across train and test.
 - Promotion gate: MAE must improve at least 10% over a training-set median baseline, holdout R² must be positive, and absolute mean bias must not exceed 20%.
@@ -73,7 +74,9 @@ All endpoints below require the existing authenticated NODALTRA tenant session.
   ```json
   {
     "municipality": "San Juan del Río",
-    "crop": "Maíz"
+    "crop": "Maíz",
+    "cropCycle": "spring_summer",
+    "waterModality": "rainfed"
   }
   ```
 
