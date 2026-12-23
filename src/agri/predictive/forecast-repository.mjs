@@ -1,8 +1,11 @@
 import { fetchMetNoForecast } from "./metno-forecast.mjs";
-import { makeLocationKey } from "./repository.mjs";
 
 const FORECAST_CACHE_HOURS=4;
 const expiry=()=>new Date(Date.now()+FORECAST_CACHE_HOURS*3600000);
+const forecastLocationKey=location=>[
+  Number(Number(location.latitude).toFixed(4)).toFixed(4),
+  Number(Number(location.longitude).toFixed(4)).toFixed(4)
+].join(":");
 
 export async function getMetNoForecastCached(client,{
   tenantId,location,contactEmail,fetchImpl=fetch,now=new Date()
@@ -14,7 +17,7 @@ export async function getMetNoForecastCached(client,{
       reason:"Configura METNO_CONTACT_EMAIL con un correo corporativo monitoreado para habilitar el pronóstico y cumplir los términos del proveedor."
     };
   }
-  const locationKey=makeLocationKey(location);
+  const locationKey=forecastLocationKey(location);
   const cached=await client.query(
     "SELECT payload,fetched_at,expires_at,model_updated_at FROM predictive_weather_forecast_cache "+
     "WHERE location_key=$1 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2' LIMIT 1",
