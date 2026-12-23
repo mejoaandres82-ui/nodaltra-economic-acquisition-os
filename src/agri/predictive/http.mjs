@@ -3,7 +3,7 @@ import {
   buildRegionalClimateProfile, validateRegionalYieldModel
 } from "./models.mjs";
 import {
-  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,
+  getClimateWindow,getNasaPowerHistory,getOfficialMunicipalYields,getPublishedDemandSignals,
   savePredictiveRun,listPredictiveRuns
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
@@ -129,6 +129,37 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
         warning:"El histórico de la empresa se mantiene separado de las estadísticas SIAP; no se mezclan ambos niveles de observación."
       };
     }
+    const marketDemandSignals=await getPublishedDemandSignals(client,{
+      municipality:location.municipality,crop,limit:30
+    });
+    model.marketDemandSignals={
+      asOfDate:new Date().toISOString(),
+      scope:"published_active_b2b_demands_for_queretaro_municipality",
+      count:marketDemandSignals.length,
+      signals:marketDemandSignals,
+      caveat:"Snapshot of published and unexpired marketplace requirements only. Not total market demand, historical trend or a forecast; price fields are buyer target-price ranges, not completed transaction prices."
+    };
+    const demandRequirementCount=marketDemandSignals.reduce((sum,row)=>sum+Number(row.requirement_count||0),0);
+    const demandWorkspaceCount=marketDemandSignals.reduce((sum,row)=>sum+Number(row.buyer_workspace_count||0),0);
+    const demandProducts=[...new Set(marketDemandSignals.map(row=>row.commodity))].slice(0,5);
+    model.recommendations.push({
+      id:"published_buyer_demand",
+      title:"Contrastar la siembra con requerimientos B2B vigentes",
+      priority:marketDemandSignals.length?"high":"medium",
+      type:"commercial_demand",
+      status:marketDemandSignals.length?"evidence_available":"no_published_signal",
+      observation:marketDemandSignals.length
+        ?"Hay "+demandRequirementCount+" requerimientos publicados agrupados en "+marketDemandSignals.length+" combinaciones producto/unidad/destino, desde "+demandWorkspaceCount+" espacios compradores. Productos observados: "+demandProducts.join(", ")+"."
+        :"No hay requerimientos B2B publicados y vigentes para este municipio en el marketplace consultado. La ausencia de publicaciones no demuestra ausencia de demanda.",
+      action:"Antes de aumentar o cambiar superficie, validar con el comprador calidad, unidad, volumen, precio objetivo, destino y fecha; buscar compromisos repetibles y no sembrar sólo porque exista un requerimiento abierto.",
+      rationale:"La oferta planeada debe contrastarse con necesidades verificables de compra. Esta señal procede de requerimientos vigentes de la red NODALTRA; no se extrapola a demanda estatal total.",
+      evidence:["NODALTRA_PUBLIC_B2B_DEMAND"],
+      confidence:marketDemandSignals.length?"published_platform_snapshot":"no_published_signal"
+    });
+    model.sourceRefs.push({
+      code:"NODALTRA_PUBLIC_B2B_DEMAND",publisher:"NODALTRA B2B Marketplace",url:null,
+      use:"Requerimientos compradores publicados y vigentes agregados por producto, unidad y municipio de destino; snapshot, no tendencia histórica."
+    });
     model.dataProvenance={
       climateProvider:"NASA_POWER_DAILY",
       climateStartDate:climate.startDate,climateEndDate:climate.endDate,
