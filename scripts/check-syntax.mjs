@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import { resolve,relative } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const roots=["src","scripts","test","tests"];
+const roots=["src","scripts","test","tests","public"];
 const files=[];
 async function walk(path) {
   let entries;
@@ -12,7 +12,7 @@ async function walk(path) {
   for (const entry of entries) {
     const full=resolve(path,entry.name);
     if (entry.isDirectory()) await walk(full);
-    else if (entry.isFile()&&entry.name.endsWith(".mjs")) files.push(full);
+    else if (entry.isFile()&&(entry.name.endsWith(".mjs") || full===resolve("public/network-app.js"))) files.push(full);
   }
 }
 for (const root of roots) await walk(resolve(root));
