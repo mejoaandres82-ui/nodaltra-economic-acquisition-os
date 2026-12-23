@@ -158,9 +158,6 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
       shortRangeForecastStale:shortRangeForecast.cache?.stale===true
     };
     model.shortRangeForecast=shortRangeForecast;
-    if(siteCoordinates&&measuredSiteElevation===null){
-      model.dataQuality.push("El predio tiene coordenadas registradas, pero no altitud medida. ET0 usa la elevación de referencia de la cabecera municipal como proxy; registra la elevación del predio para mejorar la corrección de presión.");
-    }
     model.sourceRefs.push({
       code:"MET_NORWAY_LOCATIONFORECAST_2",
       publisher:"MET Norway",
