@@ -15,7 +15,7 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 7. Marketplace B2B: compradores verificados, requerimientos, ofertas, matching, pedidos, liquidaciones y pagos parciales.
 8. Logística: transportistas, cotizaciones, embarques, puntos de control, incidentes de temperatura y prueba de entrega.
 9. Inteligencia económica: SIAP (histórico de producción), SNIIM (referencias mayoristas), INEGI (contexto de inflación), cotizaciones reales de productores/compradores.
-10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.
+10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.\n11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, cinco recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.
 
 ## Estado funcional de esta rama
 
@@ -170,7 +170,7 @@ Ejecuta:
 
 El workflow de GitHub usa PostgreSQL 16, aplica las migraciones dos veces (idempotencia) y ejecuta las pruebas multi-tenant. Esto valida el esquema en CI; la base administrada de staging/producción, los secretos, backups y conectores externos siguen siendo configuración del entorno.
 
-## Integración NODALTRA Accountant
+## Predictive Agro Intelligence — Querétaro\n\nLa rama `feat/queretaro-predictive-agro-intelligence` agrega una capa de inteligencia productiva sin duplicar Network OS. Consulta `docs/predictive-agro-intelligence.md` para investigación, fuentes, límites, validaciones y contratos.\n\n- `GET /api/v1/predictive/municipalities`\n- `POST /api/v1/predictive/assess` con `{ "municipality": "San Juan del Río", "crop": "Maíz" }`\n- `GET /api/v1/predictive/runs`\n\nEl primer modelo usa datos diarios históricos NASA POWER (cierre mensual), ET0 de referencia FAO-56 y cinco recomendaciones regionales. La predicción municipal de rendimiento se bloquea hasta tener datos SIAP/ SIACON suficientes y superar el backtest cronológico. No se presenta como pronóstico meteorológico a futuro ni como predicción parcelaria.\n\n## Integración NODALTRA Accountant
 
 La rama incluye un puente opcional hacia NODALTRA Accountant. No comparte la base de datos ni la sesión de los dos SaaS: cada workspace Agro conserva una conexión independiente y una cola transaccional de eventos financieros.
 
