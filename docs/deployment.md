@@ -15,7 +15,7 @@ El servicio activo de esta rama es una aplicación Node.js 22+ con PostgreSQL. E
 
 **Migración (sólo tarea release/pre-deploy):**
 - `MIGRATION_DATABASE_URL`: conexión privilegiada temporal para crear/extender esquema, índices, funciones y políticas. Se usa por `npm run db:migrate`. No se debe compartir con el proceso web.
-- Si `MIGRATION_DATABASE_URL` no está definida, el migrador usa `DATABASE_URL`; esa alternativa está pensada para desarrollo local y CI, no para producción con rol de runtime limitado.
+- En desarrollo local y CI, si `MIGRATION_DATABASE_URL` no está definida, el migrador puede recurrir a `DATABASE_URL`. En `NODE_ENV=production` esa alternativa está bloqueada: `MIGRATION_DATABASE_URL` es obligatoria.
 
 **Opcionales:**
 - `SAAS_TENANT_REGISTRATION_SECRET`: habilita altas de nuevos workspaces. Si está vacío, el registro público permanece cerrado.
