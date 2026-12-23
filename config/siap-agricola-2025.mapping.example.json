@@ -1,0 +1,37 @@
+{
+  "sourceCode": "SIAP_AGRICULTURA",
+  "datasetVersion": "SIAP Cierre agrícola 2025",
+  "sourceUrl": "https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php",
+  "geography": "municipal",
+  "geographyLevel": "municipality",
+  "productionKind": "crop",
+  "delimiter": "auto",
+  "decimalSeparator": ".",
+  "thousandsSeparator": ",",
+  "columns": {
+    "referenceYear": "REPLACE_WITH_EXACT_HEADER_FROM_INSPECT_DATASET",
+    "geographyLevel": "",
+    "stateCode": "",
+    "stateName": "",
+    "municipalityCode": "",
+    "municipalityName": "",
+    "commodityCode": "",
+    "commodityName": "REPLACE_WITH_EXACT_HEADER_FROM_INSPECT_DATASET",
+    "varietyOrSpecies": "",
+    "cropCycle": "",
+    "waterModality": "",
+    "plantedAreaHa": "",
+    "harvestedAreaHa": "",
+    "damagedAreaHa": "",
+    "yieldValue": "",
+    "yieldUnit": "",
+    "productionVolume": "",
+    "productionUnit": "",
+    "producerPriceMxn": "",
+    "productionValueMxn": ""
+  },
+  "constants": {
+    "geographyLevel": "municipality",
+    "productionKind": "crop"
+  }
+}
