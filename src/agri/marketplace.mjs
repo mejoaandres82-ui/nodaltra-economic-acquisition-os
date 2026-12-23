@@ -424,10 +424,17 @@ export async function createMarketplaceOrder(client, input, buyerTenantId, userI
 
 export async function listMarketplaceOrders(client, tenantId, filters = {}) {
   const { rows } = await client.query(
-    "SELECT o.*,(o.seller_tenant_id=$1) AS is_seller,(o.buyer_tenant_id=$1) AS is_buyer," +
-    "(SELECT row_to_json(s) FROM marketplace_shipments s WHERE s.marketplace_order_id=o.id) AS shipment," +
-    "(SELECT row_to_json(z) FROM marketplace_settlements z WHERE z.marketplace_order_id=o.id) AS settlement," +
-    "(SELECT COALESCE(jsonb_agg(e ORDER BY e.occurred_at),'[]'::jsonb) FROM marketplace_order_events e WHERE e.marketplace_order_id=o.id) AS events " +
+    "SELECT o.id,o.seller_display_name,o.buyer_display_name,o.commodity,o.production_kind,o.quantity,o.unit," +
+    "o.unit_price_mxn,o.status,o.delivery_due_at,o.buyer_confirmed_at,o.inventory_reconciled_at," +
+    "o.cancellation_initiated_by,o.cancellation_acknowledged_at,o.created_at," +
+    "(o.seller_tenant_id=$1) AS is_seller,(o.buyer_tenant_id=$1) AS is_buyer," +
+    "(SELECT jsonb_build_object('id',s.id,'status',s.status,'carrierName',s.carrier_name," +
+    "'estimatedArrivalAt',s.estimated_arrival_at,'dispatchedAt',s.dispatched_at,'deliveredAt',s.delivered_at) " +
+    "FROM marketplace_shipments s WHERE s.marketplace_order_id=o.id) AS shipment," +
+    "(SELECT jsonb_build_object('id',z.id,'grossAmountMxn',z.gross_amount_mxn,'netAmountMxn',z.net_amount_mxn,'status',z.status) " +
+    "FROM marketplace_settlements z WHERE z.marketplace_order_id=o.id) AS settlement," +
+    "(SELECT COALESCE(jsonb_agg(jsonb_build_object('eventType',e.event_type,'payload',e.payload,'occurredAt',e.occurred_at) " +
+    "ORDER BY e.occurred_at),'[]'::jsonb) FROM marketplace_order_events e WHERE e.marketplace_order_id=o.id) AS events " +
     "FROM marketplace_orders o WHERE (o.seller_tenant_id=$1 OR o.buyer_tenant_id=$1) " +
     "AND ($2::text IS NULL OR o.status=$2) ORDER BY o.created_at DESC LIMIT $3",
     [tenantId,filters.status||null,limit(filters.limit,200)]
