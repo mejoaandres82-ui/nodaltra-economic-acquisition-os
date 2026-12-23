@@ -404,7 +404,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
       status:coverageSufficient?"evidence_available":"limited_evidence",
       observation:wettestMonth?"En la climatología de mayo–octubre, el mes con mayor precipitación media es "+wettestMonth.month+" ( "+wettestMonth.meanRainMm+" mm/mes ).":"No hay cobertura suficiente para identificar el periodo lluvioso.",
       action:"Usar la ventana lluviosa histórica como referencia y confirmar el establecimiento efectivo de humedad en el suelo antes de sembrar. No convertir una fecha promedio en una orden automática de siembra.",
-      rationale:"El calendario debe adaptarse a la variación interanual y al inicio real del temporal; la guía técnica de frijol de temporal de Querétaro condiciona las fechas al establecimiento de las lluvias.",
+      rationale:"La climatología local y los escenarios de aptitud del programa climático estatal justifican revisar la ventana productiva por municipio, pero la fecha efectiva depende de humedad disponible en el suelo, variedad y manejo.",
       evidence:["NASA_POWER_30Y_DAILY","QUERETARO_PEACCEQ_2021_2050"],
       confidence:coverageSufficient?"regional_climatology":"insufficient"
     },
