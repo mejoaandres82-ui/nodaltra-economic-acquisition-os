@@ -101,7 +101,7 @@ npm run check
 npm run test:postgres
 ```
 
-No API credentials are required for NASA POWER. MET Norway requires a monitored company contact email in `METNO_CONTACT_EMAIL`. The service needs outbound HTTPS access to NASA POWER and MET Norway, plus PostgreSQL write permission for the three new tenant-scoped cache/run tables.
+No API credentials are required for NASA POWER. MET Norway requires a monitored company contact email in `METNO_CONTACT_EMAIL`. The service needs outbound HTTPS access to NASA POWER and MET Norway, plus PostgreSQL write permission for the two tenant-private cache/run tables and the shared public forecast cache. The forecast cache contains public meteorological data only; the model-run ledger and NASA climate cache remain tenant-private.
 
 No Sentinel-2 time-series ingestion, SoilGrids raster extraction, SMN station assimilation, AquaCrop/DSSAT execution, crop-specific irrigation prescription or parcel-level yield predictor is claimed as implemented. Sentinel-2, SoilGrids and crop-water model execution remain next-stage adapters. MET Norway is the implemented short-range forecast provider; ECMWF ingestion is not currently implemented. The production model must not make agronomic prescriptions until local agronomists validate cultivar, planting-window, soil and water assumptions.
 
@@ -111,7 +111,7 @@ No Sentinel-2 time-series ingestion, SoilGrids raster extraction, SMN station as
 - Provider errors never create synthetic climate observations.
 - NASA missing-value sentinels are stored as null.
 - Cached climate observations carry provider URL, retrieval date and requested period.
-- Model runs, NASA climate cache and MET Norway forecast cache are tenant-isolated by PostgreSQL RLS.\n- Predictive model-run records are append-only; forecast/climate caches may refresh on their provider-specific TTL.
+- Model runs and NASA climate cache are tenant-isolated by PostgreSQL RLS. The MET Norway cache is deliberately shared public data, globally keyed by forecast point to enforce provider request limits across tenants.\n- Predictive model-run records are append-only; forecast/climate caches may refresh on their provider-specific TTL.
 - Six core agroclimatic recommendations are returned with evidence codes and actions. The HTTP assessment adds the live B2B demand signal and, when configured, the MET Norway forecast signal.
 - Model validation fails closed and omits projection when the sample or holdout gate fails.
 - Municipal, tenant farm-history and parcel-level observations remain separate data scopes.
