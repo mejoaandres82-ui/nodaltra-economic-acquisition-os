@@ -64,7 +64,26 @@ function officialCropAliases(value) {
   return [crop];
 }
 
-export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop}) {
+function normalizeDataLabel(value) {
+  return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+}
+function officialCycleAliases(value) {
+  if(!value)return null;
+  const cycle=normalizeDataLabel(value);
+  if(["spring_summer","primavera-verano","primavera verano"].includes(cycle)) return ["spring_summer","primavera-verano","primavera verano"];
+  if(["autumn_winter","otoño-invierno","otono-invierno","otono invierno"].includes(cycle)) return ["autumn_winter","otoño-invierno","otono-invierno","otono invierno"];
+  if(["perennial","perenne"].includes(cycle)) return ["perennial","perenne"];
+  return [cycle];
+}
+function officialWaterAliases(value) {
+  if(!value)return null;
+  const mode=normalizeDataLabel(value);
+  if(["rainfed","temporal"].includes(mode)) return ["rainfed","temporal"];
+  if(["irrigated","riego","irrigado"].includes(mode)) return ["irrigated","riego","irrigado"];
+  return [mode];
+}
+
+export async function getOfficialMunicipalYields(client,{tenantId,municipality,crop,cropCycle=null,waterModality=null}) {
   const {rows}=await client.query(
     "SELECT reference_year,yield_value,yield_unit,crop_cycle,water_modality,source_code,source_url,source_file_sha256 "+
     "FROM official_production_statistics "+
@@ -74,9 +93,11 @@ export async function getOfficialMunicipalYields(client,{tenantId,municipality,c
     "AND lower(replace(state_name,'é','e'))='queretaro' "+
     "AND lower(municipality_name)=lower($2) "+
     "AND lower(translate(commodity_name,'áéíóúüñ','aeiouun'))=ANY($3::text[]) "+
+    "AND ($4::text[] IS NULL OR lower(translate(crop_cycle,'áéíóúüñ','aeiouun'))=ANY($4::text[])) "+
+    "AND ($5::text[] IS NULL OR lower(translate(water_modality,'áéíóúüñ','aeiouun'))=ANY($5::text[])) "+
     "AND yield_value IS NOT NULL AND yield_unit IS NOT NULL "+
     "ORDER BY reference_year ASC,crop_cycle,water_modality",
-    [tenantId,municipality,officialCropAliases(crop)]
+    [tenantId,municipality,officialCropAliases(crop),officialCycleAliases(cropCycle),officialWaterAliases(waterModality)]
   );
   return rows;
 }
