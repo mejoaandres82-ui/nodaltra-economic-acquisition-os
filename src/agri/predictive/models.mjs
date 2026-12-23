@@ -384,7 +384,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
   const recent90=summarizeWindow(recent(90));
   const recent365=summarizeWindow(recent(365));
   const growingMonths=monthly.filter(x=>x.month>=5&&x.month<=10);
-  const wettestMonth=[...growingMonths].filter(x=>x.meanRainMm!==null).sort((a,b)=>b.meanRainMm-a.meanRainMm)[0]||null;
+  const wettestMonth=[...growingMonths].filter(x=>x.meanRainMm!==null&&x.years>=8).sort((a,b)=>b.meanRainMm-a.meanRainMm)[0]||null;
   const waterBalanceAnomaly=threeMonthWaterBalanceAnomaly(derived);
   const rainySeasonRain=growingMonths.reduce((sum,x)=>sum+(x.meanRainMm||0),0);
   const rainySeasonEt0=growingMonths.reduce((sum,x)=>sum+(x.meanEt0Mm||0),0);
@@ -419,7 +419,7 @@ export function buildRegionalClimateProfile({records,location,now=new Date()}) {
     {
       id:"water_balance",
       title:"Vigilar el balance de lluvia frente a demanda atmosférica",
-      priority:lowRecentRain?"critical":"high",
+      priority:lowRecentRain?"high":"medium",
       type:"water_management",
       status:recent90.atmosphericWaterRatio===null?"limited_evidence":"evidence_available",
       observation:"En los últimos 90 días de datos disponibles, la lluvia fue "+recent90.precipitationMm+" mm frente a ET0 de referencia de "+recent90.referenceEt0Mm+" mm; relación lluvia/ET0 = "+(recent90.atmosphericWaterRatio??"no disponible")+".",
