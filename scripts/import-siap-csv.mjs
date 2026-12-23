@@ -46,6 +46,12 @@ const number=(row,key)=>parseLocaleNumber(get(row,key),{
   decimalSeparator:mapping.decimalSeparator||".",
   thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===","?".":",")
 });
+function deriveYieldUnitFromProductionUnit(value) {
+  const unit=String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+  if(["toneladas","tonelada","ton","tons"].includes(unit))return "t/ha";
+  if(["kilogramos","kilogramo","kg","kgs"].includes(unit))return "kg/ha";
+  return null;
+}
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
   "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
@@ -87,7 +93,13 @@ try {
         fields.commodityCode,fields.commodityName,fields.varietyOrSpecies,fields.productionKind,
         fields.cropCycle,fields.waterModality,
         number(row,"plantedAreaHa"),number(row,"harvestedAreaHa"),number(row,"damagedAreaHa"),
-        number(row,"yieldValue"),get(row,"yieldUnit")||null,number(row,"productionVolume"),
+        number(row,"yieldValue"),
+        get(row,"yieldUnit")||(
+          mapping.deriveYieldUnitFromProductionUnit
+            ?deriveYieldUnitFromProductionUnit(get(row,"productionUnit"))
+            :null
+        ),
+        number(row,"productionVolume"),
         get(row,"productionUnit")||null,number(row,"producerPriceMxn"),number(row,"productionValueMxn"),
         number(row,"headcount"),number(row,"slaughterCount"),
         JSON.stringify(row),mapping.sourceUrl,fileSha,rowKey
