@@ -122,28 +122,31 @@ Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL 
 
 ## SIAP: inspección e importación de datos públicos
 
-Descarga el CSV desde el portal oficial de SIAP y conserva la fuente/periodo. Antes de construir un mapping, inspecciona encabezados reales:
+La publicación municipal 2025 del SIAP declara cobertura 2003–2025. Descarga el CSV y el diccionario XLSX desde el portal oficial: https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php
 
-    npm run data:inspect -- ./data/siap-agricola-2025.csv
+Para el modelo predictivo, usa el mapeo de referencia `config/siap-municipal-agriculture-2025.mapping.example.json`. Está marcado como **no verificado**: no cambies ese estado ni importes filas hasta comparar los nombres, unidades, ciclos, modalidad hídrica y niveles geográficos con el CSV 2025 y el diccionario oficial.
 
-Copia uno de estos templates y reemplaza los encabezados marcados:
-- config/siap-agricola-2025.mapping.example.json
-- config/siap-pecuario-productos-2025.mapping.example.json
+Primero corre un ensayo de sólo lectura:
 
-Después ejecuta:
+    npm run data:import:siap -- --file ./data/imports/siap-agricola-municipal-2025.csv --mapping ./config/siap-municipal-agriculture-2025.mapping.example.json --dry-run
 
-    node scripts/import-siap-csv.mjs --file ./data/siap-agricola-2025.csv --mapping ./config/siap-agricola-2025.mapping.json
+El informe muestra encabezados reales, mapeos inexistentes, cantidad de filas, SHA-256 y una muestra de columnas; no se conecta a PostgreSQL. Copia el JSON a un archivo local no versionado, reconcilia todas las columnas y cambia `mappingStatus` a `VERIFIED_AGAINST_OFFICIAL_DICTIONARY` sólo cuando hayas comparado el diccionario. Configura `SIAP_IMPORT_DATABASE_URL` con un rol de importación de uso puntual que pueda insertar referencias compartidas (`tenant_id IS NULL`), nunca con el login runtime de bajo privilegio.
 
-La importación valida encabezados, año, unidades numéricas y tipo de producción; calcula SHA-256 del archivo, guarda cada carga y hace upsert idempotente de filas. Los valores originales se conservan en raw_payload. Las filas con datos inválidos se cuentan como omitidas y no se presentan como datos válidos.
+Importa únicamente después de completar esos controles:
+
+    npm run data:import:siap -- --file ./data/imports/siap-agricola-municipal-2025.csv --mapping ./data/imports/siap-agricola-municipal-2025.verified.json
+
+Revisa `source_import_runs`, SHA-256, conteos importados/omitidos y filas del estado de Querétaro antes de habilitar el rendimiento municipal. El sistema normaliza a t/ha o kg/ha sólo cuando la unidad física de producción lo permite; no convierte cajas, piezas ni cabezas a rendimiento agrícola.
 
 Fuentes:
-- SIAP agrícola: https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php
+- SIAP agrícola municipal y diccionario: https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php
 - SIAP pecuario: https://nube.agricultura.gob.mx/cierre_pecuario/
 - SNIIM: https://www.economia-sniim.gob.mx/analisis/Precios.asp
 - INEGI INPC: https://www.inegi.org.mx/temas/inpc/
 - INEGI API: https://inegi.org.mx/servicios/api-indicadores/
 
 Los cierres SIAP son históricos. No equivalen a inventario disponible hoy. SNIIM es precio mayorista de referencia, no una cotización del productor. INPC mide precios al consumidor, no precio en parcela ni margen productor.
+
 
 ## Riesgo, predicción y mermas
 
