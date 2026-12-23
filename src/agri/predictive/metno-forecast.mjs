@@ -29,15 +29,10 @@ function nextLocalMidnightUtc(ms){
   }
   return candidate;
 }
-function intervalFor(entry){
+function intervalFor(entry,fields){
   for(const [name,hours] of PERIODS){
     const details=entry?.data?.[name]?.details;
-    if(details&&(
-      finite(details.precipitation_amount)||
-      finite(details.probability_of_precipitation)||
-      finite(details.air_temperature_min)||
-      finite(details.air_temperature_max)
-    )){
+    if(details&&fields.some(field=>finite(details[field]))){
       return {name,hours,details};
     }
   }
@@ -52,6 +47,30 @@ function ensureDay(map,day){
     });
   }
   return map.get(day);
+}
+function addPeriodRange(map,startMs,hours,minTemperatureC,maxTemperatureC){
+  const endMs=startMs+hours*3600000;
+  let cursor=startMs;
+  while(cursor<endMs){
+    const day=isoDay(cursor);
+    const boundary=Math.min(endMs,nextLocalMidnightUtc(cursor));
+    const item=ensureDay(map,day);
+    if(finite(minTemperatureC))item.periodMinTemperatures.push(Number(minTemperatureC));
+    if(finite(maxTemperatureC))item.periodMaxTemperatures.push(Number(maxTemperatureC));
+    cursor=boundary;
+  }
+}
+function addIntervalProbability(map,startMs,hours,probabilityPct){
+  if(!finite(probabilityPct))return;
+  const endMs=startMs+hours*3600000;
+  let cursor=startMs;
+  while(cursor<endMs){
+    const day=isoDay(cursor);
+    const boundary=Math.min(endMs,nextLocalMidnightUtc(cursor));
+    const item=ensureDay(map,day);
+    item.precipitationProbabilityPct=Math.max(item.precipitationProbabilityPct??0,Number(probabilityPct));
+    cursor=boundary;
+  }
 }
 function addPeriodPrecipitation(map,startMs,hours,amountMm,probabilityPct){
   if(!finite(amountMm))return;
@@ -93,15 +112,21 @@ export function parseMetNoForecast(payload,{now=new Date()}={}){
       else if(key==="wind_speed_of_gust")item.gust.push(v);
       else if(key==="cloud_area_fraction")item.cloudCoverPct=v*100;
     }
-    const interval=intervalFor(entry);
-    if(interval){
-      const minT=number(interval.details.air_temperature_min);
-      const maxT=number(interval.details.air_temperature_max);
-      if(minT!==null)item.periodMinTemperatures.push(minT);
-      if(maxT!==null)item.periodMaxTemperatures.push(maxT);
-      addPeriodPrecipitation(days,timestamp,interval.hours,
-        interval.details.precipitation_amount,
-        interval.details.probability_of_precipitation);
+    const temperatureInterval=intervalFor(entry,["air_temperature_min","air_temperature_max"]);
+    if(temperatureInterval){
+      addPeriodRange(days,timestamp,temperatureInterval.hours,
+        temperatureInterval.details.air_temperature_min,
+        temperatureInterval.details.air_temperature_max);
+    }
+    const precipitationInterval=intervalFor(entry,["precipitation_amount"]);
+    if(precipitationInterval){
+      addPeriodPrecipitation(days,timestamp,precipitationInterval.hours,
+        precipitationInterval.details.precipitation_amount,null);
+    }
+    const probabilityInterval=intervalFor(entry,["probability_of_precipitation"]);
+    if(probabilityInterval){
+      addIntervalProbability(days,timestamp,probabilityInterval.hours,
+        probabilityInterval.details.probability_of_precipitation);
     }
   }
   const today=isoDay(now.getTime());
