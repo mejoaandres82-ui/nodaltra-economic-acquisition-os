@@ -139,6 +139,16 @@ test("SIAP crop aliases map maize grain and bean labels without introducing fodd
   assert.deepEqual(officialCropAliases("Maíz forrajero"),["maiz forrajero"]);
 });
 
+test("regional yield model refuses to apply May-October features to perennial or protected cycles",()=>{
+  const rows=[
+    {reference_year:2020,yield_value:3000,yield_unit:"kg/ha",crop_cycle:"perennial",water_modality:"irrigated"}
+  ];
+  const result=validateRegionalYieldModel(rows,[]);
+  assert.equal(result.status,"insufficient_data");
+  assert.equal(result.prediction,null);
+  assert.match(result.reason,/perennes\/protegidos/i);
+});
+
 test("regional yield model refuses mixed crop cycles and water modalities",()=>{
   const rows=[
     {reference_year:2020,yield_value:3000,yield_unit:"kg/ha",crop_cycle:"spring_summer",water_modality:"rainfed"},
