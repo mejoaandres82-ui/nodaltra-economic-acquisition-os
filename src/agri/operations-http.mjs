@@ -14,10 +14,105 @@ function allow(identity,roles,send,res) {
   if (!roles.has(identity.role)) { fail(send,res,403,"Insufficient tenant role."); return false; }
   return true;
 }
-export async function handleAgriOperationsApi({method,path,client,identity,readBody,send,res}) {
+export async function handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res}) {
+  if (method==="GET" && path==="/api/v1/loss-alerts") {
+    return send(res,200,{alerts:await listOperationalRisks(client)});
+  }
+  if (method==="GET" && path==="/api/v1/loss-incidents") {
+    return send(res,200,{incidents:await listLossIncidents(client)});
+  }
   if (method==="POST" && path==="/api/v1/field-seasons") {
     if (!allow(identity,writeRoles,send,res)) return true;
-    return send(res,201,{season:await createFieldSeason(client,await readBody(res.req||res),identity.tenantId,identity.userId)});
+    return send(res,201,{season:await createFieldSeason(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/field-observations") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{observation:await createFieldObservation(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/input-transactions") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{transaction:await createInputTransaction(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/harvest-events") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{harvest:await createHarvestEvent(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/loss-incidents") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{incident:await recordLossIncident(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  const forecast=path.match(/^\/api\/v1\/field-seasons\/([0-9a-f-]+)\/forecast$/);
+  if (method==="POST" && forecast) {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    if (!uuid.test(forecast[1])) return fail(send,res,400,"Invalid field season ID."),true;
+    const result=await generateYieldForecast(client,forecast[1],identity.tenantId,identity.userId);
+    if (!result) return fail(send,res,404,"Field season not found."),true;
+    return send(res,200,{forecast:result});
+  }
+  if (method==="POST" && path==="/api/v1/animals") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{animal:await createAnimal(client,await readBody(req),identity.tenantId)});
+  }
+  const health=path.match(/^\/api\/v1\/animals\/([0-9a-f-]+)\/health-events$/);
+  if (method==="POST" && health) {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    if (!uuid.test(health[1])) return fail(send,res,400,"Invalid animal ID."),true;
+    return send(res,201,{event:await createAnimalHealthEvent(client,health[1],await readBody(req),identity.tenantId,identity.userId)});
+  }
+  const movement=path.match(/^\/api\/v1\/animals\/([0-9a-f-]+)\/movements$/);
+  if (method==="POST" && movement) {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    if (!uuid.test(movement[1])) return fail(send,res,400,"Invalid animal ID."),true;
+    const input=await readBody(req);
+    if (input.officialStatus==="validated_by_authority") return fail(send,res,403,"Authority-validated status can only be assigned through the admin review endpoint."),true;
+    return send(res,201,{movement:await createAnimalMovement(client,movement[1],input,identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/quality-inspections") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{inspection:await createQualityInspection(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="POST" && path==="/api/v1/regulatory-documents") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{document:await createRegulatoryDocument(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  const reviewDocument=path.match(/^\/api\/v1\/regulatory-documents\/([0-9a-f-]+)\/review$/);
+  if (method==="PATCH" && reviewDocument) {
+    if (!allow(identity,adminRoles,send,res)) return true;
+    if (!uuid.test(reviewDocument[1])) return fail(send,res,400,"Invalid document ID."),true;
+    const input=await readBody(req);
+    if (!["verified","rejected","pending"].includes(input.status)) return fail(send,res,400,"Status must be verified, rejected or pending."),true;
+    if (input.status==="verified" && !input.evidenceConfirmed) return fail(send,res,400,"Set evidenceConfirmed=true only after checking the original document."),true;
+    const {rows}=await client.query(
+      "UPDATE regulatory_documents SET verification_status=$1,notes=COALESCE(notes,'') || CASE WHEN $2='' THEN '' ELSE E'\\nReview: '||$2 END,reviewed_by=$3,reviewed_at=now() WHERE id=$4 RETURNING *",
+      [input.status,String(input.reviewNote||"").slice(0,1500),identity.userId,reviewDocument[1]]
+    );
+    if (!rows[0]) return fail(send,res,404,"Regulatory document not found."),true;
+    return send(res,200,{document:rows[0]});
+  }
+  if (method==="POST" && path==="/api/v1/carriers") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{carrier:await createCarrier(client,await readBody(req),identity.tenantId)});
+  }
+  const reviewCarrier=path.match(/^\/api\/v1\/carriers\/([0-9a-f-]+)\/verify$/);
+  if (method==="PATCH" && reviewCarrier) {
+    if (!allow(identity,adminRoles,send,res)) return true;
+    if (!uuid.test(reviewCarrier[1])) return fail(send,res,400,"Invalid carrier ID."),true;
+    const input=await readBody(req);
+    if (!input.evidenceConfirmed || !input.evidenceUrl) return fail(send,res,400,"Original carrier evidence must be checked and referenced."),true;
+    const {rows}=await client.query(
+      "UPDATE carrier_profiles SET verification_status='verified',evidence_url=$1,updated_at=now() WHERE id=$2 RETURNING *",
+      [String(input.evidenceUrl).slice(0,1000),reviewCarrier[1]]
+    );
+    if (!rows[0]) return fail(send,res,404,"Carrier not found."),true;
+    return send(res,200,{carrier:rows[0]});
+  }
+  if (method==="POST" && path==="/api/v1/freight-quotes") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{quote:await createFreightQuote(client,await readBody(req),identity.tenantId)});
+  }
+  if (method==="POST" && path==="/api/v1/settlements") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{settlement:await createCommercialSettlement(client,await readBody(req),identity.tenantId)});
   }
   return false;
 }
