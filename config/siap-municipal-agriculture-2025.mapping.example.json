@@ -1,0 +1,34 @@
+{
+  "sourceCode": "SIAP_AGRICULTURA",
+  "datasetVersion": "SIAP municipal agricultural close 2025",
+  "sourceUrl": "https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php",
+  "geography": "municipal",
+  "period": "2003-2025",
+  "productionKind": "crop",
+  "delimiter": "auto",
+  "decimalSeparator": ".",
+  "thousandsSeparator": ",",
+  "deriveYieldUnitFromProductionUnit": true,
+  "constants": {
+    "geographyLevel": "municipality"
+  },
+  "columns": {
+    "referenceYear": "anio",
+    "stateCode": "idestado",
+    "stateName": "nomestado",
+    "municipalityCode": "idmunicipio",
+    "municipalityName": "nommunicipio",
+    "commodityCode": "idcultivo",
+    "commodityName": "nomcultivo",
+    "cropCycle": "nomcicloproductivo",
+    "waterModality": "nommodalidad",
+    "productionUnit": "nomunidad",
+    "plantedAreaHa": "sembrada",
+    "harvestedAreaHa": "cosechada",
+    "damagedAreaHa": "siniestrada",
+    "productionVolume": "volumenproduccion",
+    "yieldValue": "rendimiento",
+    "producerPriceMxn": "precio",
+    "productionValueMxn": "valorproduccion"
+  }
+}
