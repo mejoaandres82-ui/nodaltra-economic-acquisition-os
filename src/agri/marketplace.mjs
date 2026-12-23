@@ -782,12 +782,16 @@ export async function recordMarketplaceSettlementPayment(client, input, tenantId
 
 export async function listMarketplaceSettlements(client, tenantId) {
   const { rows } = await client.query(
-    "SELECT s.*,(s.seller_tenant_id=$1) AS is_seller,(s.buyer_tenant_id=$1) AS is_buyer," +
+    "SELECT s.id,s.marketplace_order_id,s.gross_amount_mxn,s.deductions_mxn,s.logistics_amount_mxn," +
+    "s.net_amount_mxn,s.status,s.settled_at,s.created_at," +
+    "(s.seller_tenant_id=$1) AS is_seller,(s.buyer_tenant_id=$1) AS is_buyer," +
     "(SELECT COALESCE(SUM(p.amount_mxn),0)::numeric(14,2) FROM marketplace_settlement_payments p " +
     "WHERE p.settlement_id=s.id AND p.status='confirmed') AS total_confirmed_mxn," +
     "(SELECT COALESCE(SUM(p.amount_mxn),0)::numeric(14,2) FROM marketplace_settlement_payments p " +
     "WHERE p.settlement_id=s.id AND p.status='confirmed') AS paid_amount_mxn," +
-    "(SELECT COALESCE(jsonb_agg(p ORDER BY p.paid_at),'[]'::jsonb) FROM marketplace_settlement_payments p WHERE p.settlement_id=s.id) AS payments " +
+    "(SELECT COALESCE(jsonb_agg(jsonb_build_object('amountMxn',p.amount_mxn,'paymentReference',p.payment_reference," +
+    "'paymentMethod',p.payment_method,'evidenceUrl',p.evidence_url,'status',p.status,'paidAt',p.paid_at) " +
+    "ORDER BY p.paid_at),'[]'::jsonb) FROM marketplace_settlement_payments p WHERE p.settlement_id=s.id) AS payments " +
     "FROM marketplace_settlements s WHERE s.seller_tenant_id=$1 OR s.buyer_tenant_id=$1 ORDER BY s.created_at DESC LIMIT 250",
     [tenantId]
   );
