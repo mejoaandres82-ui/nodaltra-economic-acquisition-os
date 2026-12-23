@@ -971,3 +971,155 @@ CREATE TRIGGER marketplace_shipment_event_actor_guard
 BEFORE INSERT ON marketplace_shipment_events
 FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_shipment_event();
 
+
+
+ALTER TABLE public_marketplace_offers ADD COLUMN IF NOT EXISTS quality_grade smallint
+  CHECK (quality_grade IS NULL OR quality_grade BETWEEN 1 AND 5);
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_order_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE listing public_marketplace_offers%ROWTYPE;
+DECLARE buyer buyers%ROWTYPE;
+DECLARE requirement buyer_requirements%ROWTYPE;
+BEGIN
+  IF NEW.buyer_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'A marketplace order must be initiated by its buyer tenant.';
+  END IF;
+  IF NEW.seller_tenant_id = NEW.buyer_tenant_id THEN
+    RAISE EXCEPTION 'Cross-tenant marketplace orders require two different workspaces.';
+  END IF;
+  SELECT * INTO listing FROM public_marketplace_offers
+   WHERE tenant_id=NEW.seller_tenant_id AND offer_id=NEW.seller_offer_id
+     AND production_lot_id=NEW.seller_lot_id AND publication_status='published';
+  IF NOT FOUND OR listing.available_quantity < NEW.quantity THEN
+    RAISE EXCEPTION 'Published seller offer is unavailable or has insufficient visible quantity.';
+  END IF;
+  SELECT * INTO buyer FROM buyers WHERE id=NEW.buyer_id AND tenant_id=NEW.buyer_tenant_id
+    AND verification_status='verified';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Marketplace buyer must be verified.'; END IF;
+  IF NEW.buyer_requirement_id IS NOT NULL THEN
+    SELECT * INTO requirement FROM buyer_requirements
+      WHERE id=NEW.buyer_requirement_id AND tenant_id=NEW.buyer_tenant_id
+        AND buyer_id=NEW.buyer_id AND status='open';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Buyer requirement is not open or does not belong to the buyer.'; END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_order_insert_guard ON marketplace_orders;
+CREATE TRIGGER marketplace_order_insert_guard
+BEFORE INSERT ON marketplace_orders
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_order_insert();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_order_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE actor_tenant uuid := nodaltra_current_tenant_id();
+DECLARE allowed boolean := false;
+DECLARE reconcile boolean := current_setting('app.marketplace_delivery_reconcile',true) = 'true';
+BEGIN
+  IF NEW.seller_tenant_id IS DISTINCT FROM OLD.seller_tenant_id
+     OR NEW.buyer_tenant_id IS DISTINCT FROM OLD.buyer_tenant_id
+     OR NEW.seller_offer_id IS DISTINCT FROM OLD.seller_offer_id
+     OR NEW.seller_lot_id IS DISTINCT FROM OLD.seller_lot_id
+     OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id
+     OR NEW.buyer_requirement_id IS DISTINCT FROM OLD.buyer_requirement_id
+     OR NEW.quantity IS DISTINCT FROM OLD.quantity
+     OR NEW.unit IS DISTINCT FROM OLD.unit
+     OR NEW.unit_price_mxn IS DISTINCT FROM OLD.unit_price_mxn
+     OR NEW.commodity IS DISTINCT FROM OLD.commodity
+     OR NEW.production_kind IS DISTINCT FROM OLD.production_kind
+     OR NEW.seller_display_name IS DISTINCT FROM OLD.seller_display_name
+     OR NEW.buyer_display_name IS DISTINCT FROM OLD.buyer_display_name
+     OR NEW.commercial_terms IS DISTINCT FROM OLD.commercial_terms THEN
+    RAISE EXCEPTION 'Marketplace order commercial terms and parties are immutable; use an amendment event.';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF actor_tenant = OLD.seller_tenant_id THEN
+      allowed := (OLD.status = 'requested' AND NEW.status = 'accepted')
+        OR (OLD.status IN ('accepted','confirmed') AND NEW.status = 'cancelled')
+        OR (OLD.status = 'confirmed' AND NEW.status = 'in_transit')
+        OR (OLD.status = 'in_transit' AND NEW.status = 'delivered' AND reconcile);
+    ELSIF actor_tenant = OLD.buyer_tenant_id THEN
+      allowed := (OLD.status = 'accepted' AND NEW.status = 'confirmed')
+        OR (OLD.status = 'requested' AND NEW.status = 'cancelled')
+        OR (OLD.status IN ('accepted','confirmed','in_transit') AND NEW.status = 'disputed');
+    END IF;
+    IF NOT allowed THEN RAISE EXCEPTION 'Invalid marketplace order status transition for the current party.'; END IF;
+  END IF;
+  IF actor_tenant = OLD.seller_tenant_id AND NOT reconcile
+     AND NEW.inventory_reconciled_at IS DISTINCT FROM OLD.inventory_reconciled_at THEN
+    RAISE EXCEPTION 'Only the controlled delivery reconciliation may change inventory_reconciled_at.';
+  END IF;
+  IF actor_tenant = OLD.buyer_tenant_id
+     AND NEW.inventory_reconciled_at IS DISTINCT FROM OLD.inventory_reconciled_at THEN
+    RAISE EXCEPTION 'Buyer tenant cannot modify seller inventory reconciliation.';
+  END IF;
+  IF actor_tenant = OLD.seller_tenant_id
+     AND NEW.buyer_confirmed_at IS DISTINCT FROM OLD.buyer_confirmed_at THEN
+    RAISE EXCEPTION 'Only the buyer tenant can confirm an order.';
+  END IF;
+  IF actor_tenant = OLD.buyer_tenant_id AND NEW.buyer_confirmed_at IS DISTINCT FROM OLD.buyer_confirmed_at
+     AND NOT (OLD.status='accepted' AND NEW.status='confirmed' AND NEW.buyer_confirmed_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'Buyer confirmation timestamp can only be set while confirming an accepted order.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_settlement_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE order_row marketplace_orders%ROWTYPE;
+BEGIN
+  IF NEW.seller_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'Only the seller tenant can issue a marketplace settlement.';
+  END IF;
+  SELECT * INTO order_row FROM marketplace_orders
+    WHERE id=NEW.marketplace_order_id AND seller_tenant_id=NEW.seller_tenant_id
+      AND buyer_tenant_id=NEW.buyer_tenant_id AND status='delivered'
+      AND inventory_reconciled_at IS NOT NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Settlement requires a delivered order with reconciled seller inventory.'; END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_settlement_insert_guard ON marketplace_settlements;
+CREATE TRIGGER marketplace_settlement_insert_guard
+BEFORE INSERT ON marketplace_settlements
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_settlement_insert();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_payment_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE settlement marketplace_settlements%ROWTYPE;
+BEGIN
+  IF NEW.buyer_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'Only the buyer tenant can record marketplace settlement payment.';
+  END IF;
+  SELECT * INTO settlement FROM marketplace_settlements
+    WHERE id=NEW.settlement_id AND seller_tenant_id=NEW.seller_tenant_id
+      AND buyer_tenant_id=NEW.buyer_tenant_id AND status IN ('pending','partially_paid');
+  IF NOT FOUND THEN RAISE EXCEPTION 'Marketplace settlement is not open for payment.'; END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_payment_insert_guard ON marketplace_settlement_payments;
+CREATE TRIGGER marketplace_payment_insert_guard
+BEFORE INSERT ON marketplace_settlement_payments
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_payment_insert();
+
+CREATE OR REPLACE FUNCTION nodaltra_guard_marketplace_shipment_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE order_row marketplace_orders%ROWTYPE;
+BEGIN
+  IF NEW.seller_tenant_id IS DISTINCT FROM nodaltra_current_tenant_id() THEN
+    RAISE EXCEPTION 'Only seller tenant can create a marketplace shipment.';
+  END IF;
+  SELECT * INTO order_row FROM marketplace_orders
+    WHERE id=NEW.marketplace_order_id AND seller_tenant_id=NEW.seller_tenant_id
+      AND buyer_tenant_id=NEW.buyer_tenant_id AND status='confirmed';
+  IF NOT FOUND THEN RAISE EXCEPTION 'A buyer-confirmed order is required before shipment creation.'; END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS marketplace_shipment_insert_guard ON marketplace_shipments;
+CREATE TRIGGER marketplace_shipment_insert_guard
+BEFORE INSERT ON marketplace_shipments
+FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_marketplace_shipment_insert();
+
