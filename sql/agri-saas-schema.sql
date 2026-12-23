@@ -84,6 +84,13 @@ CREATE TABLE IF NOT EXISTS production_sites (
 );
 
 ALTER TABLE production_sites ADD COLUMN IF NOT EXISTS elevation_m integer;
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='production_sites_elevation_m_check') THEN
+    ALTER TABLE production_sites ADD CONSTRAINT production_sites_elevation_m_check
+      CHECK (elevation_m IS NULL OR elevation_m BETWEEN -500 AND 9000);
+  END IF;
+END $;
 
 CREATE TABLE IF NOT EXISTS production_lots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
