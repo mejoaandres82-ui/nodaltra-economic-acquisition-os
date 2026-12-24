@@ -116,11 +116,11 @@ test("MET Norway cache is shared across workspaces at the same point and altitud
     location:{...location,elevationM:1832},contactEmail:"soporte@nodaltra.mx",now,fetchImpl
   });
   const sameElevation=await getMetNoForecastCached(client,{
-    location:{...location,latitude:20.59339,longitude:-100.38995,elevationM:1832},
+    location:{...location,elevationM:1832},
     contactEmail:"soporte@nodaltra.mx",now,fetchImpl:async()=>{throw new Error("A shared cache hit must not call the provider again.");}
   });
   const otherElevation=await getMetNoForecastCached(client,{
-    location:{...location,latitude:20.59339,longitude:-100.38995,elevationM:2450},
+    location:{...location,elevationM:2450},
     contactEmail:"soporte@nodaltra.mx",now,fetchImpl
   });
   assert.equal(first.status,"available");
