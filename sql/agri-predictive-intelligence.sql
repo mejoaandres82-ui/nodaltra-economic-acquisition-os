@@ -127,9 +127,9 @@ CREATE POLICY predictive_weather_forecast_cache_public_or_tenant_readwrite ON pr
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nodaltra_network_app') THEN
-    GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_climate_cache TO nodaltra_network_app;
-    GRANT SELECT, INSERT ON predictive_model_runs TO nodaltra_network_app;
-    GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_weather_forecast_cache TO nodaltra_network_app;
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_climate_cache TO nodaltra_network_app';
+    EXECUTE 'GRANT SELECT, INSERT ON predictive_model_runs TO nodaltra_network_app';
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_weather_forecast_cache TO nodaltra_network_app';
   END IF;
 END
 $$;
