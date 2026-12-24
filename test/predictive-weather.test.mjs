@@ -130,7 +130,7 @@ test("MET Norway cache is shared across workspaces at the same point and altitud
   assert.equal(sameElevation.cache.hit,true);
   assert.equal(otherElevation.cache.hit,false);
   assert.equal(cache.size,2);
-  assert.equal(lockQueries.length,3);
+  assert.equal(lockQueries.length,2);
   assert.notEqual(lockQueries[0],lockQueries[2]);
 });
 

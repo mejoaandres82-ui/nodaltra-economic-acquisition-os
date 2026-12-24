@@ -18,18 +18,25 @@ export async function getMetNoForecastCached(client,{
   location,contactEmail,fetchImpl=fetch,now=new Date()
 }){
   const locationKey=forecastLocationKey(location);
-  // withTenant() wraps this request in a PostgreSQL transaction. A transaction-scoped
-  // lock prevents two workspaces from refreshing the same public cache key at once.
-  await client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-    ["nodaltra:metno:"+locationKey]
-  );
-  const cached=await client.query(
+  const readCache=()=>client.query(
     "SELECT payload,fetched_at,expires_at,model_updated_at FROM predictive_weather_forecast_cache "+
     "WHERE location_key=$1 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2' LIMIT 1",
     [locationKey]
   );
-  const row=cached.rows[0]||null;
+  let cached=await readCache();
+  let row=cached.rows[0]||null;
+  if(row&&new Date(row.expires_at)>now){
+    return {...row.payload,cache:{hit:true,fetchedAt:row.fetched_at,expiresAt:row.expires_at}};
+  }
+  // withTenant() wraps this request in a PostgreSQL transaction. Lock only stale
+  // or missing entries, then re-read: simultaneous workspaces share one refresh,
+  // while ordinary cache hits remain concurrent read-only operations.
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+    ["nodaltra:metno:"+locationKey]
+  );
+  cached=await readCache();
+  row=cached.rows[0]||null;
   if(row&&new Date(row.expires_at)>now){
     return {...row.payload,cache:{hit:true,fetchedAt:row.fetched_at,expiresAt:row.expires_at}};
   }
