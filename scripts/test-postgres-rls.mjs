@@ -416,8 +416,44 @@ try {
     assert.equal(hiddenRun.rowCount,0,"Unrelated tenant must not read model output or source provenance.");
   });
 
+
+  // Harvest planning: saved scenarios are tenant-private and cannot be attached to another tenant's season.
+  let harvestScenarioId;
+  await tenantTransaction(seller.id,async()=>{
+    const scenario=await client.query(
+      "INSERT INTO harvest_scenarios(tenant_id,scenario_name,inputs,results,created_by) "+
+      "VALUES($1,'CI harvest scenario',$2::jsonb,$3::jsonb,$4) RETURNING id",
+      [seller.id,JSON.stringify({areaHa:2,yieldKgHa:1000,lossPct:10}),
+       JSON.stringify({saleableKg:1800,margin:12500}),actorUserId]
+    );
+    harvestScenarioId=scenario.rows[0].id;
+    const visible=await client.query("SELECT id FROM harvest_scenarios WHERE id=$1",[harvestScenarioId]);
+    assert.equal(visible.rowCount,1,"Scenario owner must read its saved harvest scenario.");
+    await client.query("SAVEPOINT harvest_cross_tenant_insert");
+    let denied=false;
+    try {
+      await client.query(
+        "INSERT INTO harvest_scenarios(tenant_id,scenario_name,inputs,results,created_by) "+
+        "VALUES($1,'Spoofed scenario','{}'::jsonb,'{}'::jsonb,$2)",
+        [buyer.id,actorUserId]
+      );
+    } catch(error) {
+      denied=error.code==="42501";
+      await client.query("ROLLBACK TO SAVEPOINT harvest_cross_tenant_insert");
+    }
+    assert.equal(denied,true,"RLS must reject a scenario insert with another tenant's ID.");
+  });
+  await tenantTransaction(buyer.id,async()=>{
+    const hidden=await client.query("SELECT id FROM harvest_scenarios WHERE id=$1",[harvestScenarioId]);
+    assert.equal(hidden.rowCount,0,"Another tenant must not read private harvest-planning scenarios.");
+  });
+  await tenantTransaction(outsider.id,async()=>{
+    const hidden=await client.query("SELECT id FROM harvest_scenarios WHERE id=$1",[harvestScenarioId]);
+    assert.equal(hidden.rowCount,0,"Unrelated tenant must not read private harvest-planning scenarios.");
+  });
+
   process.stdout.write(
-    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS, tenant-isolated predictive cache/model ledger, tenant-private contacts and follow-ups.\n"
+    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS, tenant-isolated predictive cache/model ledger, tenant-private contacts and follow-ups, tenant-private harvest scenarios.\n"
   );
 } finally {
   await client.end().catch(()=>{});
