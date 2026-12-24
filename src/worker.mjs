@@ -1,5 +1,5 @@
 import { handleAgriApi } from "./agri/http.mjs";
-import { configureDatabase, getPool } from "./db.mjs";
+import { getPool, withRequestDatabase } from "./db.mjs";
 import { readiness } from "./config.mjs";
 
 const SECURITY_HEADERS = {
@@ -87,30 +87,34 @@ async function health() {
 export default {
   async fetch(request, env, ctx) {
     try {
-      if (!env.HYPERDRIVE?.connectionString) {
+      const url = new URL(request.url);
+      const needsDatabase = url.pathname === "/api/health" || url.pathname.startsWith("/api/v1/");
+      if (needsDatabase && !env.HYPERDRIVE?.connectionString) {
         return new Response(JSON.stringify({ error: "Hyperdrive binding is not configured." }), {
           status: 503,
           headers: { "Content-Type": "application/json; charset=utf-8", ...SECURITY_HEADERS }
         });
       }
-      configureDatabase(env.HYPERDRIVE.connectionString);
 
-      const url = new URL(request.url);
-      if (url.pathname === "/api/health") return await health();
+      if (url.pathname === "/api/health") {
+        return await withRequestDatabase(env.HYPERDRIVE.connectionString, health);
+      }
 
       if (url.pathname.startsWith("/api/v1/")) {
-        const req = {
-          method: request.method,
-          headers: Object.fromEntries(request.headers.entries())
-        };
-        if (!req.headers.host) req.headers.host = url.host;
+        return await withRequestDatabase(env.HYPERDRIVE.connectionString, async () => {
+          const req = {
+            method: request.method,
+            headers: Object.fromEntries(request.headers.entries())
+          };
+          if (!req.headers.host) req.headers.host = url.host;
 
-        const res = createNodeResponse();
-        const handled = await handleAgriApi({ req, res, url, readBody: () => readBody(request), send });
-        if (!handled && !res.writableEnded) {
-          send(res, 404, { error: "NODALTRA Agro API route not found." });
-        }
-        return res.toResponse();
+          const res = createNodeResponse();
+          const handled = await handleAgriApi({ req, res, url, readBody: () => readBody(request), send });
+          if (!handled && !res.writableEnded) {
+            send(res, 404, { error: "NODALTRA Agro API route not found." });
+          }
+          return res.toResponse();
+        });
       }
 
       if (url.pathname.startsWith("/api/")) {

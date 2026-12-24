@@ -1,19 +1,45 @@
 import pg from "pg";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { config } from "./config.mjs";
 
 let pool;
+const requestDatabase = new AsyncLocalStorage();
 
-export function configureDatabase(connectionString) {
+function scopedPool(client) {
+  const query = client.query.bind(client);
+  return {
+    query,
+    async connect() {
+      return {
+        query,
+        release() {
+          // The request-scoped pg.Client is cleaned up by the Worker invocation.
+        }
+      };
+    }
+  };
+}
+
+export function withDatabaseClient(client, callback) {
+  return requestDatabase.run(scopedPool(client), callback);
+}
+
+export async function withRequestDatabase(connectionString, callback) {
   if (!connectionString || typeof connectionString !== "string") {
     throw new Error("A PostgreSQL connection string is required.");
   }
-  if (pool && config.databaseUrl !== connectionString) {
-    throw new Error("The database connection cannot be changed after the pool has initialized.");
-  }
-  config.databaseUrl = connectionString;
+  const client = new pg.Client({
+    connectionString,
+    ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: true } : undefined
+  });
+  await client.connect();
+  // Workers automatically clean up request-scoped client sockets at invocation end.
+  return withDatabaseClient(client, callback);
 }
 
 export function getPool() {
+  const requestScoped = requestDatabase.getStore();
+  if (requestScoped) return requestScoped;
   if (!config.databaseUrl) throw new Error("DATABASE_URL is not configured.");
   if (!pool) {
     pool = new pg.Pool({
@@ -22,7 +48,7 @@ export function getPool() {
       ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: true } : undefined
     });
     pool.on("error", error => {
-      process.stderr.write("[nodaltra-db] idle pool error: " + (error?.message || error) + "\n");
+      process.stderr.write("[nodaltra-db] idle pool error: " + (error?.message || error) + "\\n");
     });
   }
   return pool;
