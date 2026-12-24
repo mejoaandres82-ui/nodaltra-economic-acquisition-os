@@ -74,3 +74,28 @@ test("request-scoped database context exposes query/connect without a global poo
   });
   assert.deepEqual(statements.map(x => x.sql), ["SELECT 1", "BEGIN"]);
 });
+
+
+test("Worker fails closed when authentication rate limit bindings are missing", async () => {
+  const response = await worker.fetch(new Request(origin + "/api/v1/auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tenantSlug: "farm-one", email: "farmer@example.test", password: "not-a-real-password" })
+  }), envWithAssets([], false), {});
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /rate limiting is not configured/i);
+});
+
+test("Worker enforces both edge and account authentication rate limits before database access", async () => {
+  const calls = [];
+  const env = envWithAssets([], false);
+  env.AUTH_EDGE_LIMITER = { async limit(input) { calls.push(["edge", input.key]); return { success: true }; } };
+  env.AUTH_ACCOUNT_LIMITER = { async limit(input) { calls.push(["account", input.key]); return { success: false }; } };
+  const response = await worker.fetch(new Request(origin + "/api/v1/auth/login", {
+    method: "POST", headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.10" },
+    body: JSON.stringify({ tenantSlug: "farm-one", email: "farmer@example.test", password: "not-a-real-password" })
+  }), env, {});
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "60");
+  assert.deepEqual(calls.map(x => x[0]), ["edge", "account"]);
+  assert.equal(calls.some(x => x[1].includes("farmer@example.test")), false);
+});
