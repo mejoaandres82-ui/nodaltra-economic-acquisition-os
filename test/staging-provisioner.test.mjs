@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  sqlString, rows, redact, parseWranglerToken, sameHyperdriveOrigin, validateRole, CFG
+  sqlString, rows, redact, parseWranglerToken, normalizeSupabaseToken, sameHyperdriveOrigin, validateRole, CFG
 } from "../scripts/provision-staging.mjs";
+
+test("Supabase token input strips raw-terminal paste markers and optional Bearer prefix", () => {
+  assert.equal(normalizeSupabaseToken("[200~Bearer sbp_fc_existing-token[201~"), "sbp_fc_existing-token");
+  assert.equal(normalizeSupabaseToken('"sbp_fc_existing-token"'), "sbp_fc_existing-token");
+  assert.equal(normalizeSupabaseToken("  sbp_fc_existing-token  "), "sbp_fc_existing-token");
+});
 
 test("SQL literal escapes single quotes", () => {
   assert.equal(sqlString("a'b"), "'a''b'");
