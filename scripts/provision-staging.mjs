@@ -46,7 +46,7 @@ export function parseWranglerToken(output) {
   for (const candidate of candidates) {
     try {
       const payload = JSON.parse(candidate);
-      if (typeof payload?.token === "string" && payload.token.length > 20) return payload.token;
+      if (payload?.type === "oauth" && typeof payload.token === "string" && payload.token.length > 20) return payload.token;
     } catch {}
   }
   throw new Error("Wrangler no devolvió un token OAuth válido. Ejecuta el inicio de sesión de Cloudflare nuevamente.");
@@ -178,7 +178,7 @@ async function run(command, args, cwd, env, input, { interactive = false } = {})
 async function getSupabaseToken() {
   if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN;
   console.log("\nSe abrirá la página exacta de tokens de Supabase.");
-  console.log("El token se limita a UN proyecto: Database (Read and write) + Project settings (Read only).");
+  console.log("El token se limita a UN proyecto: Database (Read and write), sin otros permisos.");
   const url = "https://supabase.com/dashboard/account/tokens";
   if (process.platform === "win32") {
     await run("powershell.exe", ["-NoProfile", "-Command", "Start-Process '" + url + "'"], process.cwd(), process.env).catch(() => {});
@@ -225,23 +225,25 @@ async function provision() {
   const sbToken = await getSupabaseToken();
   if (!sbToken) throw new Error("No se recibió el token de Supabase.");
 
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
-  try { await access(path.join(root, "node_modules", "esbuild"), fsConstants.F_OK); }
-  catch {
-    console.log("\nInstalando dependencias del proyecto…");
-    await run(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--no-package-lock"], root, process.env);
-  }
-
   const env = {
     ...process.env,
     CLOUDFLARE_ACCOUNT_ID: CFG.account,
     CI: "1"
   };
-  // Force the same scoped Wrangler OAuth session for API calls and Worker deployment.
+  // Keep provider credentials out of child-process environments.
+  delete env.SUPABASE_ACCESS_TOKEN;
   delete env.CLOUDFLARE_API_TOKEN;
   delete env.CLOUDFLARE_API_KEY;
   delete env.CLOUDFLARE_EMAIL;
+
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  try { await access(path.join(root, "node_modules", "esbuild"), fsConstants.F_OK); }
+  catch {
+    console.log("\nInstalando dependencias del proyecto…");
+    await run(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--no-package-lock"], root, env);
+  }
+
   const { token: cfToken, hyperdriveList } = await getWranglerAccess(root, npx, env);
 
   console.log("\n1/6 — Verificando acceso al proyecto Supabase…");
@@ -299,7 +301,7 @@ async function provision() {
   }
 
   console.log("5/6 — Construyendo y publicando el Worker desde el código actual…");
-  await run(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build:worker"], root, process.env);
+  await run(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build:worker"], root, env);
   const temp = await mkdtemp(path.join(os.tmpdir(), "nodaltra-agro-staging-"));
   try {
     await mkdir(path.join(temp, "public"));
