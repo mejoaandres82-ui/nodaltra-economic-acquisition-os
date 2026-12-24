@@ -120,3 +120,16 @@ DROP POLICY IF EXISTS predictive_weather_forecast_cache_public_or_tenant_readwri
 CREATE POLICY predictive_weather_forecast_cache_public_or_tenant_readwrite ON predictive_weather_forecast_cache
   USING (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id())
   WITH CHECK (tenant_id IS NULL OR tenant_id=nodaltra_current_tenant_id());
+
+
+-- Optional production application role. CI/local schemas may not provision this
+-- managed role; when present, grant only the operations used by predictive repos.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nodaltra_network_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_climate_cache TO nodaltra_network_app;
+    GRANT SELECT, INSERT ON predictive_model_runs TO nodaltra_network_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON predictive_weather_forecast_cache TO nodaltra_network_app;
+  END IF;
+END
+$$;
