@@ -10,7 +10,7 @@
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
     "db:migrate": "node src/migrate.mjs",
-    "test": "node --test test/agri-domain.test.mjs test/csv.test.mjs test/operations.test.mjs test/saas-auth.test.mjs test/marketplace.test.mjs test/http-security.test.mjs test/migration-config.test.mjs test/accounting-connector.test.mjs test/network-domain.test.mjs test/predictive-intelligence.test.mjs test/predictive-weather.test.mjs",
+    "test": "node --test test/agri-domain.test.mjs test/csv.test.mjs test/operations.test.mjs test/saas-auth.test.mjs test/marketplace.test.mjs test/http-security.test.mjs test/migration-config.test.mjs test/accounting-connector.test.mjs test/network-domain.test.mjs test/predictive-intelligence.test.mjs test/predictive-weather.test.mjs test/siap-import-dry-run.test.mjs",
     "test:agri": "npm test",
     "check": "node scripts/check-syntax.mjs",
     "data:inspect": "node scripts/inspect-dataset.mjs",

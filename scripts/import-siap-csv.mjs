@@ -17,11 +17,11 @@ for (let i=0;i<argv.length;i++) {
 }
 const file=args.file;
 const mappingPath=args.mapping;
+const dryRun=args["dry-run"]===true;
 if (!file||!mappingPath) {
   process.stderr.write("Usage: node scripts/import-siap-csv.mjs --file <csv> --mapping <json>\n");
   process.exit(2);
 }
-if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
 const mapping=JSON.parse(await readFile(resolve(mappingPath),"utf8"));
 const fileBytes=await readFile(resolve(file));
 const csvText=fileBytes.toString("utf8");
@@ -38,9 +38,15 @@ const columns=mapping.columns||{};
 for (const field of ["referenceYear","commodityName"]) {
   if (!columns[field]||!headers.includes(columns[field])) throw new Error("Map "+field+" to an exact CSV header. Available headers: "+headers.join(" | "));
 }
-if (columns.stateCode&&!headers.includes(columns.stateCode)) throw new Error("Mapped stateCode header was not found.");
-if (columns.municipalityCode&&!headers.includes(columns.municipalityCode)) throw new Error("Mapped municipalityCode header was not found.");
-if (columns.productionVolume&&!headers.includes(columns.productionVolume)) throw new Error("Mapped productionVolume header was not found.");
+for (const [field,header] of Object.entries(columns)) {
+  if (header && !headers.includes(header)) {
+    throw new Error("Mapped "+field+" header \""+header+"\" was not found. Available headers: "+headers.join(" | "));
+  }
+}
+if (!dryRun && sourceCode==="SIAP_AGRICULTURA" && mapping.dictionaryVerified!==true) {
+  throw new Error("SIAP agricultural import blocked: compare every mapped header and unit against the official XLSX dictionary, then set dictionaryVerified=true in the mapping file.");
+}
+if (!dryRun && !process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for a real import.");
 const get=(row,key)=>columns[key]?row[columns[key]]??"":(mapping.constants?.[key]??"");
 const number=(row,key)=>parseLocaleNumber(get(row,key),{
   decimalSeparator:mapping.decimalSeparator||".",
@@ -48,7 +54,92 @@ const number=(row,key)=>parseLocaleNumber(get(row,key),{
 });
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
   "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
-const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
+if (dryRun) {
+  const normalize=value=>String(value??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+  const supportedYieldUnits=new Set([
+    "kg/ha","kgha-1","kgha^-1","kghectarea","t/ha","ton/ha","ton/ha-1",
+    "tha-1","t/ha-1","toneladas/ha","toneladas/hectarea"
+  ]);
+  const predictiveDimensions=["commodityCode","varietyOrSpecies","cropCycle","waterModality"];
+  const missingPredictiveMappings=predictiveDimensions.filter(field=>!columns[field]&&!mapping.constants?.[field]);
+  const numericFields=["plantedAreaHa","harvestedAreaHa","damagedAreaHa","yieldValue",
+    "productionVolume","producerPriceMxn","productionValueMxn","headcount","slaughterCount"];
+  const rowErrors=[];
+  const years=new Set();
+  const cohorts=new Set();
+  const units=new Set();
+  let validRows=0,municipalityRows=0,queretaroRows=0,predictiveReadyRows=0;
+  for (const row of records) {
+    try {
+      const year=Number(get(row,"referenceYear"));
+      if (!Number.isInteger(year)||year<1980||year>2100) throw new Error("referenceYear invalid.");
+      if (!String(get(row,"commodityName")||"").trim()) throw new Error("commodityName missing.");
+      for (const field of numericFields) {
+        if (get(row,field)!=="") {
+          const value=number(row,field);
+          if (value===null) throw new Error(field+" is not a valid number.");
+        }
+      }
+      validRows++;
+      years.add(year);
+      const geography=normalize(get(row,"geographyLevel")||mapping.constants?.geographyLevel||"municipality");
+      const state=normalize(get(row,"stateName"));
+      if (geography==="municipality") {
+        municipalityRows++;
+        if (state==="queretaro") queretaroRows++;
+      }
+      const yieldValue=get(row,"yieldValue")===""?null:number(row,"yieldValue");
+      const yieldUnit=normalize(get(row,"yieldUnit")).replace(/\\s+/g,"");
+      if (yieldUnit) units.add(String(get(row,"yieldUnit")).trim());
+      const cohortValues=predictiveDimensions.map(field=>String(get(row,field)||"").trim());
+      if (sourceCode==="SIAP_AGRICULTURA" && mapping.productionKind==="crop" &&
+          geography==="municipality" && (state==="queretaro" || !columns.stateName) &&
+          cohortValues.every(Boolean) && yieldValue!==null && yieldValue>0 && supportedYieldUnits.has(yieldUnit)) {
+        predictiveReadyRows++;
+        cohorts.add(cohortValues.join("|"));
+      }
+    } catch (error) {
+      if (rowErrors.length<20) rowErrors.push({row:row.__rowNumber,error:error.message});
+    }
+  }
+  const warnings=[];
+  if (sourceCode==="SIAP_AGRICULTURA" && mapping.productionKind==="crop" && missingPredictiveMappings.length) {
+    warnings.push("Faltan dimensiones para cohortes predictivas exactas; los registros podrán importarse como estadística histórica, pero no serán seleccionables por el modelo: "+missingPredictiveMappings.join(", ")+".");
+  }
+  if (sourceCode==="SIAP_AGRICULTURA" && mapping.dictionaryVerified!==true) {
+    warnings.push("El diccionario XLSX oficial todavía no está marcado como verificado. La importación real permanecerá bloqueada.");
+  }
+  if (sourceCode==="SIAP_AGRICULTURA" && mapping.productionKind==="crop" && predictiveReadyRows===0) {
+    warnings.push("No hay filas que cumplan todas las dimensiones de una cohorte predictiva SIAP: municipio, clave de cultivo, variedad, ciclo, modalidad y rendimiento con unidad compatible.");
+  }
+  const result={
+    dryRun:true,
+    status:rowErrors.length?"rejected":"ready_for_manual_review",
+    databaseWrites:false,
+    sourceCode,
+    datasetVersion:mapping.datasetVersion,
+    productionKind:mapping.productionKind,
+    fileSha256:fileSha,
+    delimiter:delimiter==="\\t"?"TAB":delimiter,
+    headers,
+    recordCount:records.length,
+    validRows,
+    invalidRows:records.length-validRows,
+    municipalityRows,
+    queretaroMunicipalityRows:queretaroRows,
+    distinctReferenceYears:[...years].sort((a,b)=>a-b),
+    observedYieldUnits:[...units].sort(),
+    predictiveReadyRows,
+    distinctPredictiveCohorts:cohorts.size,
+    missingPredictiveMappings,
+    dictionaryVerified:mapping.dictionaryVerified===true,
+    warnings,
+    errors:rowErrors
+  };
+  process.stdout.write(JSON.stringify(result,null,2)+"\\n");
+  if (rowErrors.length) process.exitCode=1;
+} else {
+  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
 const client=await pool.connect();
 let runId=null,imported=0,skipped=0;
 const errors=[];
@@ -123,4 +214,6 @@ try {
 } finally {
   client.release();
   await pool.end();
+}
+
 }

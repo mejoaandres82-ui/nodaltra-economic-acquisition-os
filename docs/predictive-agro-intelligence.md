@@ -140,3 +140,14 @@ Production-site records accept GPS latitude/longitude and an optional integer el
 
 The UI asks the SIAP crop catalogue endpoint for complete cohorts at the selected municipality. A model cohort is bound to crop name, official crop code, variety/species, crop cycle and water modality. This prevents the model from merging different varieties or irrigation modalities under the same display name. Only cohorts with supported yield units and non-null cohort dimensions are selectable; a catalogue entry is historical evidence, not proof of current product availability.
 
+
+## SIAP 2025 import gate
+
+Inspect the original CSV first, then build the exact header mapping from the official data dictionary. Run a non-writing dry-run without a database connection:
+
+```bash
+npm run data:inspect -- ./data/siap-agricola-2025.csv
+node scripts/import-siap-csv.mjs --file ./data/siap-agricola-2025.csv --mapping ./config/siap-agricola-2025.mapping.json --dry-run
+```
+
+The dry-run reports exact headers, file SHA-256, numeric parse errors, year coverage, Querétaro municipal row coverage and the number of complete predictive cohorts. It never opens PostgreSQL or writes data. For a real `SIAP_AGRICULTURA` import, the mapping must explicitly set `dictionaryVerified: true` only after every mapped header and unit has been compared with the official XLSX dictionary. Missing code/variety/cycle/water dimensions do not fabricate cohorts: historical records may import, but the predictive catalogue continues to exclude incomplete cohorts.

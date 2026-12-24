@@ -5,6 +5,8 @@
   "geography": "municipal",
   "geographyLevel": "municipality",
   "productionKind": "crop",
+  "dictionaryUrl": "https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php",
+  "dictionaryVerified": false,
   "delimiter": "auto",
   "decimalSeparator": ".",
   "thousandsSeparator": ",",
