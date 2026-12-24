@@ -186,22 +186,33 @@ async function getSupabaseToken() {
   return hidden("Pega aquí el token Supabase (entrada oculta; nunca se imprimirá): ");
 }
 
-async function getWranglerToken(root, npx, env) {
-  if (env.CLOUDFLARE_API_TOKEN) return env.CLOUDFLARE_API_TOKEN;
-  let output = "";
+async function getWranglerAccess(root, npx, env) {
+  const wranglerEnv = { ...env };
+  delete wranglerEnv.CLOUDFLARE_API_TOKEN;
+  let token = "";
   try {
-    output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, env);
-    return parseWranglerToken(output);
+    const output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, wranglerEnv);
+    token = parseWranglerToken(output);
+    try {
+      const list = await cloudflareRequest(token, CFG.account, "/hyperdrive/configs");
+      return { token, hyperdriveList: list };
+    } catch {
+      console.log("\nLa sesión de Wrangler existe, pero no tiene los permisos mínimos de NODALTRA.");
+    }
   } catch {
-    console.log("\nCloudflare se autentica con OAuth, no necesitas crear un API token.");
-    console.log("Se abrirá tu navegador. Autoriza Wrangler para Hyperdrive y Workers en tu cuenta.");
-    await run(npx, [
-      "--yes", "wrangler@latest", "login", "--device",
-      "--scopes", WRANGLER_SCOPES
-    ], root, env, undefined, { interactive: true });
+    console.log("\nCloudflare se autoriza con OAuth desde el navegador; no necesitas crear un API token.");
   }
-  output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, env);
-  return parseWranglerToken(output);
+
+  console.log("Se abrirá Cloudflare. Confirma la autorización limitada a Hyperdrive y Workers.");
+  await run(npx, [
+    "--yes", "wrangler@latest", "login", "--device",
+    "--scopes", WRANGLER_SCOPES
+  ], root, wranglerEnv, undefined, { interactive: true });
+
+  const output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, wranglerEnv);
+  token = parseWranglerToken(output);
+  const hyperdriveList = await cloudflareRequest(token, CFG.account, "/hyperdrive/configs");
+  return { token, hyperdriveList };
 }
 
 async function provision() {
@@ -225,7 +236,7 @@ async function provision() {
     CLOUDFLARE_ACCOUNT_ID: CFG.account,
     CI: "1"
   };
-  const cfToken = await getWranglerToken(root, npx, env);
+  const { token: cfToken, hyperdriveList } = await getWranglerAccess(root, npx, env);
 
   console.log("\n1/6 — Verificando acceso al proyecto Supabase…");
   await supabaseRequest(sbToken, CFG.project, "SELECT current_database() AS database_name;", { readOnly: true });
@@ -238,7 +249,6 @@ async function provision() {
   const role = validateRole(roleRows[0]);
 
   console.log("2/6 — Verificando permisos OAuth y Hyperdrive en Cloudflare…");
-  const hyperdriveList = await cloudflareRequest(cfToken, CFG.account, "/hyperdrive/configs");
   const configs = Array.isArray(hyperdriveList.result) ? hyperdriveList.result : [];
   const existing = configs.find(item => item.name === CFG.hyperdrive);
   const expected = {
