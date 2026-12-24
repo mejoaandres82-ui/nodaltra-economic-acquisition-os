@@ -126,7 +126,16 @@ export default {
         const assetRequest = url.pathname === "/"
           ? new Request(new URL("/agro.html", request.url), request)
           : request;
-        return env.ASSETS.fetch(assetRequest);
+        const assetResponse = await env.ASSETS.fetch(assetRequest);
+        const headers = new Headers(assetResponse.headers);
+        for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+          if (name !== "Cache-Control") headers.set(name, value);
+        }
+        return new Response(assetResponse.body, {
+          status: assetResponse.status,
+          statusText: assetResponse.statusText,
+          headers
+        });
       }
 
       return new Response(JSON.stringify({ error: "Method not allowed." }), {
