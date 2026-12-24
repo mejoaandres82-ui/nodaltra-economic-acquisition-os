@@ -1,0 +1,32 @@
+{
+  "sourceCode": "SIAP_PECUARIO",
+  "datasetVersion": "SIAP Cierre pecuario 2025",
+  "sourceUrl": "https://nube.agricultura.gob.mx/cierre_pecuario/",
+  "geography": "municipal",
+  "geographyLevel": "municipality",
+  "productionKind": "animal_product",
+  "delimiter": "auto",
+  "decimalSeparator": ".",
+  "thousandsSeparator": ",",
+  "columns": {
+    "referenceYear": "REPLACE_WITH_EXACT_HEADER_FROM_INSPECT_DATASET",
+    "geographyLevel": "",
+    "stateCode": "",
+    "stateName": "",
+    "municipalityCode": "",
+    "municipalityName": "",
+    "commodityCode": "",
+    "commodityName": "REPLACE_WITH_EXACT_HEADER_FROM_INSPECT_DATASET",
+    "varietyOrSpecies": "",
+    "productionVolume": "",
+    "productionUnit": "",
+    "producerPriceMxn": "",
+    "productionValueMxn": "",
+    "headcount": "",
+    "slaughterCount": ""
+  },
+  "constants": {
+    "geographyLevel": "municipality",
+    "productionKind": "animal_product"
+  }
+}

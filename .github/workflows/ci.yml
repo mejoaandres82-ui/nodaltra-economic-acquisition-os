@@ -1,16 +1,129 @@
-name: CI
+name: Agro & Livestock CI
+
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feat/**"
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - "feat/**"
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nodaltra_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nodaltra_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nodaltra_ci
+      PGSSL: "false"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install
-      - run: npm test
+      - name: Install dependencies
+        run: npm install
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
+      - name: Syntax check
+        run: npm run check
+      - name: Unit and domain tests
+        run: npm test
+      - name: Apply PostgreSQL schemas
+        run: npm run db:migrate
+      - name: Verify migration idempotency
+        run: npm run db:migrate
+      - name: PostgreSQL RLS and marketplace integration
+        run: npm run test:postgres
+      - name: Build Cloudflare Worker bundle
+        run: npm run build:worker
+      - name: Prepare Cloudflare deployment payload
+        run: |
+          mkdir -p release-payload
+          cp dist/worker.mjs release-payload/worker.mjs
+          cp -a public release-payload/public
+          cp wrangler.staging.example.toml release-payload/wrangler.toml.example
+          test -s release-payload/wrangler.toml.example
+      - name: Upload Cloudflare Worker deployment payload
+        uses: actions/upload-artifact@v6
+        with:
+          name: network-os-worker-${{ github.sha }}
+          path: release-payload/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Runtime HTTP and database readiness smoke test
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: "3030"
+          SAAS_JWT_SECRET: "ci-jwt-secret-012345678901234567890123456789"
+          SAAS_BOOTSTRAP_SECRET: "ci-bootstrap-secret-012345678901234567890123456789"
+        run: |
+          node src/server.mjs > /tmp/nodaltra-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3030/api/health > /tmp/nodaltra-health.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          node -e 'const h=require("/tmp/nodaltra-health.json"); if(h.status!=="ok"||!h.databaseConnected||!h.saasConfigured) process.exit(1); console.log("Runtime readiness:",h)'
+          curl --silent --fail http://127.0.0.1:3030/ | grep -q "NODALTRA"
+          curl --silent --head http://127.0.0.1:3030/harvest-scenario-ui.mjs | grep -qi "^Content-Type: text/javascript"
+
+  publish-deploy-payload:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/queretaro-agro-intelligence-integrated'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Download validated deployment payload
+        uses: actions/download-artifact@v8
+        with:
+          name: network-os-worker-${{ github.sha }}
+          path: release-payload
+      - name: Publish isolated Cloudflare deployment payload branch
+        run: |
+          mkdir -p /tmp/nodaltra-network-deploy
+          cp release-payload/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
+          cp -a release-payload/public /tmp/nodaltra-network-deploy/public
+          cp release-payload/wrangler.toml.example /tmp/nodaltra-network-deploy/wrangler.toml.example
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan deploy/network-os-worker
+          git rm -rf . || true
+          git clean -fdx
+          cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
+          cp -a /tmp/nodaltra-network-deploy/public ./public
+          cp /tmp/nodaltra-network-deploy/wrangler.toml.example ./wrangler.toml.example
+          git add worker.mjs public wrangler.toml.example
+          git commit -m "build: NODALTRA Agro Cloudflare deployment payload"
+          git push --force origin HEAD:refs/heads/deploy/network-os-worker

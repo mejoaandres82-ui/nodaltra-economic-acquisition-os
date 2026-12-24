@@ -1,6 +1,6 @@
 {
-  "name": "nodaltra-economic-acquisition-os",
-  "version": "0.1.0",
+  "name": "nodaltra-agro-livestock-os",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,10 +10,21 @@
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
     "db:migrate": "node src/migrate.mjs",
-    "test": "node --test"
+    "test": "node --test test/agri-domain.test.mjs test/csv.test.mjs test/operations.test.mjs test/saas-auth.test.mjs test/marketplace.test.mjs test/http-security.test.mjs test/migration-config.test.mjs test/accounting-connector.test.mjs test/network-domain.test.mjs test/predictive-intelligence.test.mjs test/predictive-weather.test.mjs test/siap-import-dry-run.test.mjs test/siap-history-tooling.test.mjs test/worker-runtime.test.mjs test/harvest-scenario.test.mjs test/harvest-scenarios.test.mjs",
+    "test:agri": "npm test",
+    "check": "node scripts/check-syntax.mjs",
+    "data:inspect": "node scripts/inspect-dataset.mjs",
+    "data:import:siap": "node scripts/import-siap-csv.mjs",
+    "test:postgres": "node scripts/test-postgres-rls.mjs",
+    "data:download:siap": "node scripts/download-siap-agricultural-history.mjs",
+    "data:import:siap:history": "node scripts/import-siap-history.mjs",
+    "build:worker": "esbuild src/worker.mjs --bundle --platform=node --format=esm --target=es2022 --external:node:* --outfile=dist/worker.mjs"
   },
   "dependencies": {
-    "pg": "^8.13.1",
+    "pg": "^8.16.3",
     "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
   }
 }
