@@ -181,7 +181,12 @@ async function getSupabaseToken() {
   console.log("El token se limita a UN proyecto: Database (Read and write), sin otros permisos.");
   const url = "https://supabase.com/dashboard/account/tokens";
   if (process.platform === "win32") {
-    await run("powershell.exe", ["-NoProfile", "-Command", "Start-Process '" + url + "'"], process.cwd(), process.env).catch(() => {});
+    const browserEnv = { ...process.env };
+    delete browserEnv.SUPABASE_ACCESS_TOKEN;
+    delete browserEnv.CLOUDFLARE_API_TOKEN;
+    delete browserEnv.CLOUDFLARE_API_KEY;
+    delete browserEnv.CLOUDFLARE_EMAIL;
+    await run("powershell.exe", ["-NoProfile", "-Command", "Start-Process '" + url + "'"], process.cwd(), browserEnv).catch(() => {});
   }
   return hidden("Pega aquí el token Supabase (entrada oculta; nunca se imprimirá): ");
 }
