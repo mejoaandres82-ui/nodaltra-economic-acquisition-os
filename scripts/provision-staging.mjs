@@ -29,6 +29,16 @@ export function redact(value) {
     .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "postgresql://[REDACTADO]")
     .replace(/(password\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTADO]");
 }
+export function normalizeSupabaseToken(value) {
+  return String(value || "")
+    // Some terminals strip ESC but leave bracketed-paste delimiters in raw mode.
+    .replace(/^\\[200~/, "")
+    .replace(/\\[201~$/, "")
+    .trim()
+    .replace(/^Bearer\\s+/i, "")
+    .replace(/^(['"])(.*)\\1$/, "$2")
+    .trim();
+}
 export function sqlString(value) {
   return "'" + String(value).replaceAll("'", "''") + "'";
 }
@@ -83,7 +93,11 @@ async function responseJson(response, service) {
     ? payload.errors.map(item => item.message || item.code).filter(Boolean).join("; ")
     : "";
   if (!response.ok || payload?.success === false) {
-    throw new Error(service + ": " + (errors || payload?.message || payload?.msg || ("HTTP " + response.status)));
+    const message = errors || payload?.message || payload?.msg || ("HTTP " + response.status);
+    if (service === "Supabase Database API" && /JWT could not be decoded|Invalid access token/i.test(message)) {
+      throw new Error("Supabase no pudo interpretar la credencial recibida. El navegador no causa este error. No generes otro token todavía: pega de nuevo el PAT existente desde el portapapeles; el instalador limpia el prefijo Bearer y los marcadores de pegado.");
+    }
+    throw new Error(service + ": " + message);
   }
   return payload;
 }
@@ -176,19 +190,14 @@ async function run(command, args, cwd, env, input, { interactive = false } = {})
 }
 
 async function getSupabaseToken() {
-  if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN;
-  console.log("\nSe abrirá la página exacta de tokens de Supabase.");
-  console.log("El token se limita a UN proyecto: Database (Read and write), sin otros permisos.");
-  const url = "https://supabase.com/dashboard/account/tokens";
-  if (process.platform === "win32") {
-    const browserEnv = { ...process.env };
-    delete browserEnv.SUPABASE_ACCESS_TOKEN;
-    delete browserEnv.CLOUDFLARE_API_TOKEN;
-    delete browserEnv.CLOUDFLARE_API_KEY;
-    delete browserEnv.CLOUDFLARE_EMAIL;
-    await run("powershell.exe", ["-NoProfile", "-Command", "Start-Process '" + url + "'"], process.cwd(), browserEnv).catch(() => {});
-  }
-  return hidden("Pega aquí el token Supabase (entrada oculta; nunca se imprimirá): ");
+  const inherited = normalizeSupabaseToken(process.env.SUPABASE_ACCESS_TOKEN);
+  if (inherited) return inherited;
+
+  console.log("\nUsaremos el PAT de Supabase que ya creaste. NO necesitas generar otro.");
+  console.log("Pega el valor del token existente; la entrada permanecerá oculta y no se guardará.");
+  const pasted = normalizeSupabaseToken(await hidden("Pega aquí tu PAT Supabase existente: "));
+  if (!pasted) throw new Error("No se recibió un token de Supabase.");
+  return pasted;
 }
 
 async function getWranglerAccess(root, npx, env) {
@@ -210,9 +219,10 @@ async function getWranglerAccess(root, npx, env) {
     console.log("\nCloudflare se autoriza con OAuth desde el navegador; no necesitas crear un API token.");
   }
 
-  console.log("Se abrirá Cloudflare. Confirma la autorización limitada a Hyperdrive y Workers.");
+  console.log("Cloudflare: Wrangler mostrará una URL y un código. Abre esa URL manualmente en Opera,");
+  console.log("inicia sesión con tu cuenta de Cloudflare y confirma la autorización de Hyperdrive y Workers.");
   await run(npx, [
-    "--yes", "wrangler@latest", "login", "--device",
+    "--yes", "wrangler@latest", "login", "--device", "--browser=false",
     "--scopes", WRANGLER_SCOPES
   ], root, wranglerEnv, undefined, { interactive: true });
 
