@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CFG = Object.freeze({
+export const CFG = Object.freeze({
   project: process.env.NODALTRA_SUPABASE_PROJECT_REF || "xsiwxnjrfnnlujgfctsn",
   account: process.env.NODALTRA_CLOUDFLARE_ACCOUNT_ID || "3c070791c83beccd83e0a5cdaa05902e",
   hyperdrive: "nodaltra-agro-staging",
@@ -21,15 +21,18 @@ const CFG = Object.freeze({
 });
 const SBASE = "https://api.supabase.com/v1";
 const CF = "https://api.cloudflare.com/client/v4";
+const WRANGLER_SCOPES = "query-cache.read query-cache.write workers-scripts.edit";
 
-function redact(value) {
+export function redact(value) {
   return String(value || "Error desconocido")
     .replace(/Bearer\s+\S+/gi, "Bearer [REDACTADO]")
     .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "postgresql://[REDACTADO]")
     .replace(/(password\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTADO]");
 }
-function sqlString(value) { return "'" + String(value).replaceAll("'", "''") + "'"; }
-function rows(payload) {
+export function sqlString(value) {
+  return "'" + String(value).replaceAll("'", "''") + "'";
+}
+export function rows(payload) {
   if (Array.isArray(payload)) return payload;
   for (const item of [payload?.result, payload?.data, payload?.rows, payload?.results]) {
     if (Array.isArray(item)) return item;
@@ -37,126 +40,254 @@ function rows(payload) {
   }
   return [];
 }
-async function json(response, service) {
-  let data;
-  try { data = await response.json(); } catch { throw new Error(service + ": respuesta no JSON (HTTP " + response.status + ")."); }
-  if (!response.ok || data?.success === false) {
-    const info = Array.isArray(data?.errors) ? data.errors.map(x => x.message || x.code).filter(Boolean).join("; ") : data?.message || data?.msg;
-    throw new Error(service + ": " + (info || ("HTTP " + response.status)));
+export function parseWranglerToken(output) {
+  const text = String(output || "").trim();
+  const candidates = [text, ...[...text.matchAll(/\{[\s\S]*?\}/g)].map(match => match[0])];
+  for (const candidate of candidates) {
+    try {
+      const payload = JSON.parse(candidate);
+      if (typeof payload?.token === "string" && payload.token.length > 20) return payload.token;
+    } catch {}
   }
-  return data;
+  throw new Error("Wrangler no devolvió un token OAuth válido. Ejecuta el inicio de sesión de Cloudflare nuevamente.");
 }
-async function supabase(token, query, readOnly = false) {
-  const response = await fetch(SBASE + "/projects/" + CFG.project + "/database/query", {
+export function sameHyperdriveOrigin(config, expected) {
+  const origin = config?.origin || {};
+  return origin.host === expected.host
+    && Number(origin.port || 5432) === Number(expected.port)
+    && origin.database === expected.database
+    && origin.user === expected.user;
+}
+export function validateRole(row) {
+  if (!row) throw new Error("No existe el rol runtime esperado. No se creó un rol improvisado.");
+  const truth = value => value === true || value === "t" || value === "true" || value === 1 || value === "1";
+  const falsity = value => value === false || value === "f" || value === "false" || value === 0 || value === "0";
+  if (!truth(row.member_of_app)) {
+    throw new Error(CFG.runtime + " no pertenece a " + CFG.appRole + ". El instalador no añadirá membresías ni privilegios.");
+  }
+  if (!truth(row.rolinherit)) throw new Error("El rol runtime no hereda los permisos esperados. Se detuvo sin cambiar atributos.");
+  if (!falsity(row.rolsuper) || !falsity(row.rolbypassrls)) {
+    throw new Error("El rol runtime tiene privilegios incompatibles con RLS. Se detuvo por seguridad.");
+  }
+  if (Number(row.owned_tables) !== 0) {
+    throw new Error("El rol runtime es propietario de tablas. Se detuvo para no debilitar RLS.");
+  }
+  return { canLogin: truth(row.rolcanlogin), inherits: true };
+}
+
+async function responseJson(response, service) {
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error(service + ": respuesta no JSON (HTTP " + response.status + ")."); }
+  const errors = Array.isArray(payload?.errors)
+    ? payload.errors.map(item => item.message || item.code).filter(Boolean).join("; ")
+    : "";
+  if (!response.ok || payload?.success === false) {
+    throw new Error(service + ": " + (errors || payload?.message || payload?.msg || ("HTTP " + response.status)));
+  }
+  return payload;
+}
+
+export async function supabaseRequest(token, projectRef, query, { readOnly = false } = {}) {
+  const response = await fetch(SBASE + "/projects/" + encodeURIComponent(projectRef) + "/database/query", {
     method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    },
     body: JSON.stringify({ query, ...(readOnly ? { read_only: true } : {}) })
   });
-  return json(response, "Supabase Management API");
+  return responseJson(response, "Supabase Database API");
 }
-async function cf(token, route, method = "GET", body) {
-  const response = await fetch(CF + "/accounts/" + CFG.account + route, {
-    method, headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+export async function cloudflareRequest(token, accountId, route, method = "GET", body) {
+  const response = await fetch(CF + "/accounts/" + encodeURIComponent(accountId) + route, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
-  return json(response, "Cloudflare API");
+  return responseJson(response, "Cloudflare API");
+}
+
+async function ask(prompt) {
+  const rl = createInterface({ input: stdin, output: stdout });
+  try { return (await rl.question(prompt)).trim(); }
+  finally { rl.close(); }
 }
 async function hidden(prompt) {
-  if (!stdin.isTTY || typeof stdin.setRawMode !== "function") throw new Error("Abre Windows Terminal o PowerShell interactivo para introducir los tokens de forma oculta.");
+  if (!stdin.isTTY || typeof stdin.setRawMode !== "function") {
+    throw new Error("La entrada segura requiere Windows Terminal o PowerShell interactivo. No se leerán secretos desde argumentos.");
+  }
   stdout.write(prompt);
   return new Promise((resolve, reject) => {
     let value = "";
-    const wasRaw = Boolean(stdin.isRaw);
-    const done = error => {
-      stdin.off("data", input);
-      try { stdin.setRawMode(wasRaw); } catch {}
-      stdin.pause(); stdout.write("\n");
+    const previousRaw = Boolean(stdin.isRaw);
+    const finish = error => {
+      stdin.off("data", onData);
+      try { stdin.setRawMode(previousRaw); } catch {}
+      stdin.pause();
+      stdout.write("\n");
       error ? reject(error) : resolve(value.trim());
     };
-    const input = chunk => {
-      for (const c of chunk.toString("utf8")) {
-        if (c === "\u0003") return done(new Error("Operación cancelada."));
-        if (c === "\r" || c === "\n") return done();
-        if (c === "\u007f" || c === "\b") value = value.slice(0, -1);
-        else if (c >= " ") value += c;
+    const onData = chunk => {
+      for (const character of chunk.toString("utf8")) {
+        if (character === "\u0003") return finish(new Error("Operación cancelada."));
+        if (character === "\r" || character === "\n") return finish();
+        if (character === "\u007f" || character === "\b") value = value.slice(0, -1);
+        else if (character >= " ") value += character;
       }
     };
-    try { stdin.setRawMode(true); stdin.resume(); stdin.on("data", input); } catch (e) { done(e); }
+    try {
+      stdin.setRawMode(true);
+      stdin.resume();
+      stdin.on("data", onData);
+    } catch (error) { finish(error); }
   });
 }
-async function ask(prompt) {
-  const rl = createInterface({ input: stdin, output: stdout });
-  try { return (await rl.question(prompt)).trim(); } finally { rl.close(); }
-}
-async function run(command, args, cwd, env, input) {
+async function run(command, args, cwd, env, input, { interactive = false } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env, windowsHide: true, shell: process.platform === "win32", stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", err = "";
-    child.stdout.on("data", x => out += x.toString());
-    child.stderr.on("data", x => err += x.toString());
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      windowsHide: true,
+      shell: process.platform === "win32",
+      stdio: interactive ? "inherit" : ["pipe", "pipe", "pipe"]
+    });
+    if (interactive) {
+      child.on("error", reject);
+      child.on("close", code => code === 0
+        ? resolve("")
+        : reject(new Error(command + " terminó con código " + code + ".")));
+      return;
+    }
+    let out = "";
+    let err = "";
+    child.stdout.on("data", chunk => out += chunk.toString());
+    child.stderr.on("data", chunk => err += chunk.toString());
     child.on("error", reject);
-    child.on("close", code => code === 0 ? resolve(out + "\n" + err) : reject(new Error(command + " terminó con código " + code + ". " + redact((err || out).trim().split("\n").slice(-8).join("\n")))));
-    child.stdin.end(input === undefined ? undefined : input + "\n");
+    child.on("close", code => code === 0
+      ? resolve(out + "\n" + err)
+      : reject(new Error(command + " terminó con código " + code + ". " + redact((err || out).trim().split("\n").slice(-8).join("\n")))));
+    if (input !== undefined) child.stdin.end(input + "\n");
+    else child.stdin.end();
   });
 }
 
-async function install() {
+async function getSupabaseToken() {
+  if (process.env.SUPABASE_ACCESS_TOKEN) return process.env.SUPABASE_ACCESS_TOKEN;
+  console.log("\nSe abrirá la página exacta de tokens de Supabase.");
+  console.log("El token se limita a UN proyecto: Database (Read and write) + Project settings (Read only).");
+  const url = "https://supabase.com/dashboard/account/tokens";
+  if (process.platform === "win32") {
+    await run("powershell.exe", ["-NoProfile", "-Command", "Start-Process '" + url + "'"], process.cwd(), process.env).catch(() => {});
+  }
+  return hidden("Pega aquí el token Supabase (entrada oculta; nunca se imprimirá): ");
+}
+
+async function getWranglerToken(root, npx, env) {
+  if (env.CLOUDFLARE_API_TOKEN) return env.CLOUDFLARE_API_TOKEN;
+  let output = "";
+  try {
+    output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, env);
+    return parseWranglerToken(output);
+  } catch {
+    console.log("\nCloudflare se autentica con OAuth, no necesitas crear un API token.");
+    console.log("Se abrirá tu navegador. Autoriza Wrangler para Hyperdrive y Workers en tu cuenta.");
+    await run(npx, [
+      "--yes", "wrangler@latest", "login", "--device",
+      "--scopes", WRANGLER_SCOPES
+    ], root, env, undefined, { interactive: true });
+  }
+  output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, env);
+  return parseWranglerToken(output);
+}
+
+async function provision() {
   console.log("\nNODALTRA Agro — instalador automático de staging");
-  console.log("Los tokens se ocultan al escribir y no se guardan en archivos ni en Git.");
-  const sbToken = process.env.SUPABASE_ACCESS_TOKEN || await hidden("Token Supabase (database_write): ");
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN || await hidden("Token Cloudflare (Hyperdrive Write + Workers Scripts Edit): ");
-  const metno = process.env.METNO_CONTACT_EMAIL || await ask("Correo MET Norway (opcional; Enter para omitir): ");
-  if (!sbToken || !cfToken) throw new Error("Falta uno de los dos tokens requeridos.");
+  console.log("Una sola autorización Supabase y una confirmación OAuth de Cloudflare.");
+  console.log("No se guardan tokens ni contraseñas en archivos o Git.");
 
-  console.log("\n1/6 — Validando accesos y base de staging…");
-  const projectResponse = await fetch(SBASE + "/projects/" + CFG.project, { headers: { Authorization: "Bearer " + sbToken } });
-  await json(projectResponse, "Supabase");
-  await supabase(sbToken, "SELECT current_database() AS database_name;", true);
-  const roleSql = "SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, pg_has_role('" + CFG.runtime + "','" + CFG.appRole + "','MEMBER') AS member_of_app, (SELECT count(*)::int FROM pg_tables WHERE schemaname='public' AND tableowner='" + CFG.runtime + "') AS owned_tables FROM pg_roles WHERE rolname='" + CFG.runtime + "';";
-  const roleRows = rows(await supabase(sbToken, roleSql, true));
-  const role = roleRows[0];
-  const truth = v => v === true || v === "t" || v === "true" || v === 1 || v === "1";
-  const falsity = v => v === false || v === "f" || v === "false" || v === 0 || v === "0";
-  if (!role) throw new Error("No existe el rol runtime esperado. No se creó un usuario nuevo ni se cambiaron permisos.");
-  if (!truth(role.member_of_app) || !truth(role.rolinherit) || !falsity(role.rolsuper) || !falsity(role.rolbypassrls) || Number(role.owned_tables) !== 0) {
-    throw new Error("El rol runtime no cumple el control de mínimo privilegio/RLS. El instalador se detuvo sin ampliar permisos.");
-  }
+  const sbToken = await getSupabaseToken();
+  if (!sbToken) throw new Error("No se recibió el token de Supabase.");
 
-  console.log("2/6 — Revisando Hyperdrive dedicado…");
-  const list = await cf(cfToken, "/hyperdrive/configs");
-  const existing = (Array.isArray(list.result) ? list.result : []).find(x => x.name === CFG.hyperdrive);
-  const expected = { host: "db." + CFG.project + ".supabase.co", port: CFG.port, database: CFG.db, user: CFG.runtime };
-  if (existing && (existing.origin?.host !== expected.host || Number(existing.origin?.port || CFG.port) !== CFG.port || existing.origin?.database !== CFG.db || existing.origin?.user !== CFG.runtime)) {
-    throw new Error("El Hyperdrive dedicado existe pero apunta a otro origen; no se modificó ni se reutilizó.");
-  }
-
-  let hyperdriveId = existing?.id;
-  if (!existing || !truth(role.rolcanlogin)) {
-    const password = randomBytes(48).toString("hex");
-    console.log("3/6 — Creando/actualizando conexión dedicada y habilitando el rol seguro…");
-    const origin = { ...expected, scheme: "postgres", password };
-    if (existing) {
-      await cf(cfToken, "/hyperdrive/configs/" + existing.id, "PUT", {
-        name: CFG.hyperdrive, origin, caching: { disabled: true }, origin_connection_limit: 5
-      });
-    } else {
-      const created = await cf(cfToken, "/hyperdrive/configs", "POST", {
-        name: CFG.hyperdrive, origin, caching: { disabled: true }, origin_connection_limit: 5
-      });
-      hyperdriveId = created?.result?.id || created?.id;
-      if (!hyperdriveId) throw new Error("Cloudflare no devolvió el ID de Hyperdrive; se detuvo el despliegue.");
-    }
-    await supabase(sbToken, "ALTER ROLE " + CFG.runtime + " WITH LOGIN INHERIT PASSWORD " + sqlString(password) + " NOSUPERUSER NOBYPASSRLS;");
-  } else {
-    console.log("3/6 — El rol ya está activo y el Hyperdrive dedicado coincide; se reutilizan.");
-  }
-
-  console.log("4/6 — Construyendo el Worker desde el código actual de Agro…");
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
   try { await access(path.join(root, "node_modules", "esbuild"), fsConstants.F_OK); }
-  catch { await run(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--no-package-lock"], root, process.env); }
+  catch {
+    console.log("\nInstalando dependencias del proyecto…");
+    await run(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--no-package-lock"], root, process.env);
+  }
+
+  const env = {
+    ...process.env,
+    CLOUDFLARE_ACCOUNT_ID: CFG.account,
+    CI: "1"
+  };
+  const cfToken = await getWranglerToken(root, npx, env);
+
+  console.log("\n1/6 — Verificando acceso al proyecto Supabase…");
+  const projectResponse = await fetch(SBASE + "/projects/" + encodeURIComponent(CFG.project), {
+    headers: { Authorization: "Bearer " + sbToken }
+  });
+  await responseJson(projectResponse, "Supabase Project Settings");
+
+  const roleSql = "SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, " +
+    "pg_has_role('" + CFG.runtime + "','" + CFG.appRole + "','MEMBER') AS member_of_app, " +
+    "(SELECT count(*)::int FROM pg_tables WHERE schemaname='public' AND tableowner='" + CFG.runtime + "') AS owned_tables " +
+    "FROM pg_roles WHERE rolname='" + CFG.runtime + "';";
+  const roleRows = rows(await supabaseRequest(sbToken, CFG.project, roleSql, { readOnly: true }));
+  const role = validateRole(roleRows[0]);
+
+  console.log("2/6 — Verificando permisos OAuth y Hyperdrive en Cloudflare…");
+  const hyperdriveList = await cloudflareRequest(cfToken, CFG.account, "/hyperdrive/configs");
+  const configs = Array.isArray(hyperdriveList.result) ? hyperdriveList.result : [];
+  const existing = configs.find(item => item.name === CFG.hyperdrive);
+  const expected = {
+    host: "db." + CFG.project + ".supabase.co",
+    port: CFG.port,
+    database: CFG.db,
+    user: CFG.runtime
+  };
+  if (existing) {
+    const current = await cloudflareRequest(cfToken, CFG.account, "/hyperdrive/configs/" + encodeURIComponent(existing.id));
+    if (!sameHyperdriveOrigin(current.result || current, expected)) {
+      throw new Error("Ya existe " + CFG.hyperdrive + " pero apunta a otro servidor/usuario. No se modificó.");
+    }
+  }
+
+  console.log("3/6 — Generando contraseña nueva y habilitando el rol runtime seguro…");
+  const password = randomBytes(48).toString("hex");
+  await supabaseRequest(
+    sbToken,
+    CFG.project,
+    "ALTER ROLE " + CFG.runtime + " WITH LOGIN INHERIT PASSWORD " + sqlString(password) + " NOSUPERUSER NOBYPASSRLS;"
+  );
+
+  console.log("4/6 — Creando o actualizando Hyperdrive dedicado (caché desactivada)…");
+  const hyperdriveBody = {
+    name: CFG.hyperdrive,
+    origin: {
+      ...expected,
+      scheme: "postgres",
+      password
+    },
+    caching: { disabled: true },
+    origin_connection_limit: 5
+  };
+  let hyperdriveId = existing?.id;
+  if (existing) {
+    await cloudflareRequest(cfToken, CFG.account, "/hyperdrive/configs/" + encodeURIComponent(existing.id), "PUT", hyperdriveBody);
+  } else {
+    const created = await cloudflareRequest(cfToken, CFG.account, "/hyperdrive/configs", "POST", hyperdriveBody);
+    hyperdriveId = created?.result?.id;
+    if (!hyperdriveId) throw new Error("Cloudflare no devolvió el ID de Hyperdrive; se detuvo el despliegue.");
+  }
+
+  console.log("5/6 — Construyendo y publicando el Worker desde el código actual…");
   await run(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build:worker"], root, process.env);
-  const temp = await mkdtemp(path.join(os.tmpdir(), "nodaltra-staging-"));
+  const temp = await mkdtemp(path.join(os.tmpdir(), "nodaltra-agro-staging-"));
   try {
     await mkdir(path.join(temp, "public"));
     await cp(path.join(root, "dist", "worker.mjs"), path.join(temp, "worker.mjs"));
@@ -164,53 +295,68 @@ async function install() {
     const template = await readFile(path.join(root, "wrangler.staging.example.toml"), "utf8");
     const marker = "REPLACE_WITH_DEDICATED_STAGING_HYPERDRIVE_ID";
     if (!template.includes(marker)) throw new Error("La plantilla Wrangler no contiene el marcador de Hyperdrive esperado.");
-    await writeFile(path.join(temp, "wrangler.toml"), template.replaceAll(marker, hyperdriveId), { mode: 0o600 });
+    await writeFile(
+      path.join(temp, "wrangler.toml"),
+      template.replaceAll(marker, hyperdriveId),
+      { mode: 0o600 }
+    );
 
-    console.log("5/6 — Publicando Worker y guardando secretos…");
-    const env = { ...process.env, CLOUDFLARE_API_TOKEN: cfToken, CLOUDFLARE_ACCOUNT_ID: CFG.account, CI: "1" };
-    const npx = process.platform === "win32" ? "npx.cmd" : "npx";
-    const wrangler = ["--yes", "wrangler@latest"];
-    const output = await run(npx, [...wrangler, "deploy", "--config", "wrangler.toml"], temp, env);
     const jwt = randomBytes(48).toString("base64url");
     const bootstrap = randomBytes(48).toString("base64url");
+    const wrangler = ["--yes", "wrangler@latest"];
+    const deployOutput = await run(npx, [...wrangler, "deploy", "--config", "wrangler.toml"], temp, env);
     await run(npx, [...wrangler, "secret", "put", "SAAS_JWT_SECRET", "--config", "wrangler.toml"], temp, env, jwt);
     await run(npx, [...wrangler, "secret", "put", "SAAS_BOOTSTRAP_SECRET", "--config", "wrangler.toml"], temp, env, bootstrap);
-    if (metno) await run(npx, [...wrangler, "secret", "put", "METNO_CONTACT_EMAIL", "--config", "wrangler.toml"], temp, env, metno);
 
-    console.log("6/6 — Verificando base de datos, autenticación y pantallas…");
-    const subdomainResponse = await cf(cfToken, "/workers/subdomain").catch(() => null);
-    const subdomain = subdomainResponse?.result?.subdomain || subdomainResponse?.subdomain;
-    const match = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev/i);
-    const url = match?.[0] || (subdomain ? "https://" + CFG.worker + "." + subdomain + ".workers.dev" : "");
-    if (!url) throw new Error("Worker publicado, pero no se pudo identificar su URL workers.dev.");
-    let healthy = false, last = "sin respuesta";
-    for (let i = 0; i < 18; i++) {
+    const metno = process.env.METNO_CONTACT_EMAIL || await ask("Correo monitoreado para MET Norway (opcional; Enter para omitir): ");
+    if (metno) {
+      await run(npx, [...wrangler, "secret", "put", "METNO_CONTACT_EMAIL", "--config", "wrangler.toml"], temp, env, metno);
+    }
+
+    console.log("6/6 — Comprobando servicio desplegado…");
+    const urlMatch = deployOutput.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev/i);
+    const workerUrl = urlMatch?.[0] || "";
+    if (!workerUrl) throw new Error("Wrangler publicó el Worker, pero no devolvió una URL workers.dev reconocible.");
+
+    let healthy = false;
+    let last = "sin respuesta";
+    for (let attempt = 0; attempt < 18; attempt++) {
       try {
-        const r = await fetch(url + "/api/health", { signal: AbortSignal.timeout(8000) });
-        const h = await r.json();
-        if (r.ok && h.status === "ok" && h.databaseConnected === true && h.saasConfigured === true) { healthy = true; break; }
-        last = "HTTP " + r.status + " — " + JSON.stringify(h);
-      } catch (e) { last = redact(e); }
+        const response = await fetch(workerUrl + "/api/health", { signal: AbortSignal.timeout(8000) });
+        const health = await response.json();
+        if (response.ok && health.status === "ok" && health.databaseConnected === true && health.saasConfigured === true) {
+          healthy = true;
+          break;
+        }
+        last = "HTTP " + response.status + " — " + JSON.stringify(health);
+      } catch (error) { last = redact(error); }
       await new Promise(resolve => setTimeout(resolve, 2500));
     }
-    if (!healthy) throw new Error("El Worker está publicado, pero no pasó /api/health. " + last);
-    const pages = await Promise.all([fetch(url), fetch(url + "/network.html")]);
-    if (!pages.every(r => r.ok)) throw new Error("Health correcto, pero una pantalla no responde (inicio " + pages[0].status + ", Network " + pages[1].status + ").");
+    if (!healthy) throw new Error("El Worker está publicado, pero /api/health no está listo. " + last);
+
+    const [agro, network] = await Promise.all([
+      fetch(workerUrl + "/"),
+      fetch(workerUrl + "/network.html")
+    ]);
+    if (!agro.ok || !network.ok) {
+      throw new Error("Health respondió correctamente, pero una pantalla falló (Agro " + agro.status + ", Network " + network.status + ").");
+    }
+
     console.log("\n✅ STAGING DESPLEGADO Y VERIFICADO");
-    console.log("URL: " + url);
-    console.log("PostgreSQL: conectado | SaaS: configurado | Agro y Network: HTTP 200");
-    console.log("\nSECRETO DE ARRANQUE (guárdalo ahora en tu gestor de contraseñas; no se repetirá):");
+    console.log("URL: " + workerUrl);
+    console.log("PostgreSQL: conectado | SaaS: configurado | Agro: HTTP 200 | Network OS: HTTP 200");
+    console.log("\nSECRETO DE ARRANQUE — guárdalo ahora en tu gestor de contraseñas:");
     console.log(bootstrap);
-    console.log("No compartas este secreto. Se usa para crear el primer workspace propietario.");
+    console.log("Se muestra una sola vez. Se utiliza para crear el primer workspace propietario.");
   } finally {
     await rm(temp, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-export { sqlString, rows, redact };
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) install().catch(error => {
-  console.error("\nInstalación detenida: " + redact(error));
-  console.error("No se guardaron los tokens ni la contraseña de PostgreSQL en archivos o Git.");
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  provision().catch(error => {
+    console.error("\nInstalación detenida: " + redact(error));
+    console.error("Los tokens y contraseñas no se guardaron en el repositorio ni en archivos del instalador.");
+    process.exitCode = 1;
+  });
+}
