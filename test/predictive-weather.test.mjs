@@ -55,7 +55,7 @@ test("MET Norway parser aggregates variable forecast periods into local Queréta
   assert.equal(day23.maxTemperatureC,28);
 });
 
-test("MET Norway adapter requires a monitored contact and sends a identifying User-Agent",async()=>{
+test("MET Norway adapter requires a monitored contact, identifies itself and keeps provider Expires",async()=>{
   const disabled=await fetchMetNoForecast({location,contactEmail:""});
   assert.equal(disabled.status,"not_configured");
   let requestedUrl=null,headers=null;
@@ -65,7 +65,7 @@ test("MET Norway adapter requires a monitored contact and sends a identifying Us
     fetchImpl:async(url,options)=>{
       requestedUrl=new URL(url);
       headers=options.headers;
-      return {ok:true,status:200,json:async()=>sample};
+      return {ok:true,status:200,headers:{get:name=>name.toLowerCase()==="expires"?"Wed, 23 Dec 2026 18:00:00 GMT":null},json:async()=>sample};
     }
   });
   assert.equal(requestedUrl.searchParams.get("lat"),"20.5934");
@@ -73,6 +73,7 @@ test("MET Norway adapter requires a monitored contact and sends a identifying Us
   assert.equal(requestedUrl.searchParams.get("altitude"),"1832");
   assert.ok(headers["User-Agent"].includes("mailto:soporte@nodaltra.mx"));
   assert.equal(result.status,"available");
+  assert.equal(result.providerExpiresAt,"2026-12-23T18:00:00.000Z");
 });
 
 test("MET Norway does not invent sea-level altitude when the production site has no elevation",async()=>{
@@ -86,35 +87,51 @@ test("MET Norway does not invent sea-level altitude when the production site has
   assert.equal(requestedUrl.searchParams.has("altitude"),false);
 });
 
-test("MET Norway forecast cache is shared by point across workspaces and altitude values",async()=>{
-  let cached=null,providerCalls=0;
-  const now=new Date();
+test("MET Norway cache is shared across workspaces at the same point and altitude, but not across elevations",async()=>{
+  const cache=new Map();
+  let providerCalls=0;
+  const now=new Date("2026-12-23T12:00:00Z");
+  const lockQueries=[];
   const client={query:async(sql,args)=>{
+    if(sql.includes("pg_advisory_xact_lock")){
+      lockQueries.push(args[0]);
+      return {rows:[{}]};
+    }
     if(sql.startsWith("SELECT payload")){
       assert.ok(sql.includes("WHERE location_key=$1"));
-      return {rows:cached?[cached]:[]};
+      const row=cache.get(args[0]);
+      return {rows:row?[row]:[]};
     }
     if(sql.startsWith("INSERT INTO predictive_weather_forecast_cache")){
       assert.ok(sql.includes("VALUES(NULL,$1"));
       const payload=JSON.parse(args[7]);
-      cached={payload,fetched_at:args[5],expires_at:args[6],model_updated_at:args[4]};
+      const row={payload,fetched_at:args[5],expires_at:args[6],model_updated_at:args[4]};
+      cache.set(args[0],row);
       return {rows:[{fetched_at:args[5],expires_at:args[6],model_updated_at:args[4]}]};
     }
     throw new Error("Unexpected query: "+sql);
   }};
+  const fetchImpl=async()=>{providerCalls++;return {ok:true,status:200,headers:{get:()=>null},json:async()=>sample};};
   const first=await getMetNoForecastCached(client,{
-    location:{...location,elevationM:1832},contactEmail:"soporte@nodaltra.mx",now,
-    fetchImpl:async()=>{providerCalls++;return {ok:true,status:200,json:async()=>sample};}
+    location:{...location,elevationM:1832},contactEmail:"soporte@nodaltra.mx",now,fetchImpl
   });
-  const second=await getMetNoForecastCached(client,{
+  const sameElevation=await getMetNoForecastCached(client,{
+    location:{...location,latitude:20.59339,longitude:-100.38995,elevationM:1832},
+    contactEmail:"soporte@nodaltra.mx",now,fetchImpl:async()=>{throw new Error("A shared cache hit must not call the provider again.");}
+  });
+  const otherElevation=await getMetNoForecastCached(client,{
     location:{...location,latitude:20.59339,longitude:-100.38995,elevationM:2450},
-    contactEmail:"soporte@nodaltra.mx",now,
-    fetchImpl:async()=>{providerCalls++;throw new Error("A shared cache hit must not call the provider again.");}
+    contactEmail:"soporte@nodaltra.mx",now,fetchImpl
   });
   assert.equal(first.status,"available");
-  assert.equal(second.status,"available");
-  assert.equal(providerCalls,1);
-  assert.equal(second.cache.hit,true);
+  assert.equal(sameElevation.status,"available");
+  assert.equal(otherElevation.status,"available");
+  assert.equal(providerCalls,2);
+  assert.equal(sameElevation.cache.hit,true);
+  assert.equal(otherElevation.cache.hit,false);
+  assert.equal(cache.size,2);
+  assert.equal(lockQueries.length,3);
+  assert.notEqual(lockQueries[0],lockQueries[2]);
 });
 
 test("MET Norway reuses a fresh shared cache even when the contact email is not configured",async()=>{

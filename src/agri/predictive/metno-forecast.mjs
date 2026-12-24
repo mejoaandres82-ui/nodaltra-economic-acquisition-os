@@ -231,5 +231,8 @@ export async function fetchMetNoForecast({
   if(!response.ok)throw new Error("MET Norway Locationforecast failed with HTTP "+response.status+".");
   const payload=await response.json();
   const parsed=parseMetNoForecast(payload,{now});
-  return {...parsed,location:{latitude,longitude,elevationM:location.elevationM??null}};
+  const expiresHeader=response.headers?.get?.("expires")||null;
+  const providerExpiry=expiresHeader?Date.parse(expiresHeader):NaN;
+  const providerExpiresAt=Number.isFinite(providerExpiry)?new Date(providerExpiry).toISOString():null;
+  return {...parsed,providerExpiresAt,location:{latitude,longitude,elevationM:location.elevationM??null}};
 }

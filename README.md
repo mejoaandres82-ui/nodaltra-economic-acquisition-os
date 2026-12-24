@@ -183,7 +183,7 @@ El primer modelo usa datos diarios históricos NASA POWER (ventana móvil de 30 
 
 ## Agroclima predictivo — Querétaro
 
-La capa predictiva agrega NASA POWER/FAO-56, recomendaciones agroclimáticas, un pronóstico global de nueve días MET Norway y cohortes oficiales SIAP/SIACON con controles estrictos. Se accede desde **Agroclima predictivo** dentro de Agro OS. Configura `METNO_CONTACT_EMAIL` para habilitar el pronóstico; sin él se mantienen el análisis histórico y las recomendaciones climáticas. La caché meteorológica pública se comparte por punto entre workspaces para respetar el límite del proveedor, mientras que los resultados de modelos y la climatología NASA permanecen aislados por tenant.
+La capa predictiva agrega NASA POWER/FAO-56, recomendaciones agroclimáticas, un pronóstico global de nueve días MET Norway y cohortes oficiales SIAP/SIACON con controles estrictos. Se accede desde **Agroclima predictivo** dentro de Agro OS. Configura `METNO_CONTACT_EMAIL` para habilitar el pronóstico; sin él se mantienen el análisis histórico y las recomendaciones climáticas. La caché meteorológica pública se comparte entre workspaces por coordenadas y altitud, respetando el límite del proveedor, mientras que los resultados de modelos y la climatología NASA permanecen aislados por tenant.
 
 El rendimiento municipal solo se publica cuando la cohorte SIAP está completa y supera validación temporal y controles de consistencia. El CSV agrícola municipal 2025 aún debe descargarse, verificarse con el diccionario oficial e importarse con un rol de importación separado. La documentación de investigación, fuentes, API y límites está en `docs/predictive-agro-intelligence.md`.
 

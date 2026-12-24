@@ -83,8 +83,14 @@ CREATE TABLE IF NOT EXISTS predictive_weather_forecast_cache (
 
 -- Upgrade earlier tenant/altitude-specific weather-cache variants safely.
 ALTER TABLE predictive_weather_forecast_cache ALTER COLUMN tenant_id DROP NOT NULL;
+-- MET Norway's altitude parameter adjusts forecast temperature. Preserve it in
+-- the cache key so two farms at the same coordinates but different elevations
+-- cannot reuse one another's temperature-adjusted forecast.
 UPDATE predictive_weather_forecast_cache
-SET location_key=split_part(location_key,':',1)||':'||split_part(location_key,':',2);
+SET location_key=
+  to_char(round(latitude,4),'FM999999990.0000')||':'||
+  to_char(round(longitude,4),'FM999999990.0000')||':'||
+  COALESCE(elevation_m::text,'surface-default');
 WITH ranked AS (
   SELECT id,row_number() OVER (
     PARTITION BY location_key,provider_code ORDER BY fetched_at DESC,id

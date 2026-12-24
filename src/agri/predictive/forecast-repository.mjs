@@ -1,16 +1,29 @@
 import { fetchMetNoForecast } from "./metno-forecast.mjs";
 
-const FORECAST_CACHE_HOURS=4;
-const expiry=()=>new Date(Date.now()+FORECAST_CACHE_HOURS*3600000);
-const forecastLocationKey=location=>[
-  Number(Number(location.latitude).toFixed(4)).toFixed(4),
-  Number(Number(location.longitude).toFixed(4)).toFixed(4)
-].join(":");
+const FORECAST_CACHE_MIN_HOURS=4;
+const expiry=(now,providerExpiresAt)=>{
+  const minimum=now.getTime()+FORECAST_CACHE_MIN_HOURS*3600000;
+  const providerExpiry=providerExpiresAt?Date.parse(providerExpiresAt):NaN;
+  return new Date(Math.max(minimum,Number.isFinite(providerExpiry)?providerExpiry:0));
+};
+const forecastLocationKey=location=>{
+  const latitude=Number(Number(location.latitude).toFixed(4)).toFixed(4);
+  const longitude=Number(Number(location.longitude).toFixed(4)).toFixed(4);
+  const elevation=location.elevationM===null||location.elevationM===undefined||
+    location.elevationM===""?"surface-default":String(Number(location.elevationM));
+  return [latitude,longitude,elevation].join(":");
+};
 
 export async function getMetNoForecastCached(client,{
   location,contactEmail,fetchImpl=fetch,now=new Date()
 }){
   const locationKey=forecastLocationKey(location);
+  // withTenant() wraps this request in a PostgreSQL transaction. A transaction-scoped
+  // lock prevents two workspaces from refreshing the same public cache key at once.
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+    ["nodaltra:metno:"+locationKey]
+  );
   const cached=await client.query(
     "SELECT payload,fetched_at,expires_at,model_updated_at FROM predictive_weather_forecast_cache "+
     "WHERE location_key=$1 AND provider_code='MET_NORWAY_LOCATIONFORECAST_2' LIMIT 1",
@@ -48,7 +61,7 @@ export async function getMetNoForecastCached(client,{
       "model_updated_at=EXCLUDED.model_updated_at,fetched_at=EXCLUDED.fetched_at,expires_at=EXCLUDED.expires_at,payload=EXCLUDED.payload "+
       "RETURNING fetched_at,expires_at,model_updated_at",
       [locationKey,result.location.latitude,result.location.longitude,result.location.elevationM,
-        result.modelUpdatedAt,fetchedAt,expiry(),JSON.stringify(result)]
+        result.modelUpdatedAt,fetchedAt,expiry(now,result.providerExpiresAt),JSON.stringify(result)]
     );
     return {...result,cache:{hit:false,fetchedAt:rows[0].fetched_at,expiresAt:rows[0].expires_at}};
   }catch(error){
