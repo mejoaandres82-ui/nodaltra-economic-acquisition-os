@@ -1,0 +1,44 @@
+"$schema" = "https://json.schemastore.org/wrangler.json"
+name = "nodaltra-network-os-staging"
+main = "./worker.mjs"
+compatibility_date = "2026-12-24"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+upload_source_maps = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Replace the placeholder with the ID of the dedicated nodaltra-agro-staging
+# Hyperdrive configuration. Never use the legacy nodaltra-postgres ID.
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_DEDICATED_STAGING_HYPERDRIVE_ID"
+
+[[ratelimits]]
+name = "AUTH_ACCOUNT_LIMITER"
+namespace_id = "6101"
+
+[ratelimits.simple]
+limit = 5
+period = 60
+
+[[ratelimits]]
+name = "AUTH_EDGE_LIMITER"
+namespace_id = "6102"
+
+[ratelimits.simple]
+limit = 30
+period = 60
+
+[observability]
+enabled = true
+redact_query_string = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
