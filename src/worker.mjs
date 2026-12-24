@@ -56,6 +56,49 @@ async function readBody(request) {
   }
 }
 
+const AUTH_PATHS = new Set([
+  "/api/v1/auth/login",
+  "/api/v1/auth/bootstrap",
+  "/api/v1/tenants/register"
+]);
+
+async function enforceAuthRateLimits(request, url, env) {
+  if (request.method !== "POST" || !AUTH_PATHS.has(url.pathname)) return null;
+  if (!env.AUTH_ACCOUNT_LIMITER || !env.AUTH_EDGE_LIMITER) {
+    return new Response(JSON.stringify({ error: "Authentication rate limiting is not configured." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": "60", ...SECURITY_HEADERS }
+    });
+  }
+
+  const edgeKey = request.headers.get("CF-Connecting-IP") || "unknown-client";
+  const edgeDecision = await env.AUTH_EDGE_LIMITER.limit({ key: "auth-edge:" + edgeKey });
+  if (!edgeDecision.success) {
+    return new Response(JSON.stringify({ error: "Too many authentication requests. Try again later." }), {
+      status: 429,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": "60", ...SECURITY_HEADERS }
+    });
+  }
+
+  let input = {};
+  try { input = await request.clone().json(); } catch { /* The API handler returns the canonical JSON error. */ }
+  const accountIdentity = [
+    url.pathname,
+    String(input.tenantSlug || "").trim().toLowerCase(),
+    String(input.email || "").trim().toLowerCase()
+  ].join(":");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(accountIdentity));
+  const accountKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const accountDecision = await env.AUTH_ACCOUNT_LIMITER.limit({ key: "auth-account:" + accountKey });
+  if (!accountDecision.success) {
+    return new Response(JSON.stringify({ error: "Too many authentication attempts for this account. Try again later." }), {
+      status: 429,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": "60", ...SECURITY_HEADERS }
+    });
+  }
+  return null;
+}
+
 async function health() {
   // This handler is only called after the HYPERDRIVE binding is validated and a request-scoped Client is installed.
   const settings = { ...readiness(), databaseConfigured: true };
@@ -89,6 +132,8 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
+      const authLimitResponse = await enforceAuthRateLimits(request, url, env);
+      if (authLimitResponse) return authLimitResponse;
       const needsDatabase = url.pathname === "/api/health" || url.pathname.startsWith("/api/v1/");
       if (needsDatabase && !env.HYPERDRIVE?.connectionString) {
         return new Response(JSON.stringify({ error: "Hyperdrive binding is not configured." }), {
