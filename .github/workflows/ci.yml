@@ -115,6 +115,7 @@ jobs:
           mkdir -p /tmp/nodaltra-network-deploy
           cp release-payload/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
           cp -a release-payload/public /tmp/nodaltra-network-deploy/public
+          cp release-payload/wrangler.toml.example /tmp/nodaltra-network-deploy/wrangler.toml.example
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --orphan deploy/network-os-worker
@@ -122,6 +123,7 @@ jobs:
           git clean -fdx
           cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
           cp -a /tmp/nodaltra-network-deploy/public ./public
+          cp /tmp/nodaltra-network-deploy/wrangler.toml.example ./wrangler.toml.example
           git add worker.mjs public
           git commit -m "build: NODALTRA Agro Cloudflare deployment payload"
           git push --force origin HEAD:refs/heads/deploy/network-os-worker
