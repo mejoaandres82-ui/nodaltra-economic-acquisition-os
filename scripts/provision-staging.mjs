@@ -228,10 +228,7 @@ async function provision() {
   const cfToken = await getWranglerToken(root, npx, env);
 
   console.log("\n1/6 — Verificando acceso al proyecto Supabase…");
-  const projectResponse = await fetch(SBASE + "/projects/" + encodeURIComponent(CFG.project), {
-    headers: { Authorization: "Bearer " + sbToken }
-  });
-  await responseJson(projectResponse, "Supabase Project Settings");
+  await supabaseRequest(sbToken, CFG.project, "SELECT current_database() AS database_name;", { readOnly: true });
 
   const roleSql = "SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, " +
     "pg_has_role('" + CFG.runtime + "','" + CFG.appRole + "','MEMBER') AS member_of_app, " +
