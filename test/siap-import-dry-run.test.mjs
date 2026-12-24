@@ -13,7 +13,7 @@ async function fixture(){
   const csv=[
     "Anio;Estado;Municipio;Clave cultivo;Cultivo;Variedad;Ciclo;Modalidad;Rendimiento;Unidad",
     "2025;Querétaro;Amealco de Bonfil;001;Maíz grano;Blanco;PV;Temporal;3.2;t/ha",
-    "2024;Querétaro;Amealco de Bonfil;001;Maíz grano;Blanco;PV;Temporal;3,1;t/ha"
+    "2024;Querétaro;Amealco de Bonfil;001;Maíz grano;Blanco;PV;Temporal;3.1;t/ha"
   ].join("\n");
   const mapping={
     sourceCode:"SIAP_AGRICULTURA",

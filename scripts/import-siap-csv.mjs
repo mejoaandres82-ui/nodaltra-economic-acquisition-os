@@ -55,12 +55,12 @@ const number=(row,key)=>parseLocaleNumber(get(row,key),{
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName",
   "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
 if (dryRun) {
-  const normalize=value=>String(value??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+  const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
   const supportedYieldUnits=new Set([
     "kg/ha","kgha-1","kgha^-1","kghectarea","t/ha","ton/ha","ton/ha-1",
     "tha-1","t/ha-1","toneladas/ha","toneladas/hectarea"
   ]);
-  const predictiveDimensions=["commodityCode","varietyOrSpecies","cropCycle","waterModality"];
+  const predictiveDimensions=["stateName","municipalityName","commodityCode","varietyOrSpecies","cropCycle","waterModality"];
   const missingPredictiveMappings=predictiveDimensions.filter(field=>!columns[field]&&!mapping.constants?.[field]);
   const numericFields=["plantedAreaHa","harvestedAreaHa","damagedAreaHa","yieldValue",
     "productionVolume","producerPriceMxn","productionValueMxn","headcount","slaughterCount"];
@@ -89,11 +89,11 @@ if (dryRun) {
         if (state==="queretaro") queretaroRows++;
       }
       const yieldValue=get(row,"yieldValue")===""?null:number(row,"yieldValue");
-      const yieldUnit=normalize(get(row,"yieldUnit")).replace(/\\s+/g,"");
+      const yieldUnit=normalize(get(row,"yieldUnit")).replace(/\s+/g,"");
       if (yieldUnit) units.add(String(get(row,"yieldUnit")).trim());
       const cohortValues=predictiveDimensions.map(field=>String(get(row,field)||"").trim());
       if (sourceCode==="SIAP_AGRICULTURA" && mapping.productionKind==="crop" &&
-          geography==="municipality" && (state==="queretaro" || !columns.stateName) &&
+          geography==="municipality" && state==="queretaro" &&
           cohortValues.every(Boolean) && yieldValue!==null && yieldValue>0 && supportedYieldUnits.has(yieldUnit)) {
         predictiveReadyRows++;
         cohorts.add(cohortValues.join("|"));
@@ -120,7 +120,7 @@ if (dryRun) {
     datasetVersion:mapping.datasetVersion,
     productionKind:mapping.productionKind,
     fileSha256:fileSha,
-    delimiter:delimiter==="\\t"?"TAB":delimiter,
+    delimiter:delimiter==="\t"?"TAB":delimiter,
     headers,
     recordCount:records.length,
     validRows,
@@ -136,7 +136,7 @@ if (dryRun) {
     warnings,
     errors:rowErrors
   };
-  process.stdout.write(JSON.stringify(result,null,2)+"\\n");
+  process.stdout.write(JSON.stringify(result,null,2)+"\n");
   if (rowErrors.length) process.exitCode=1;
 } else {
   const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined,max:2});
