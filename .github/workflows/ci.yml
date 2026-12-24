@@ -37,9 +37,9 @@ jobs:
       PGSSL: "false"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install dependencies
@@ -64,7 +64,7 @@ jobs:
           cp dist/worker.mjs release-payload/worker.mjs
           cp -a public release-payload/public
       - name: Upload Cloudflare Worker deployment payload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: network-os-worker-${{ github.sha }}
           path: release-payload/
@@ -92,6 +92,7 @@ jobs:
           test "$ready" = "1"
           node -e 'const h=require("/tmp/nodaltra-health.json"); if(h.status!=="ok"||!h.databaseConnected||!h.saasConfigured) process.exit(1); console.log("Runtime readiness:",h)'
           curl --silent --fail http://127.0.0.1:3030/ | grep -q "NODALTRA"
+          curl --silent --head http://127.0.0.1:3030/harvest-scenario-ui.mjs | grep -qi "^Content-Type: text/javascript"
 
   publish-deploy-payload:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feat/queretaro-agro-intelligence-integrated'
@@ -101,21 +102,24 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Download validated deployment payload
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: network-os-worker-${{ github.sha }}
           path: release-payload
       - name: Publish isolated Cloudflare deployment payload branch
         run: |
+          mkdir -p /tmp/nodaltra-network-deploy
+          cp release-payload/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
+          cp -a release-payload/public /tmp/nodaltra-network-deploy/public
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --orphan deploy/network-os-worker
           git rm -rf . || true
           git clean -fdx
-          cp release-payload/worker.mjs ./worker.mjs
-          cp -a release-payload/public ./public
+          cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
+          cp -a /tmp/nodaltra-network-deploy/public ./public
           git add worker.mjs public
           git commit -m "build: NODALTRA Agro Cloudflare deployment payload"
           git push --force origin HEAD:refs/heads/deploy/network-os-worker
