@@ -63,6 +63,8 @@ jobs:
           mkdir -p release-payload
           cp dist/worker.mjs release-payload/worker.mjs
           cp -a public release-payload/public
+          cp wrangler.staging.example.toml release-payload/wrangler.toml.example
+          test -s release-payload/wrangler.toml.example
       - name: Upload Cloudflare Worker deployment payload
         uses: actions/upload-artifact@v6
         with:
