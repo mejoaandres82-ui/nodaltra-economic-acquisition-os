@@ -189,6 +189,8 @@ async function getSupabaseToken() {
 async function getWranglerAccess(root, npx, env) {
   const wranglerEnv = { ...env };
   delete wranglerEnv.CLOUDFLARE_API_TOKEN;
+  delete wranglerEnv.CLOUDFLARE_API_KEY;
+  delete wranglerEnv.CLOUDFLARE_EMAIL;
   let token = "";
   try {
     const output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, wranglerEnv);
