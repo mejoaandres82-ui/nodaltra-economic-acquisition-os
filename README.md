@@ -238,3 +238,7 @@ Las fuentes públicas sirven como puntos de partida. NODALTRA no declara alianza
 ## Preparación de lanzamiento
 
 Consulta [`docs/prelaunch-readiness.md`](docs/prelaunch-readiness.md) para los gates de seguridad, infraestructura, importación SIAP, aceptación de campo y despliegue que deben cerrarse antes de producción.
+
+## Instalador automático de staging
+
+El aprovisionamiento inicial de NODALTRA Agro en Supabase + Cloudflare se ejecuta con un solo comando de PowerShell. El instalador crea la conexión Hyperdrive dedicada, despliega el Worker de staging y valida el health check sin pedirte que ejecutes SQL manualmente. Consulta [la guía del instalador](docs/one-click-staging-installer.md).
