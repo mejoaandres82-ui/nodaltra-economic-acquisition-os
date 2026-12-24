@@ -7,7 +7,8 @@ const schemaFiles = [
   "../sql/agri-operations-schema.sql",
   "../sql/agri-accounting-connector.sql",
   "../sql/agri-network-schema.sql",
-  "../sql/agri-predictive-intelligence.sql"
+  "../sql/agri-predictive-intelligence.sql",
+  "../sql/agri-harvest-scenarios.sql"
 ];
 const isProduction = process.env.NODE_ENV === "production";
 const migrationUrl = process.env.MIGRATION_DATABASE_URL || (!isProduction ? process.env.DATABASE_URL : "");
