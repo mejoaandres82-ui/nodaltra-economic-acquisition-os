@@ -19,11 +19,9 @@ Sólo hay una creación manual de credencial: el token Supabase. Cloudflare se a
 
 ### 1. Supabase — un token personal limitado a un proyecto
 
-El instalador abrirá automáticamente:
+El instalador ya no abre la pantalla de creación de tokens ni solicita generar uno nuevo. Reutiliza el PAT limitado que ya creaste. Si aún no tienes uno, la página oficial es https://supabase.com/dashboard/account/tokens; no es necesario volver a crear un token que ya exista.
 
-https://supabase.com/dashboard/account/tokens
-
-En esa pantalla crea un token con estos valores:
+Cuando PowerShell lo solicite, pega el valor del PAT existente:
 
 | Campo | Selección exacta |
 |---|---|
