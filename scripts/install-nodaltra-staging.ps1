@@ -13,7 +13,7 @@ if ($major -lt 22) {
 
 Write-Host ''
 Write-Host 'NODALTRA Agro — instalador automático de staging' -ForegroundColor Cyan
-Write-Host 'Los tokens se solicitan con entrada oculta. No los pegues en SQL ni en archivos.' -ForegroundColor Yellow
+Write-Host 'Supabase se solicita con entrada oculta; Cloudflare se autoriza en el navegador.' -ForegroundColor Yellow
 Write-Host ''
 & node (Join-Path $PSScriptRoot 'provision-staging.mjs')
 if ($LASTEXITCODE -ne 0) {
