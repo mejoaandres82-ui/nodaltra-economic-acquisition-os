@@ -87,8 +87,8 @@ Si no tienes Node.js 22+, instálalo desde https://nodejs.org/ y vuelve al paso 
 ### Volver a ejecutar después
 
 \`\`\`powershell
-git -C "$HOME\nod al tra-agro-staging-installer" pull
-powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\nod al tra-agro-staging-installer\scripts\install-nodaltra-staging.ps1"
+git -C "$HOME\nodaltra-agro-staging-installer" pull
+powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\nodaltra-agro-staging-installer\scripts\install-nodaltra-staging.ps1"
 \`\`\`
 
 En caso de que hayas usado la ruta predeterminada del instalador, la ruta correcta no contiene espacios:
