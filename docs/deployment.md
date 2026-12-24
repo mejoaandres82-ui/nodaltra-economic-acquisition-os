@@ -86,6 +86,8 @@ La publicación de Cloudflare se genera únicamente desde un push validado a `fe
 
 - Nombre de staging: `nodaltra-network-os-staging`. No se debe publicar como producción mientras apunte a la base `nodaltra-staging`.
 - Módulo: `worker.mjs` de `deploy/network-os-worker`.
+- Configuración de publicación: `wrangler.toml.example` se incluye en la rama de artefactos; cópiala como `wrangler.toml` y sustituye `REPLACE_WITH_DEDICATED_STAGING_HYPERDRIVE_ID` por el ID de la configuración Hyperdrive de staging recién creada. El template ya declara ASSETS, Node compatibility, los dos Rate Limiting bindings y logs persistentes con redacción de query strings.
+- Despliegue tras configurar Hyperdrive y secretos: ejecuta `npx wrangler deploy --config wrangler.toml` desde la rama de artefactos. Nunca agregues secretos al TOML ni al repositorio; usa `npx wrangler secret put SAAS_JWT_SECRET`, `SAAS_BOOTSTRAP_SECRET` y `METNO_CONTACT_EMAIL`.
 - `HYPERDRIVE`: configuración PostgreSQL dedicada a `nodaltra-staging`; no reutilizar `nodaltra-postgres` del Worker legado.
 - `ASSETS`: recursos estáticos de `public/`; `/` sirve Agro OS y `/network.html` sirve Network OS.
 - Compatibilidad: fecha igual o posterior a `2026-08-04`, Node.js compatibility y `process.env` poblado para que los módulos existentes lean los secretos SaaS.
