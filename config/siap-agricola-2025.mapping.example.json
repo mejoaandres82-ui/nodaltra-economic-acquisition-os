@@ -34,5 +34,7 @@
   "constants": {
     "geographyLevel": "municipality",
     "productionKind": "crop"
-  }
+  },
+  "datasetVersionTemplate": "SIAP Cierre agrícola {year}",
+  "sourceUrlTemplate": "https://nube.agricultura.gob.mx/index.php?ANIO={year}&view=10AE434F-A2158368-A120BC5A-EDF4AFAA"
 }

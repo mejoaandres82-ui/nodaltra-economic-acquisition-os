@@ -151,3 +151,26 @@ node scripts/import-siap-csv.mjs --file ./data/siap-agricola-2025.csv --mapping 
 ```
 
 The dry-run reports exact headers, file SHA-256, numeric parse errors, year coverage, Querétaro municipal row coverage and the number of complete predictive cohorts. It never opens PostgreSQL or writes data. For a real `SIAP_AGRICULTURA` import, the mapping must explicitly set `dictionaryVerified: true` only after every mapped header and unit has been compared with the official XLSX dictionary. Missing code/variety/cycle/water dimensions do not fabricate cohorts: historical records may import, but the predictive catalogue continues to exclude incomplete cohorts.
+
+
+## SIAP annual history: download, dry-run and import
+
+The municipal portal lists separate annual agricultural closes from 2003 through 2025. The 2025 CSV alone is one annual observation period, not a 23-year training series; the yield model requires at least 12 distinct reference years after exact cohort filtering.
+
+Download the raw annual CSVs and official XLSX dictionary into a local, Git-ignored data directory:
+
+```bash
+npm run data:download:siap -- --from 2003 --to 2025
+```
+
+The downloader uses official DGSIAP URLs, validates that each response is actually CSV/XLSX, stores SHA-256 hashes and final URLs in `manifest.json`, retries transient failures, reuses valid cached files, and records failed years rather than silently omitting them.
+
+After inspecting the raw CSV headers and XLSX dictionary, complete a local copy of `config/siap-agricola-2025.mapping.example.json`. Keep `dictionaryVerified: false` until every mapped field and unit has been reconciled with the XLSX dictionary. Then dry-run the complete archive:
+
+```bash
+npm run data:import:siap:history -- --dir data/official/siap-agricola-2003-2025 --mapping config/siap-agricola-2025.mapping.json --from 2003 --to 2025 --dry-run
+```
+
+Review each year's SHA-256, header map, exact reference year, numeric parsing, units, complete cohorts and Querétaro municipality coverage. Municipalities missing from an annual file are flagged for review; missing rows do not prove zero production. A varietal cohort is not created unless the source or an explicitly verified mapping actually supplies the variety/species dimension.
+
+Only after the official dictionary has been checked, set `dictionaryVerified: true` and rerun without `--dry-run`. The batch importer commits each annual file independently and stops on a failed or partial year. Re-imports are idempotent at the source/year/row identity level. The model remains fail-closed unless it receives at least 12 distinct annual observations in one homogeneous cohort and passes chronological backtesting.

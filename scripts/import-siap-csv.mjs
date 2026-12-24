@@ -36,7 +36,11 @@ if (!["crop","livestock","animal_product"].includes(mapping.productionKind)) thr
 if (!mapping.datasetVersion) throw new Error("datasetVersion is required.");
 const columns=mapping.columns||{};
 for (const field of ["referenceYear","commodityName"]) {
-  if (!columns[field]||!headers.includes(columns[field])) throw new Error("Map "+field+" to an exact CSV header. Available headers: "+headers.join(" | "));
+  const header=columns[field];
+  const constant=mapping.constants?.[field];
+  if ((header&&!headers.includes(header))||(!header&&(constant===undefined||constant===null||constant===""))) {
+    throw new Error("Map "+field+" to an exact CSV header or an explicit mapping constant. Available headers: "+headers.join(" | "));
+  }
 }
 for (const [field,header] of Object.entries(columns)) {
   if (header && !headers.includes(header)) {
@@ -56,6 +60,11 @@ const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","mu
   "commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
 if (dryRun) {
   const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const municipalities=JSON.parse(await readFile(new URL("../config/queretaro-municipalities.json",import.meta.url),"utf8"));
+  const municipalityKey=value=>normalize(value).replace(/[^a-z0-9]/g,"");
+  const expectedMunicipalities=municipalities.map(item=>item.municipality);
+  const expectedKeys=new Map(expectedMunicipalities.map(name=>[municipalityKey(name),name]));
+  const observedMunicipalityKeys=new Set();
   const supportedYieldUnits=new Set([
     "kg/ha","kgha-1","kgha^-1","kghectarea","t/ha","ton/ha","ton/ha-1",
     "tha-1","t/ha-1","toneladas/ha","toneladas/hectarea"
@@ -86,7 +95,11 @@ if (dryRun) {
       const state=normalize(get(row,"stateName"));
       if (geography==="municipality") {
         municipalityRows++;
-        if (state==="queretaro") queretaroRows++;
+        if (state==="queretaro") {
+          queretaroRows++;
+          const key=municipalityKey(get(row,"municipalityName"));
+          if (expectedKeys.has(key)) observedMunicipalityKeys.add(key);
+        }
       }
       const yieldValue=get(row,"yieldValue")===""?null:number(row,"yieldValue");
       const yieldUnit=normalize(get(row,"yieldUnit")).replace(/\s+/g,"");
@@ -112,6 +125,12 @@ if (dryRun) {
   if (sourceCode==="SIAP_AGRICULTURA" && mapping.productionKind==="crop" && predictiveReadyRows===0) {
     warnings.push("No hay filas que cumplan todas las dimensiones de una cohorte predictiva SIAP: municipio, clave de cultivo, variedad, ciclo, modalidad y rendimiento con unidad compatible.");
   }
+  if (queretaroRows>0 && observedMunicipalityKeys.size<expectedMunicipalities.length) {
+    warnings.push("No aparecen todos los 18 municipios en este archivo. La ausencia de filas no demuestra ausencia de producción; revisa cobertura y claves antes de importar.");
+  }
+  if (years.size>1) {
+    warnings.push("El CSV contiene varios años de referencia. Comprueba que la edición y el periodo del archivo corresponden al mapeo anual.");
+  }
   const result={
     dryRun:true,
     status:rowErrors.length?"rejected":"ready_for_manual_review",
@@ -127,6 +146,11 @@ if (dryRun) {
     invalidRows:records.length-validRows,
     municipalityRows,
     queretaroMunicipalityRows:queretaroRows,
+    queretaroMunicipalitiesPresent:[...observedMunicipalityKeys].map(key=>expectedKeys.get(key)).sort(),
+    queretaroMunicipalitiesMissing:expectedMunicipalities.filter(name=>!observedMunicipalityKeys.has(municipalityKey(name))).sort(),
+    queretaroMunicipalityCoverageCount:observedMunicipalityKeys.size,
+    queretaroMunicipalityCoverageExpected:expectedMunicipalities.length,
+    queretaroMunicipalityCoveragePct:Number((observedMunicipalityKeys.size/expectedMunicipalities.length*100).toFixed(1)),
     distinctReferenceYears:[...years].sort((a,b)=>a-b),
     observedYieldUnits:[...units].sort(),
     predictiveReadyRows,
