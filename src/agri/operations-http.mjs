@@ -1,3 +1,4 @@
+import { createHarvestScenario, listHarvestScenarios } from "./harvest-scenarios.mjs";
 import {
   createFieldSeason, createFieldObservation, createInputTransaction,
   createHarvestEvent, recordLossIncident, generateYieldForecast,
@@ -34,6 +35,13 @@ export async function handleAgriOperationsApi({method,path,client,identity,readB
   if (method==="POST" && path==="/api/v1/input-transactions") {
     if (!allow(identity,writeRoles,send,res)) return true;
     return send(res,201,{transaction:await createInputTransaction(client,await readBody(req),identity.tenantId,identity.userId)});
+  }
+  if (method==="GET" && path==="/api/v1/harvest-scenarios") {
+    return send(res,200,{scenarios:await listHarvestScenarios(client)});
+  }
+  if (method==="POST" && path==="/api/v1/harvest-scenarios") {
+    if (!allow(identity,writeRoles,send,res)) return true;
+    return send(res,201,{scenario:await createHarvestScenario(client,await readBody(req),identity.tenantId,identity.userId)});
   }
   if (method==="POST" && path==="/api/v1/harvest-events") {
     if (!allow(identity,writeRoles,send,res)) return true;
