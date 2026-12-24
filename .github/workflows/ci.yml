@@ -124,6 +124,6 @@ jobs:
           cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
           cp -a /tmp/nodaltra-network-deploy/public ./public
           cp /tmp/nodaltra-network-deploy/wrangler.toml.example ./wrangler.toml.example
-          git add worker.mjs public
+          git add worker.mjs public wrangler.toml.example
           git commit -m "build: NODALTRA Agro Cloudflare deployment payload"
           git push --force origin HEAD:refs/heads/deploy/network-os-worker
