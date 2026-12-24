@@ -238,6 +238,10 @@ async function provision() {
     CLOUDFLARE_ACCOUNT_ID: CFG.account,
     CI: "1"
   };
+  // Force the same scoped Wrangler OAuth session for API calls and Worker deployment.
+  delete env.CLOUDFLARE_API_TOKEN;
+  delete env.CLOUDFLARE_API_KEY;
+  delete env.CLOUDFLARE_EMAIL;
   const { token: cfToken, hyperdriveList } = await getWranglerAccess(root, npx, env);
 
   console.log("\n1/6 — Verificando acceso al proyecto Supabase…");
