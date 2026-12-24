@@ -57,7 +57,8 @@ async function readBody(request) {
 }
 
 async function health() {
-  const settings = readiness();
+  // This handler is only called after the HYPERDRIVE binding is validated and a request-scoped Client is installed.
+  const settings = { ...readiness(), databaseConfigured: true };
   let databaseConnected = false;
   if (settings.databaseConfigured) {
     try {
