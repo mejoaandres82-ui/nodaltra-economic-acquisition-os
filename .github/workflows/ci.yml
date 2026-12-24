@@ -11,7 +11,7 @@ on:
       - "feat/**"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate:
@@ -54,6 +54,15 @@ jobs:
         run: npm run db:migrate
       - name: PostgreSQL RLS and marketplace integration
         run: npm run test:postgres
+      - name: Build Cloudflare Worker bundle
+        run: npm run build:worker
+      - name: Upload Cloudflare Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-os-worker-${{ github.sha }}
+          path: dist/worker.mjs
+          if-no-files-found: error
+          retention-days: 1
       - name: Runtime HTTP and database readiness smoke test
         env:
           NODE_ENV: production
@@ -76,3 +85,19 @@ jobs:
           test "$ready" = "1"
           node -e 'const h=require("/tmp/nodaltra-health.json"); if(h.status!=="ok"||!h.databaseConnected||!h.saasConfigured) process.exit(1); console.log("Runtime readiness:",h)'
           curl --silent --fail http://127.0.0.1:3030/ | grep -q "NODALTRA"
+      - name: Publish Cloudflare deployment payload branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/queretaro-agro-intelligence-integrated'
+        run: |
+          mkdir -p /tmp/nodaltra-network-deploy
+          cp dist/worker.mjs /tmp/nodaltra-network-deploy/worker.mjs
+          cp -a public /tmp/nodaltra-network-deploy/public
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan deploy/network-os-worker
+          git rm -rf . || true
+          git clean -fdx
+          cp /tmp/nodaltra-network-deploy/worker.mjs ./worker.mjs
+          cp -a /tmp/nodaltra-network-deploy/public ./public
+          git add worker.mjs public
+          git commit -m "build: NODALTRA Agro Cloudflare deployment payload"
+          git push --force origin HEAD:refs/heads/deploy/network-os-worker
