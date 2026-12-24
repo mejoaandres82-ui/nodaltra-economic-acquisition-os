@@ -1,0 +1,9 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NODALTRA · Escenario de cosecha</title><link rel="stylesheet" href="/agro.css"></head><body><main style="max-width:900px;margin:auto;padding:24px"><a href="/agro.html">← Volver a Agro OS</a><h1>Escenario de cosecha</h1><p>Calcula volumen comercializable, costos y punto de equilibrio con tus propios datos. Estimación, no garantía de rendimiento ni precio.</p><form id="scenario" class="form-stack"><div class="metric-grid">
+<label>Superficie (ha)<input name="areaHa" type="number" min="0.000001" step="any" required></label>
+<label>Rendimiento esperado (kg/ha)<input name="yieldKgHa" type="number" min="0" step="any" required></label>
+<label>Merma esperada (%)<input name="lossPct" type="number" min="0" max="100" step="any" required></label>
+<label>Precio de venta (MXN/kg)<input name="priceKg" type="number" min="0" step="any" required></label>
+<label>Costo de producción (MXN/ha)<input name="costPerHa" type="number" min="0" step="any" required></label>
+<label>Costos fijos adicionales (MXN)<input name="fixedCost" type="number" min="0" step="any" required></label>
+<label>Empaque y transporte (MXN/kg vendido)<input name="handlingKg" type="number" min="0" step="any" required></label>
+</div><button class="button primary">Calcular escenario</button></form><section id="result" aria-live="polite"></section><p>Los costos adicionales no deben duplicar los incluidos en producción. El margen estimado no incluye impuestos ni costos omitidos. Los datos se calculan en esta página y no se guardan ni envían al servidor.</p></main><script type="module" src="/harvest-scenario-ui.mjs"></script></body></html>
