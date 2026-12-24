@@ -234,3 +234,7 @@ La interfaz se abre desde Network OS - Querétaro o directamente en /network.htm
 - GET/POST /api/v1/network/followups: tareas y seguimiento.
 
 Las fuentes públicas sirven como puntos de partida. NODALTRA no declara alianzas sin confirmación, no realiza scraping indiscriminado, no envía mensajes no autorizados y no marca un participante como verificado sin revisión humana.
+
+## Preparación de lanzamiento
+
+Consulta [`docs/prelaunch-readiness.md`](docs/prelaunch-readiness.md) para los gates de seguridad, infraestructura, importación SIAP, aceptación de campo y despliegue que deben cerrarse antes de producción.
