@@ -207,7 +207,9 @@ async function install() {
   }
 }
 
-install().catch(error => {
+export { sqlString, rows, redact };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) install().catch(error => {
   console.error("\nInstalación detenida: " + redact(error));
   console.error("No se guardaron los tokens ni la contraseña de PostgreSQL en archivos o Git.");
   process.exitCode = 1;
