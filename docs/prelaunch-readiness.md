@@ -38,7 +38,23 @@ Los cálculos económicos y señales de riesgo son apoyo para decidir, no garant
 
 ## Configuración manual que no debe pasar por Git
 
-1. En el proyecto Supabase `nodaltra-staging`, habilitar `LOGIN` para `nodaltra_network_runtime` y asignar una contraseña aleatoria fuerte desde SQL Editor o Dashboard. No enviar el secreto por chat ni guardarlo en archivos del repositorio. Confirmar que el rol es miembro de `nodaltra_network_app`, no propietario, `NOSUPERUSER` y `NOBYPASSRLS`.
+1. En el proyecto Supabase `nodaltra-staging`, abre SQL Editor y asigna una contraseña aleatoria fuerte generada en tu gestor de contraseñas (no la pegues en chat ni Git):
+   ```sql
+   ALTER ROLE nodaltra_network_runtime
+     WITH LOGIN PASSWORD 'REEMPLAZA_CON_UN_SECRETO_ALEATORIO_LARGO'
+     NOSUPERUSER NOBYPASSRLS;
+   ```
+   Verifica atributos, membresía y ownership antes de conectar:
+   ```sql
+   SELECT r.rolcanlogin, r.rolsuper, r.rolbypassrls,
+          pg_has_role('nodaltra_network_runtime','nodaltra_network_app','MEMBER') AS member_of_app,
+          (SELECT count(*) FROM pg_tables
+           WHERE schemaname='public'
+             AND tableowner='nodaltra_network_runtime') AS owned_tables
+   FROM pg_roles r
+   WHERE r.rolname='nodaltra_network_runtime';
+   ```
+   Valores esperados: `rolcanlogin=true`, `rolsuper=false`, `rolbypassrls=false`, `member_of_app=true`, `owned_tables=0`. Conserva la contraseña sólo en Supabase/Cloudflare secret managers.
 2. Crear un Hyperdrive independiente llamado `nodaltra-agro-staging` que use el endpoint PostgreSQL directo del proyecto de staging (no el pooler de transacciones); habilitar TLS y desactivar caché de consultas. No apuntarlo al proyecto legado.
 3. Desplegar `worker.mjs` desde `deploy/network-os-worker` y el contenido de `public/` como assets. Configurar el binding `HYPERDRIVE`, los Rate Limiting bindings y guardar `SAAS_JWT_SECRET`, `SAAS_BOOTSTRAP_SECRET` y el correo de MET Norway como secretos del Worker.
 4. Probar `GET /api/health` (HTTP 200, DB conectada, SaaS configurado), alta única del primer workspace, login/logout, cookie HttpOnly/Secure, Origin, 429 al exceder límites, UI de escenarios y dos workspaces aislados.
