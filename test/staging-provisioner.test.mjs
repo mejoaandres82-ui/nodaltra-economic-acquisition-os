@@ -24,6 +24,7 @@ test("diagnostic messages redact tokens and database URLs", () => {
 test("Wrangler OAuth JSON token is extracted without echoing it", () => {
   assert.equal(parseWranglerToken('{"type":"oauth","token":"012345678901234567890123456789"}'), "012345678901234567890123456789");
   assert.throws(() => parseWranglerToken("not authenticated"), /token OAuth válido/);
+  assert.throws(() => parseWranglerToken('{"type":"api_token","token":"012345678901234567890123456789"}'), /token OAuth válido/);
 });
 
 test("Hyperdrive origin is matched exactly before reusing a named resource", () => {
