@@ -32,11 +32,11 @@ export function redact(value) {
 export function normalizeSupabaseToken(value) {
   return String(value || "")
     // Some terminals strip ESC but leave bracketed-paste delimiters in raw mode.
-    .replace(/^\\[200~/, "")
-    .replace(/\\[201~$/, "")
+    .replace(/^\[200~/, "")
+    .replace(/\[201~$/, "")
     .trim()
-    .replace(/^Bearer\\s+/i, "")
-    .replace(/^(['"])(.*)\\1$/, "$2")
+    .replace(/^Bearer\s+/i, "")
+    .replace(/^(['"])(.*)\1$/, "$2")
     .trim();
 }
 export function sqlString(value) {
