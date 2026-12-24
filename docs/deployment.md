@@ -61,10 +61,11 @@ Crea `nodaltra_migrator` (o el equivalente del proveedor) con los permisos DDL n
 3. Crea el usuario de runtime sin ownership ni `BYPASSRLS`; asigna la conexión de ese usuario a `DATABASE_URL`.
 4. Configura los secretos SaaS en el secret manager del host.
 5. Despliega Node.js 22+ y ejecuta `npm start`.
-6. Verifica `GET /api/health`: devuelve 200 sólo cuando PostgreSQL responde y los secretos SaaS están configurados; devuelve 503 si está degradado.
-7. Inicializa el primer workspace mediante `POST /api/v1/auth/bootstrap`, después rota o restringe el secreto de bootstrap según el procedimiento operativo.
-8. Prueba login, logout, cookie Secure, Origin y operación con dos workspaces reales.
-9. Habilita backups, restauración probada, logs/alertas, rate limiting y monitoreo antes de importar información real.
+6. Configura los bindings `AUTH_ACCOUNT_LIMITER` y `AUTH_EDGE_LIMITER`; comprueba que login responde 429 tras superar los límites y que, si se retira un binding, el endpoint falla cerrado con 503.
+7. Verifica `GET /api/health`: devuelve 200 sólo cuando PostgreSQL responde y los secretos SaaS están configurados; devuelve 503 si está degradado.
+8. Inicializa el primer workspace mediante `POST /api/v1/auth/bootstrap`, después rota o restringe el secreto de bootstrap según el procedimiento operativo.
+9. Prueba login, logout, cookie Secure, Origin y operación con dos workspaces reales.
+10. Habilita backups, restauración probada, logs/alertas y monitoreo antes de importar información real.
 
 ## CI que sí está validado
 
@@ -83,7 +84,7 @@ La publicación de Cloudflare se genera únicamente desde un push validado a `fe
 
 ### Worker y bindings
 
-- Nombre de producción: `nodaltra-network-os`.
+- Nombre de staging: `nodaltra-network-os-staging`. No se debe publicar como producción mientras apunte a la base `nodaltra-staging`.
 - Módulo: `worker.mjs` de `deploy/network-os-worker`.
 - `HYPERDRIVE`: configuración PostgreSQL dedicada a `nodaltra-staging`; no reutilizar `nodaltra-postgres` del Worker legado.
 - `ASSETS`: recursos estáticos de `public/`; `/` sirve Agro OS y `/network.html` sirve Network OS.
@@ -102,6 +103,15 @@ Configura como secretos independientes:
 - `SAAS_JWT_SECRET`: aleatorio, mínimo 32 caracteres.
 - `SAAS_BOOTSTRAP_SECRET`: aleatorio, mínimo 32 caracteres.
 - `METNO_CONTACT_EMAIL`: correo corporativo monitoreado para solicitar el pronóstico global de MET Norway.
+
+### Controles de autenticación en Cloudflare
+
+El Worker requiere dos Rate Limiting bindings, configurados en la versión publicada:
+
+- `AUTH_ACCOUNT_LIMITER`: namespace único `6101`, límite 5 solicitudes por 60 segundos; la clave se deriva mediante SHA-256 de ruta, workspace y correo.
+- `AUTH_EDGE_LIMITER`: namespace único `6102`, límite 30 solicitudes por 60 segundos por IP en el punto de presencia local.
+
+Los endpoints protegidos son login, bootstrap inicial y alta de workspaces. El Worker falla cerrado con 503 si faltan los bindings y responde 429 al superar el límite. Cloudflare documenta que estos límites son aproximados y locales por centro de datos; constituyen una capa antiabuso, no un control global estricto ni sustituyen monitoreo de credenciales.
 
 No se requiere R2 ni almacenamiento binario externo para el piloto. Accountant, INEGI e importación SIAP siguen siendo integraciones opcionales hasta completar sus respectivas credenciales y verificaciones.
 
