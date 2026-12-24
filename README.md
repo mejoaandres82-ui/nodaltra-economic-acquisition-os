@@ -27,6 +27,7 @@ Implementado en código:
 - APIs versionadas para productores, sitios, lotes, temporadas, buyers, requerimientos, ofertas, órdenes, embarques y fuentes.
 - Motor determinístico de riesgo operativo rules-v1.
 - Forecast histórico descriptivo, bloqueado en insufficient_data si no hay al menos cinco temporadas comparables cerradas.
+- Escenarios económicos de cosecha guardados por workspace, vinculables a temporadas propias y recalculados en servidor; no alteran inventario ni se confunden con cosechas reales.
 - Conciliación de cosecha y reconciliación de inventario al entregar pedidos.
 - Marketplace B2B bilateral implementado: publicación explícita, matching por comprador/vendedor, solicitud, aceptación/rechazo, reservas, confirmación, embarque, recepción, conciliación y liquidación/pagos.
 - Catálogo de fuentes oficiales y mecanismo de importación de CSV SIAP con hash, metadatos y validación explícita de encabezados.
@@ -109,7 +110,7 @@ Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bea
 | Setup y sesión | GET /api/v1/platform/setup, POST /api/v1/auth/bootstrap, POST /api/v1/auth/login, GET /api/v1/auth/me |
 | Dashboard | GET /api/v1/dashboard |
 | Productores y predios | GET/POST /api/v1/producers, POST /api/v1/producers/:id/verify, POST /api/v1/production-sites |
-| Producción | GET/POST /api/v1/lots, POST /api/v1/field-seasons, POST /api/v1/field-observations, POST /api/v1/harvest-events |
+| Producción | GET/POST /api/v1/lots, POST /api/v1/field-seasons, POST /api/v1/field-observations, POST /api/v1/harvest-events, GET/POST /api/v1/harvest-scenarios |
 | Mermas y riesgo | POST /api/v1/lots/:id/risk, GET /api/v1/loss-alerts, GET/POST /api/v1/loss-incidents |
 | Inventario y calidad | POST /api/v1/storage-assets, GET/POST /api/v1/inventory-movements, POST /api/v1/quality-inspections |
 | Pecuario | POST /api/v1/animals, POST /api/v1/animals/:id/health-events, POST /api/v1/animals/:id/movements |
