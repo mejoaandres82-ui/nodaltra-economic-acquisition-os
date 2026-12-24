@@ -1,9 +1,42 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NODALTRA · Escenario de cosecha</title><link rel="stylesheet" href="/agro.css"></head><body><main style="max-width:900px;margin:auto;padding:24px"><a href="/agro.html">← Volver a Agro OS</a><h1>Escenario de cosecha</h1><p>Calcula volumen comercializable, costos y punto de equilibrio con tus propios datos. Estimación, no garantía de rendimiento ni precio.</p><form id="scenario" class="form-stack"><div class="metric-grid">
-<label>Superficie (ha)<input name="areaHa" type="number" min="0.000001" step="any" required></label>
-<label>Rendimiento esperado (kg/ha)<input name="yieldKgHa" type="number" min="0" step="any" required></label>
-<label>Merma esperada (%)<input name="lossPct" type="number" min="0" max="100" step="any" required></label>
-<label>Precio de venta (MXN/kg)<input name="priceKg" type="number" min="0" step="any" required></label>
-<label>Costo de producción (MXN/ha)<input name="costPerHa" type="number" min="0" step="any" required></label>
-<label>Costos fijos adicionales (MXN)<input name="fixedCost" type="number" min="0" step="any" required></label>
-<label>Empaque y transporte (MXN/kg vendido)<input name="handlingKg" type="number" min="0" step="any" required></label>
-</div><button class="button primary">Calcular escenario</button></form><section id="result" aria-live="polite"></section><p>Los costos adicionales no deben duplicar los incluidos en producción. El margen estimado no incluye impuestos ni costos omitidos. Los datos se calculan en esta página y no se guardan ni envían al servidor.</p></main><script type="module" src="/harvest-scenario-ui.mjs"></script></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1018">
+  <meta name="description" content="Planeación económica de cosecha en NODALTRA Agro OS">
+  <title>NODALTRA · Planeación de cosecha</title>
+  <link rel="stylesheet" href="/agro.css">
+</head>
+<body>
+  <main style="max-width:980px;margin:auto;padding:24px">
+    <a href="/agro.html">← Volver a Agro OS</a>
+    <div class="eyebrow" style="margin-top:28px">PRODUCCIÓN / PLANEACIÓN ECONÓMICA</div>
+    <h1>Escenario de cosecha</h1>
+    <p>Calcula cuánto podrías comercializar, cuánto te costaría producir y cuál sería tu precio de equilibrio. Los resultados se calculan otra vez en servidor y se guardan de forma privada en tu workspace.</p>
+    <div id="auth-notice" class="notice hidden" role="status"></div>
+    <form id="scenario" class="form-stack">
+      <label>Nombre del escenario<input name="scenarioName" maxlength="120" required placeholder="Ej. Maíz temporal · ciclo primavera-verano"></label>
+      <label>Vincular con una temporada registrada (opcional)<select name="seasonId" id="seasonId"><option value="">Sin vincular</option></select></label>
+      <div class="metric-grid">
+        <label>Superficie (ha)<input name="areaHa" type="number" min="0.000001" max="100000" step="any" required></label>
+        <label>Rendimiento esperado (kg/ha)<input name="yieldKgHa" type="number" min="0" step="any" required></label>
+        <label>Merma esperada (%)<input name="lossPct" type="number" min="0" max="100" step="any" required></label>
+        <label>Precio de venta (MXN/kg)<input name="priceKg" type="number" min="0" step="any" required></label>
+        <label>Costo de producción (MXN/ha)<input name="costPerHa" type="number" min="0" step="any" required></label>
+        <label>Costos fijos adicionales (MXN)<input name="fixedCost" type="number" min="0" step="any" required></label>
+        <label>Empaque y transporte (MXN/kg vendido)<input name="handlingKg" type="number" min="0" step="any" required></label>
+      </div>
+      <button class="button primary" id="save-scenario">Calcular y guardar escenario</button>
+    </form>
+    <section id="result" aria-live="polite"></section>
+    <section style="margin-top:36px">
+      <div class="eyebrow">HISTORIAL DEL WORKSPACE</div>
+      <h2>Escenarios guardados</h2>
+      <div id="saved-scenarios" aria-live="polite"><p class="muted">Cargando escenarios…</p></div>
+    </section>
+    <p class="micro" style="margin-top:32px">Las cifras son estimaciones calculadas con tus datos; no son garantía de rendimiento, cotización de comprador, pronóstico agronómico ni utilidad contable. Evita duplicar costos ya incluidos en el costo por hectárea. El margen no incluye impuestos ni conceptos que no hayas registrado. Los escenarios no alteran el inventario ni registran cosechas reales.</p>
+  </main>
+  <script type="module" src="/harvest-scenario-ui.mjs"></script>
+</body>
+</html>
