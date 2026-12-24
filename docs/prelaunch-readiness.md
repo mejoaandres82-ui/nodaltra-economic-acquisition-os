@@ -1,6 +1,6 @@
 # NODALTRA Agro OS — prelaunch release gates
 
-**Estado:** integración de código validada en CI hasta el commit `3fbdb67d230d271557e687ad3bb3abb247631038`; los cambios posteriores de pruebas RLS deben pasar la nueva corrida antes de marcarse como validados. No declarar lanzamiento productivo mientras cualquier gate bloqueante permanezca abierto.
+**Estado:** CI completo aprobado para el commit `028c8dd6384d4ca969d9eb817b32681b9cdef230` en el run `51638467531` (validación y publicación de payload en success). La rama `deploy/network-os-worker` fue inspeccionada y contiene Worker, assets Agro/Network, página de escenarios y `wrangler.toml.example`. La PR #10 continúa abierta como Draft y todavía está apilada sobre la rama feature de Network OS; no está fusionada en `main`.
 
 ## Decisión de alcance del primer piloto
 
@@ -14,7 +14,8 @@ Los cálculos económicos y señales de riesgo son apoyo para decidir, no garant
 
 | Gate | Estado verificado | Condición para cerrar |
 |---|---|---|
-| CI funcional | Aprobado en run `51637575310`, commit `3fbdb67` | Repetir después del cambio a la prueba RLS de escenarios (commit posterior). |
+| CI funcional | Aprobado en run `51638467531`, commit `028c8dd`; jobs `validate` y `publish-deploy-payload` exitosos. Incluye prueba PostgreSQL de `harvest_scenarios` y template Wrangler en rama de artefactos. | Mantener CI verde en cada cambio antes de promoción. |
+| Integración a `main` | Pendiente: PR #10 sigue Draft con base `feat/queretaro-agricultural-network-os`; PR #9 es un candidato anterior con otra cabeza. `main` no fue modificado. | Consolidar la cabeza validada en una sola PR de release contra `main`, revisar diff completo y aprobar; no fusionar a ciegas. |
 | Auditoría de dependencias | Aprobada en el run anterior | Mantener `npm audit --audit-level=high` sin hallazgos altos/críticos. |
 | Pruebas unitarias, sintaxis y build Worker | Aprobadas en el run anterior | Suite completa verde en HEAD y artefacto descargable. |
 | Migraciones/idempotencia/PostgreSQL RLS y marketplace | Aprobadas en el run anterior | Incluir prueba multi-tenant de `harvest_scenarios` y repetir migraciones dos veces. |
