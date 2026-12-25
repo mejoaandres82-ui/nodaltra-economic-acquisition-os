@@ -2,6 +2,8 @@
 import { fromUrl } from "geotiff";
 import proj4 from "proj4";
 import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   SENTINEL2_PROCESSING_VERSION,
 } from "../src/agri/predictive/sentinel2-processing.mjs";
@@ -76,13 +78,13 @@ async function databaseQuery(projectRef,token,sql,{readOnly=false}={}){
   }
   return rows(payload);
 }
-function projectCoordinate([longitude,latitude]){
+export function projectCoordinate([longitude,latitude]){
   if(longitude < -102 || longitude >= -96 || latitude < 0 || latitude > 50){
     throw new Error("This processor currently accepts Querétaro field boundaries in UTM zone 14N only (longitude -102 to -96, northern hemisphere).");
   }
   return proj4("EPSG:4326",PROJECTED_CRS,[longitude,latitude]);
 }
-function projectGeometry(geometry){
+export function projectGeometry(geometry){
   const map=coordinates=>{
     if(Array.isArray(coordinates)&&coordinates.length>=2&&Number.isFinite(Number(coordinates[0]))&&Number.isFinite(Number(coordinates[1]))){
       return projectCoordinate([Number(coordinates[0]),Number(coordinates[1])]);
@@ -91,13 +93,13 @@ function projectGeometry(geometry){
   };
   return {...geometry,coordinates:map(geometry.coordinates)};
 }
-function itemBaseline(item){
+export function itemBaseline(item){
   const raw=item?.properties?.["s2:processing_baseline"]??item?.properties?.["processing:version"];
   const match=String(raw??"").trim().match(/^(\d{1,2})\.(\d{1,2})$/);
   if(!match)return null;
   return {major:Number(match[1]),minor:Number(match[2]),text:match[1].padStart(2,"0")+"."+match[2].padStart(2,"0")};
 }
-function signedAssetHref(href,token){
+export function signedAssetHref(href,token){
   if(!/^https:\/\/[^/]+\.blob\.core\.windows\.net\//i.test(String(href||"")))throw new Error("Sentinel-2 asset URL is not a Microsoft Planetary Computer Azure Blob asset.");
   const url=new URL(href);
   const existing=url.search?url.search.slice(1)+"&":"";
@@ -314,7 +316,7 @@ async function getCollectionToken(){
   if(expiry&&new Date(expiry).getTime()<=Date.now()+60000)throw new Error("Planetary Computer SAS token expires too soon.");
   return payload.token;
 }
-async function run(){
+export async function runSentinel2Ingestion(){
   const args=parseArgs(process.argv.slice(2));
   const projectRef=String(args["project-ref"]||process.env.NODALTRA_SUPABASE_PROJECT_REF||PROJECT_DEFAULT);
   const tenantId=String(args["tenant-id"]||process.env.NODALTRA_TENANT_ID||"");
@@ -413,7 +415,9 @@ async function run(){
     notice:"Only derived parcel statistics and metadata are stored. Raw imagery is read from public COG assets and is not copied to R2 or PostgreSQL. Satellite indices are not yield estimates or agronomic prescriptions."
   },null,2)+"\n");
 }
-run().catch(error=>{
-  process.stderr.write("Sentinel-2 processing failed: "+String(error.message||error).replace(/Bearer\s+\S+/gi,"Bearer [REDACTED]")+"\n");
-  process.exitCode=1;
-});
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  runSentinel2Ingestion().catch(error=>{
+    process.stderr.write("Sentinel-2 processing failed: "+String(error.message||error).replace(/Bearer\s+\S+/gi,"Bearer [REDACTED]")+"\n");
+    process.exitCode=1;
+  });
+}
