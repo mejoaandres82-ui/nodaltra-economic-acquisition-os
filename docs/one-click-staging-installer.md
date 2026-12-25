@@ -33,9 +33,9 @@ Cuando PowerShell lo solicite, pega el valor del PAT existente:
 
 No selecciones un token Legacy ni Full access, ni permisos de Billing, Organization, Auth, Storage o Edge Functions. El endpoint de consulta SQL de Supabase exige el permiso Database Read and write; el token no necesita lectura de Project settings porque el instalador verifica el destino mediante una consulta SQL en el proyecto seleccionado.
 
-Al crear el token, cópialo una vez. PowerShell lo recibirá mediante entrada oculta; no lo pegues como comando ni lo envíes por el chat. Supabase documenta que los PAT se crean desde el Dashboard y se limitan por proyecto y permisos: https://supabase.com/docs/guides/platform/personal-access-tokens
+Usa el PAT scoped que ya generaste y copia su valor desde tu gestor de credenciales o desde donde lo guardaste. PowerShell lo recibirá mediante entrada oculta; no lo pegues como comando ni lo envíes por el chat. Supabase documenta que los PAT se crean desde el Dashboard y se limitan por proyecto y permisos: https://supabase.com/docs/guides/platform/personal-access-tokens
 
-**Importante:** el token PAT de Supabase no se puede autoemitir desde PowerShell sin una credencial previa con permiso para crear tokens. Por eso el instalador abre la pantalla oficial y sólo pide copiar el token nuevo una vez.
+**Importante:** no necesitas crear otro PAT. El instalador no abre la pantalla de tokens ni intenta emitir credenciales; únicamente valida y utiliza el token existente.
 
 ### 2. Cloudflare — no crear API token manual
 
