@@ -70,7 +70,7 @@ test("field evidence migration verification requires every table, forced RLS and
     rls_forced: true,
     app_can_select: true,
     app_can_insert: true,
-    app_can_update: table_name === "nodaltra_field_boundaries"
+    app_can_update: true
   }));
   assert.equal(FIELD_EVIDENCE_TABLES.length,6);
   assert.equal(validateFieldEvidenceVerification(complete).rlsForced,true);
