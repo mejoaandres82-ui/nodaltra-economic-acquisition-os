@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  sqlString, rows, redact, parseWranglerToken, normalizeSupabaseToken, sameHyperdriveOrigin, validateRole, CFG, WRANGLER_PACKAGE
+  sqlString, rows, redact, parseWranglerToken, normalizeSupabaseToken, sameHyperdriveOrigin, validateRole, CFG, WRANGLER_PACKAGE,
+  FIELD_EVIDENCE_TABLES, fieldEvidenceVerificationSql, validateFieldEvidenceVerification
 } from "../scripts/provision-staging.mjs";
 
 test("Cloudflare CLI version is pinned to the device-flow baseline", () => {
@@ -59,4 +60,30 @@ test("importing the installer does not start provisioning", () => {
   assert.equal(typeof sqlString, "function");
   assert.equal(typeof rows, "function");
   assert.equal(CFG.worker, "nodaltra-network-os-staging");
+});
+
+
+test("field evidence migration verification requires every table, forced RLS and least-privilege app grants", () => {
+  const complete = FIELD_EVIDENCE_TABLES.map(table_name => ({
+    table_name,
+    rls_enabled: true,
+    rls_forced: true,
+    app_can_select: true,
+    app_can_insert: true,
+    app_can_update: table_name === "nodaltra_field_boundaries"
+  }));
+  assert.equal(FIELD_EVIDENCE_TABLES.length,6);
+  assert.equal(validateFieldEvidenceVerification(complete).rlsForced,true);
+  assert.throws(() => validateFieldEvidenceVerification(complete.slice(1)),/Missing/);
+  assert.throws(() => validateFieldEvidenceVerification(complete.map((row,index)=>index===2?{...row,rls_forced:false}:row)),/RLS\/privileges invalid/);
+  assert.throws(() => validateFieldEvidenceVerification(complete.map((row,index)=>index===3?{...row,app_can_insert:false}:row)),/RLS\/privileges invalid/);
+});
+
+test("field evidence verification SQL only targets the six tenant-scoped tables", () => {
+  const sql=fieldEvidenceVerificationSql();
+  for(const table of FIELD_EVIDENCE_TABLES)assert.ok(sql.includes(table));
+  assert.match(sql,/relrowsecurity/);
+  assert.match(sql,/relforcerowsecurity/);
+  assert.match(sql,/has_table_privilege/);
+  assert.match(sql,/nodaltra_network_app/);
 });
