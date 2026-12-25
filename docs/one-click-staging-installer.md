@@ -70,7 +70,7 @@ Documentación oficial:
    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-nodaltra-staging.ps1
    \`\`\`
 
-4. PowerShell pedirá el PAT de Supabase existente mediante entrada oculta. Pégalo y presiona Enter. **No se abre el Dashboard de Supabase y no debes generar otro token.**
+4. El instalador no abre el Dashboard de Supabase: reutiliza el PAT limitado que ya creaste. No generes otro token.
 5. Regresa a PowerShell y pégalo cuando aparezca \`Pega aquí el token Supabase\`. No verás caracteres mientras escribes: es intencional. Presiona Enter.
 6. Si Wrangler no está autorizado, PowerShell imprimirá una URL y un código. Abre la URL manualmente en **Opera**, introduce el código y pulsa **Approve / Authorize**. PowerShell continuará automáticamente cuando apruebes. No copies ni generes un API token.
 7. El instalador continúa sin más configuración manual y, al terminar, muestra la URL y el secreto de bootstrap. Guarda ese secreto en tu gestor de contraseñas.
