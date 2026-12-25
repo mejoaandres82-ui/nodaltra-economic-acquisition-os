@@ -99,3 +99,25 @@ Los umbrales pueden cambiar antes del piloto, pero no después de observar resul
 - conversión piloto→contrato recurrente y coste de servicio por cliente.
 
 **Objetivo del primer cliente:** demostrar una instalación y una operación repetibles. No intentar lanzar todo el ecosistema nacional de una sola vez.
+
+
+## Prospección inicial verificada en Querétaro
+
+Estos registros son **prospectos no calificados**, no clientes ni compradores confirmados. La fuente pública permite identificar una hipótesis de encaje; antes de presentar una oferta hay que confirmar que mantienen actividad, producto, capacidad, necesidad, responsable y disposición para un piloto.
+
+| Organización | Papel potencial | Por qué entra en la lista | Calificación pendiente |
+|---|---|---|---|
+| AgroProductores de Querétaro SPR de CL (San Juan del Río) | Primer cliente candidato / organización productora | Directorio local la identifica como organización de producción/servicios agropecuarios y cooperativa. | Confirmar cultivos o especies actuales, número de productores activos, lotes, temporadas, problemas de captura y quién decide compras. |
+| Asociación Ganadera Local de Ovinocultores de Querétaro (AGLOQ) | Canal de entrada a productores | Su sitio presenta una organización ovina con directorio de socios de distintas razas y productores comerciales/registrados. | No vender un "modelo de rendimiento ovino": ofrecer primero trazabilidad por lote, registros de peso/alimentación/eventos y conexión comercial; identificar un productor dispuesto a medir. |
+| GRAMOSA Agroalimentos (Colón) | Comprador/procesador de materias primas | Su sitio describe comercialización de materias primas y semiprocesados para fabricantes de alimento balanceado, pet food y alimentos. | Validar si compra directamente a productores regionales, cultivos/especificaciones, volúmenes mínimos, calendario, calidad y procedimiento de alta de proveedores. |
+| Los Fertres (Querétaro) | Comprador/procesador pecuario | Directorio de Mexican Beef lo identifica como productor/procesador de carne bovina con establecimiento TIF 338 y mercados de exportación. | Confirmar categoría de compra, especificación de lote, requisitos de proveedor, trazabilidad y si existe un problema que NODALTRA pueda resolver. |
+| Grupo GANFER (Querétaro) | Productor / cuenta de segunda ola | Registro empresarial local lo describe como grupo agroempresarial de agricultura protegida y comercialización hortícola. | Confirmar sitio operativo y responsable regional; es una cuenta probablemente más compleja que el primer piloto. |
+
+### Prioridad comercial recomendada
+
+1. **Primero: AgroProductores de Querétaro SPR de CL.** Es la hipótesis más directa de organización cliente porque el posible contrato puede incluir varios productores y consolidar un ciclo productivo. No calificar como lead hasta verificar su operación real.
+2. **En paralelo: AGLOQ.** Solicitar una conversación de diagnóstico con la asociación y, con su autorización, una introducción a un productor miembro que tenga un lote/ciclo activo.
+3. **Comprador de contraste:** GRAMOSA para requisitos de materias primas o Los Fertres para el flujo pecuario. No afirmar que comprarán volúmenes de los productores del piloto.
+4. **Segunda ola:** Grupo GANFER, por posible mayor complejidad de procurement, integración y requisitos operativos.
+
+Fuentes de identificación: [directorio de AGLOQ](https://agloq.mx/), [GRAMOSA Agroalimentos](https://gramosaagroalimentos.com/), [directorio de miembros Mexican Beef](https://www.mexicanbeef.org/members/), y resultados de directorio local para AgroProductores de Querétaro y Grupo GANFER. Las fuentes no demuestran interés comercial, compras, relación con NODALTRA ni idoneidad definitiva. Las referencias y datos de contacto se deben volver a verificar antes de contactar.
