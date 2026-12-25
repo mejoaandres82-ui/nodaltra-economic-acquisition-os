@@ -4,7 +4,6 @@ import proj4 from "proj4";
 import { createHash } from "node:crypto";
 import {
   SENTINEL2_PROCESSING_VERSION,
-  validateSentinel2Baseline,
 } from "../src/agri/predictive/sentinel2-processing.mjs";
 import { validateFieldGeometry } from "../src/agri/predictive/field-evidence-http.mjs";
 
@@ -349,7 +348,7 @@ async function run(){
   if(!fromDate||!validDate(String(fromDate).slice(0,10)))throw new Error("The field season needs a verified planting/start date before satellite analysis.");
   const boundedTo=canonicalDate(new Date(toDate)>new Date(today)?today:toDate);
   const normalizedFrom=String(fromDate).slice(0,10);
-  if(!validDate(normalizedFrom)||boundedTo<normalizedFrom)throw new Error("Satellite date window is invalid or ends before planting.");
+  if(!validDate(normalizedFrom)||!validDate(boundedTo)||boundedTo<normalizedFrom)throw new Error("Satellite date window is invalid or ends before planting.");
   const span=(new Date(boundedTo+"T00:00:00Z")-new Date(normalizedFrom+"T00:00:00Z"))/86400000;
   if(span>550)throw new Error("Satellite query is limited to 550 days per execution. Process long-lived/perennial cycles in separate windows.");
   const geometryProjected=projectGeometry(selected.geometry_geojson);
