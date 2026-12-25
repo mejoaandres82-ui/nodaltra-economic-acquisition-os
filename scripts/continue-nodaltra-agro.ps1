@@ -631,6 +631,7 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   $producerId = [string]$producerResponse.producer.id
   if (-not $producerId) { throw "NODALTRA no devolvió el ID del productor." }
   Write-Host "Productor creado: $producerId" -ForegroundColor Green
+  $producerVerified = Invoke-VerifyProducer -BootstrapResult $BootstrapResult -WorkerUrl $WorkerUrl -ProducerId $producerId
 
   $siteName = Read-Host "Nombre identificador del predio/unidad de producción"
   if (-not $siteName) { throw "El nombre del predio es obligatorio." }
@@ -729,7 +730,6 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   if (-not $lotId) { throw "NODALTRA no devolvió el ID del lote." }
   $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/lots/" + $lotId + "/production-update") -Body @{ actualQuantity = 0; availableQuantity = 0; status = "in_production" }
   Write-Host "Lote de producción creado: $lotId (sin rendimiento ni inventario inventados)." -ForegroundColor Green
-  $null = Invoke-CreateBuyerRequirement -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -DefaultCommodity $crop -ProductionKind "crop" -DefaultMunicipality $municipality
 
   Write-Step "Geometría real del predio — registro y revisión"
   Write-Host "Usa un GeoJSON Polygon/MultiPolygon EPSG:4326 capturado con GPS o levantamiento real. No dibujes un rectángulo aproximado para llenar este paso." -ForegroundColor Yellow
@@ -807,6 +807,8 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   if ($RunSentinel2) {
     Invoke-Sentinel2ParcelProcessing -Session $BootstrapResult.Session -WorkerUrl $WorkerUrl -SeasonId $seasonId
   }
+  $null = Invoke-RegisterCropHarvestAndOffer -BootstrapResult $BootstrapResult -WorkerUrl $WorkerUrl -LotId $lotId -SeasonId $seasonId -Crop $crop -ProducerVerified $producerVerified
+  $null = Invoke-CreateBuyerRequirement -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -DefaultCommodity $crop -ProductionKind "crop" -DefaultMunicipality $municipality
   return @{
     ProducerId = $producerId
     SiteId = $siteId
@@ -839,6 +841,7 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
   }
   $producerId = [string]$producerResponse.producer.id
   if (-not $producerId) { throw "No se creó el productor pecuario." }
+  $producerVerified = Invoke-VerifyProducer -BootstrapResult $BootstrapResult -WorkerUrl $WorkerUrl -ProducerId $producerId
 
   $siteName = Read-Host "Nombre del rancho/establo"
   if (-not $siteName) { throw "El nombre del rancho/establo es obligatorio." }
@@ -920,6 +923,19 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
     }
     if ($null -ne $dryMatter) { $feedBody.dryMatterPct = $dryMatter }
     $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/feed-events" -Body $feedBody
+  }
+  if ($producerVerified -and $availableHeads -gt 0) {
+    $readyChoice = Read-Host "Sólo si este lote está revisado física/sanitaria/documentalmente y listo para venta, escribe CONFIRMAR-LOTE-LISTO"
+    if ($readyChoice -ceq "CONFIRMAR-LOTE-LISTO") {
+      $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/lots/" + $lotId + "/production-update") -Body @{
+        actualQuantity = $headCount; availableQuantity = $availableHeads; status = "ready"
+      }
+      $null = Invoke-CreateAndPublishOffer -BootstrapResult $BootstrapResult -WorkerUrl $WorkerUrl -LotId $lotId -Commodity $commodity -Unit "head" -MaximumQuantity $availableHeads -ProducerVerified $producerVerified
+    } else {
+      Write-Warning "El lote pecuario permanece in_production; no puede ofrecerse en el marketplace."
+    }
+  } elseif (-not $producerVerified) {
+    Write-Warning "El productor permanece unverified; no puede publicar ofertas."
   }
   Write-Host "Lote pecuario creado: $lotId. Pesos, alimento y censo quedan como evidencia; crecimiento/FCR siguen sin calibrar." -ForegroundColor Green
   $null = Invoke-CreateBuyerRequirement -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -DefaultCommodity $commodity -ProductionKind "livestock" -DefaultMunicipality $municipality
