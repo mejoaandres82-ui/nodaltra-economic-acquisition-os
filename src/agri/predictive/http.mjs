@@ -8,6 +8,7 @@ import {
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
 import { getMetNoForecastCached } from "./forecast-repository.mjs";
+import { handleFieldEvidenceApi } from "./field-evidence-http.mjs";
 
 const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +48,8 @@ async function localYieldBaseline(client,{tenantId,season}) {
 }
 
 export async function handlePredictiveApi({method,path,url,client,identity,readBody,req,send,res}) {
+  const fieldEvidenceHandled=await handleFieldEvidenceApi({method,path,url,client,identity,readBody,req,send,res});
+  if(fieldEvidenceHandled)return true;
   if (method==="GET" && path==="/api/v1/predictive/municipalities") {
     return send(res,200,{municipalities,coordinateDisclaimer:"Referencias operativas de cabeceras municipales sembradas por NODALTRA; no son centroides oficiales de polígonos ni coordenadas de parcelas. Los predios con GPS registrado usan su propio punto."});
   }
