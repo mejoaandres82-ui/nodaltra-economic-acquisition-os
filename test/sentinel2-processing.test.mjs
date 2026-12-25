@@ -82,23 +82,24 @@ test("GeoTIFF windows include the projected parcel and remain inside raster dime
 });
 
 test("parcel aggregation masks clouds, shadows, water and no-data pixels and computes area coverage",()=>{
-  const make=(data,transform=[10,0,0,0,-10,20],window=[0,0,2,2],gsd=10)=>({
+  const make=(data,transform,window,gsd)=>({
     data:Uint16Array.from(data),transform,window,left:window[0],top:window[1],
     width:window[2]-window[0],height:window[3]-window[1],gsd
   });
+  const parcel={type:"Polygon",coordinates:[[[0,0],[40,0],[40,40],[0,40],[0,0]]]};
   const bands={
-    B02:make([2000,2000,2000,2000]),
-    B03:make([3000,3000,3000,3000]),
-    B04:make([3000,3000,3000,3000]),
-    B08:make([7000,7000,7000,7000]),
-    B05:make([4000,4000,4000,4000],[20,0,0,0,-20,20],[0,0,1,1],20),
-    B8A:make([7000,7000,7000,7000],[20,0,0,0,-20,20],[0,0,1,1],20),
-    SCL:make([4,9,3,5],[20,0,0,0,-20,20],[0,0,1,1],20)
+    B02:make(Array(16).fill(2000),[10,0,0,0,-10,40],[0,0,4,4],10),
+    B03:make(Array(16).fill(3000),[10,0,0,0,-10,40],[0,0,4,4],10),
+    B04:make(Array(16).fill(3000),[10,0,0,0,-10,40],[0,0,4,4],10),
+    B08:make(Array(16).fill(7000),[10,0,0,0,-10,40],[0,0,4,4],10),
+    B05:make([4000,4000,4000,4000],[20,0,0,0,-20,40],[0,0,2,2],20),
+    B8A:make([7000,7000,7000,7000],[20,0,0,0,-20,40],[0,0,2,2],20),
+    SCL:make([4,9,3,5],[20,0,0,0,-20,40],[0,0,2,2],20)
   };
-  const result=summarizeSentinel2Rasters({bands,projectedGeometry:polygon,baseline:"05.10"});
-  assert.equal(result.polygonPixels,4);
-  assert.equal(result.clearPixels,2);
+  const result=summarizeSentinel2Rasters({bands,projectedGeometry:parcel,baseline:"05.10"});
+  assert.equal(result.polygonPixels,16);
+  assert.equal(result.clearPixels,8);
   assert.equal(result.validPixelPct,50);
   assert.ok(Math.abs(result.ndviMean-0.5)<1e-12);
-  assert.ok(Math.abs(result.ndwiMean+0.2/0.8)<1e-12);
+  assert.ok(Math.abs(result.ndwiMean+0.5)<1e-12);
 });
