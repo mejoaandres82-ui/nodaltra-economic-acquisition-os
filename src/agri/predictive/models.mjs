@@ -10,7 +10,7 @@ const quantile = (values, q) => {
   const lower=Math.floor(position), upper=Math.ceil(position);
   return lower===upper?sorted[lower]:sorted[lower]+(sorted[upper]-sorted[lower])*(position-lower);
 };
-const validNumber = value => Number.isFinite(Number(value)) && value !== null && value !== undefined;
+const validNumber = value => value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
 const toUtcDate = value => new Date(String(value)+"T00:00:00Z");
 const dayOfYear = date => Math.floor((Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-Date.UTC(date.getUTCFullYear(),0,0))/DAY_MS);
 
