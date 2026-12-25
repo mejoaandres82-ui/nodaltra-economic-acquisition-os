@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS nodaltra_field_boundaries (
   UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,site_id) REFERENCES production_sites(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,season_id) REFERENCES field_seasons(tenant_id,id) ON DELETE RESTRICT,
-  CHECK (geometry_geojson->>'type' IN ('Polygon','MultiPolygon')),
-  CHECK (jsonb_typeof(geometry_geojson->'coordinates')='array'),
+  CHECK (COALESCE(geometry_geojson->>'type','') IN ('Polygon','MultiPolygon')),
+  CHECK (COALESCE(jsonb_typeof(geometry_geojson->'coordinates'),'null')='array'),
   CHECK (review_status <> 'verified' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
 );
 
