@@ -90,6 +90,7 @@ function New-SiapLivestockMapping([string]$CsvPath, [string]$ManifestPath, [stri
   $columns.stateName = Read-HeaderMapping "stateName" "nombre del estado" $headers @("^estado$","entidad") -Required
   $columns.municipalityName = Read-HeaderMapping "municipalityName" "nombre del municipio" $headers @("^municipio$","nombre.*municipio") -Required
   $columns.commodityName = Read-HeaderMapping "commodityName" "especie/producto pecuario" $headers @("producto","especie","nombre.*producto") -Required
+  $columns.productionKind = Read-HeaderMapping "productionKind" "clasificación por fila: livestock o animal_product (si existe)" $headers @("tipo.*produccion","tipo.*producto","clasificacion.*producto","clase.*producto")
   $columns.commodityCode = Read-HeaderMapping "commodityCode" "clave de especie/producto" $headers @("clave.*producto","cve.*producto","clave.*especie")
   $columns.varietyOrSpecies = Read-HeaderMapping "varietyOrSpecies" "especie (bovino, porcino, ave, etc.)" $headers @("especie","ganado","grupo.*producto")
   $columns.productionVolume = Read-HeaderMapping "productionVolume" "volumen anual de producción" $headers @("volumen.*produccion","produccion","producción")
@@ -99,7 +100,13 @@ function New-SiapLivestockMapping([string]$CsvPath, [string]$ManifestPath, [stri
   $columns.headcount = Read-HeaderMapping "headcount" "inventario/existencias de animales (si existe)" $headers @("inventario","existencias","cabezas")
   $columns.slaughterCount = Read-HeaderMapping "slaughterCount" "animales sacrificados (si existe)" $headers @("sacrific","sacrificados")
 
-  $verification = Read-Host "Después de cotejar campos y unidades con el diccionario pecuario oficial, escribe DICTIONARY-VERIFIED"
+  $defaultProductionKind = "livestock"
+  if (-not $columns.productionKind) {
+    $kindChoice = Read-Host "¿Todos los registros de este CSV son livestock o animal_product? Escribe exactamente uno (no mezcles categorías en un único mapeo)"
+    if ($kindChoice -notin @("livestock","animal_product")) { throw "Clasificación pecuaria inválida; divide el archivo por categoría o mapea una columna de clasificación." }
+    $defaultProductionKind = $kindChoice
+  }
+  $verification = Read-Host "Después de cotejar campos, clasificación y unidades con el diccionario pecuario oficial, escribe DICTIONARY-VERIFIED"
   $verified = $verification -ceq "DICTIONARY-VERIFIED"
   $mapping = [ordered]@{
     sourceCode = "SIAP_PECUARIO"
@@ -107,7 +114,7 @@ function New-SiapLivestockMapping([string]$CsvPath, [string]$ManifestPath, [stri
     sourceUrlTemplate = "https://nube.agricultura.gob.mx/index.php?ANIO={year}&view=E370DEBE-390827E8-72838350-94616860"
     sourceUrl = "https://nube.agricultura.gob.mx/datosAbiertos/Pecuario.php"
     geography = "municipal"
-    productionKind = "livestock"
+    productionKind = $defaultProductionKind
     dictionaryVerified = $verified
     dictionarySha256 = $dictionarySha
     dictionaryVerifiedAt = if ($verified) { (Get-Date).ToUniversalTime().ToString("o") } else { $null }
@@ -116,7 +123,7 @@ function New-SiapLivestockMapping([string]$CsvPath, [string]$ManifestPath, [stri
     decimalSeparator = "."
     thousandsSeparator = ","
     columns = $columns
-    constants = @{ geographyLevel = "municipality"; productionKind = "livestock" }
+    constants = @{ geographyLevel = "municipality"; productionKind = $defaultProductionKind }
   }
   [System.IO.File]::WriteAllText($TargetPath, ($mapping | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
   Write-Host "Mapeo pecuario guardado: $TargetPath" -ForegroundColor Green
