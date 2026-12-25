@@ -21,7 +21,7 @@ export const CFG = Object.freeze({
 });
 const SBASE = "https://api.supabase.com/v1";
 const CF = "https://api.cloudflare.com/client/v4";
-const WRANGLER_SCOPES = "query-cache.read query-cache.write workers-scripts.edit";
+export const WRANGLER_PACKAGE = "wrangler@4.119.0";
 
 export function redact(value) {
   return String(value || "Error desconocido")
@@ -207,26 +207,25 @@ async function getWranglerAccess(root, npx, env) {
   delete wranglerEnv.CLOUDFLARE_EMAIL;
   let token = "";
   try {
-    const output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, wranglerEnv);
+    const output = await run(npx, ["--yes", WRANGLER_PACKAGE, "auth", "token", "--json"], root, wranglerEnv);
     token = parseWranglerToken(output);
     try {
       const list = await cloudflareRequest(token, CFG.account, "/hyperdrive/configs");
       return { token, hyperdriveList: list };
     } catch {
-      console.log("\nLa sesión de Wrangler existe, pero no tiene los permisos mínimos de NODALTRA.");
+      console.log("\nLa sesión de Wrangler no puede consultar Hyperdrive con los permisos actuales.");
     }
   } catch {
-    console.log("\nCloudflare se autoriza con OAuth desde el navegador; no necesitas crear un API token.");
+    console.log("\nCloudflare se autoriza con OAuth Device Flow. Wrangler heredará los permisos de tu usuario de Cloudflare; el flujo OAuth no limita permisos por recurso.");
   }
 
   console.log("Cloudflare: Wrangler mostrará una URL y un código. Abre esa URL manualmente en Opera,");
   console.log("inicia sesión con tu cuenta de Cloudflare y confirma la autorización de Hyperdrive y Workers.");
   await run(npx, [
-    "--yes", "wrangler@latest", "login", "--device", "--browser=false",
-    "--scopes", WRANGLER_SCOPES
+    "--yes", WRANGLER_PACKAGE, "login", "--device", "--browser=false"
   ], root, wranglerEnv, undefined, { interactive: true });
 
-  const output = await run(npx, ["--yes", "wrangler@latest", "auth", "token", "--json"], root, wranglerEnv);
+  const output = await run(npx, ["--yes", WRANGLER_PACKAGE, "auth", "token", "--json"], root, wranglerEnv);
   token = parseWranglerToken(output);
   const hyperdriveList = await cloudflareRequest(token, CFG.account, "/hyperdrive/configs");
   return { token, hyperdriveList };
@@ -333,7 +332,7 @@ async function provision() {
 
     const jwt = randomBytes(48).toString("base64url");
     const bootstrap = randomBytes(48).toString("base64url");
-    const wrangler = ["--yes", "wrangler@latest"];
+    const wrangler = ["--yes", WRANGLER_PACKAGE];
     const deployOutput = await run(npx, [...wrangler, "deploy", "--config", "wrangler.toml"], temp, env);
     await run(npx, [...wrangler, "secret", "put", "SAAS_JWT_SECRET", "--config", "wrangler.toml"], temp, env, jwt);
     await run(npx, [...wrangler, "secret", "put", "SAAS_BOOTSTRAP_SECRET", "--config", "wrangler.toml"], temp, env, bootstrap);
