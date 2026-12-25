@@ -1,4 +1,5 @@
 import { createHarvestScenario, listHarvestScenarios } from "./harvest-scenarios.mjs";
+import { handleLivestockEvidenceApi } from "./predictive/field-evidence-http.mjs";
 import {
   createFieldSeason, createFieldObservation, createInputTransaction,
   createHarvestEvent, recordLossIncident, generateYieldForecast,
@@ -18,6 +19,8 @@ function allow(identity,roles,send,res) {
   return true;
 }
 export async function handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res}) {
+  const livestockEvidenceHandled=await handleLivestockEvidenceApi({method,path,client,identity,readBody,req,send,res});
+  if(livestockEvidenceHandled)return true;
   if (method==="GET" && path==="/api/v1/loss-alerts") {
     return send(res,200,{alerts:await listOperationalRisks(client)});
   }
