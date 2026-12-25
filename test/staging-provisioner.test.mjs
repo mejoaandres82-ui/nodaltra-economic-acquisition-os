@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  sqlString, rows, redact, parseWranglerToken, normalizeSupabaseToken, sameHyperdriveOrigin, validateRole, CFG
+  sqlString, rows, redact, parseWranglerToken, normalizeSupabaseToken, sameHyperdriveOrigin, validateRole, CFG, WRANGLER_PACKAGE
 } from "../scripts/provision-staging.mjs";
+
+test("Cloudflare CLI version is pinned to the device-flow baseline", () => {
+  assert.equal(WRANGLER_PACKAGE, "wrangler@4.119.0");
+  assert.doesNotMatch(WRANGLER_PACKAGE, /latest/i);
+});
 
 test("Supabase token input strips raw-terminal paste markers and optional Bearer prefix", () => {
   assert.equal(normalizeSupabaseToken("[200~Bearer sbp_fc_existing-token[201~"), "sbp_fc_existing-token");
