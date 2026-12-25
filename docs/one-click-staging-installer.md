@@ -1,11 +1,13 @@
 # Instalador de un solo comando — NODALTRA Agro staging
 
-El instalador aprovisiona el staging del código actual de Agro & Livestock OS. Está diseñado para Windows PowerShell y Node.js 22+. Ya no pide un API token de Cloudflare: usa OAuth de Wrangler desde el navegador.
+El orquestador `scripts/continue-nodaltra-agro.ps1` prepara y valida el candidato de NODALTRA Agro, descarga SIAP agrícola 2003–2025, revisa el mapeo/diccionario, hace dry-run e importación auditada, y aprovisiona staging Supabase + Cloudflare. Está diseñado para Windows PowerShell y Node.js 22+. Reutiliza el PAT existente de Supabase y usa OAuth Device Flow de Wrangler en Opera; no pide un API token manual de Cloudflare.
 
 ## Qué automatiza
 
-1. Comprueba la conexión a la base de staging Supabase.
-2. Verifica el rol \`nodaltra_network_runtime\`: pertenencia a \`nodaltra_network_app\`, herencia, sin superusuario, sin \`BYPASSRLS\` y sin ownership de tablas.
+1. Ejecuta auditoría de dependencias, sintaxis, suite de pruebas y build del Worker.
+2. Descarga los CSV anuales SIAP y el XLSX diccionario, crea un mapeo local y ejecuta dry-run sin escritura; el operador debe confirmar el diccionario y la importación.
+3. Comprueba la conexión a la base de staging Supabase.
+4. Verifica el rol \`nodaltra_network_runtime\`: pertenencia a \`nodaltra_network_app\`, herencia, sin superusuario, sin \`BYPASSRLS\` y sin ownership de tablas.
 3. Genera una contraseña aleatoria, habilita el rol con privilegios mínimos y crea/actualiza un Hyperdrive exclusivo \`nodaltra-agro-staging\` con caché SQL desactivada.
 4. Construye el Worker desde el código de Agro, prepara su configuración temporal y sus assets.
 5. Despliega \`nodaltra-network-os-staging\` y configura secretos SaaS aleatorios.
@@ -67,13 +69,13 @@ Documentación oficial:
    }
 
    Set-Location $repo
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-nodaltra-staging.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\continue-nodaltra-agro.ps1
    \`\`\`
 
-4. El instalador no abre el Dashboard de Supabase: reutiliza el PAT limitado que ya creaste. No generes otro token.
-5. Regresa a PowerShell y pégalo cuando aparezca \`Pega aquí el token Supabase\`. No verás caracteres mientras escribes: es intencional. Presiona Enter.
+4. El orquestador muestra los encabezados reales del CSV. Completa el mapeo con los nombres exactos y coteja cada unidad contra el XLSX; confirma con `DICTIONARY-VERIFIED` sólo después de revisarlo.
+5. Revisa el dry-run por año. Para escribir las estadísticas públicas en `nodaltra-staging`, confirma explícitamente con `IMPORTAR-SIAP`. El PAT existente se solicita con entrada oculta; no se abre el Dashboard de Supabase ni necesitas generar otro token.
 6. Si Wrangler no está autorizado, PowerShell imprimirá una URL y un código. Abre la URL manualmente en **Opera**, introduce el código y pulsa **Approve / Authorize**. PowerShell continuará automáticamente cuando apruebes. No copies ni generes un API token.
-7. El instalador continúa sin más configuración manual y, al terminar, muestra la URL y el secreto de bootstrap. Guarda ese secreto en tu gestor de contraseñas.
+7. El orquestador guarda únicamente la URL y estado técnico de staging en `data/official/nodaltra-staging-runtime.json` (ruta ignorada por Git). El secreto bootstrap se muestra una sola vez; consérvalo en tu gestor de contraseñas. Sólo cuando existan datos reales del primer cliente, ejecuta con `-BootstrapOwner` para crear su workspace.
 
 Si no tienes Node.js 22+, instálalo desde https://nodejs.org/ y vuelve al paso 1. No se necesita Docker para ejecutar el instalador.
 
@@ -81,7 +83,7 @@ Si no tienes Node.js 22+, instálalo desde https://nodejs.org/ y vuelve al paso 
 
 \`\`\`powershell
 git -C "$HOME\nodaltra-agro-staging-installer" pull
-powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\nodaltra-agro-staging-installer\scripts\install-nodaltra-staging.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\nodaltra-agro-staging-installer\scripts\continue-nodaltra-agro.ps1"
 \`\`\`
 
 En caso de que hayas usado la ruta predeterminada del instalador, la ruta correcta no contiene espacios:
@@ -90,7 +92,7 @@ En caso de que hayas usado la ruta predeterminada del instalador, la ruta correc
 ## Controles de seguridad y límites
 
 - Contraseña PostgreSQL generada aleatoriamente con 48 bytes; se envía a Supabase y Cloudflare desde memoria, nunca como argumento de consola ni como archivo.
-- El token Supabase se solicita con entrada oculta; OAuth Cloudflare proviene del almacén local de Wrangler.
+- El PAT Supabase se reutiliza y se solicita con entrada oculta; OAuth Cloudflare proviene del almacén local de Wrangler.
 - No se guardan PAT, contraseña PostgreSQL, JWT ni secreto bootstrap en Git o archivos \`.env\`.
 - Se valida el rol antes de habilitar LOGIN; el instalador no concede membresías, ownership, superusuario ni \`BYPASSRLS\`.
 - Si ya existe un Hyperdrive con el nombre esperado y apunta a otro servidor o usuario, se detiene sin sustituirlo.
@@ -99,3 +101,14 @@ En caso de que hayas usado la ruta predeterminada del instalador, la ruta correc
 - Supabase Database Query API está documentada como Management API; los permisos requeridos se deben conservar limitados al proyecto.
 
 **Un health check HTTP 200 confirma conectividad y configuración técnica del staging. No sustituye las pruebas de aislamiento entre dos workspaces, restauración de backups, validación de campo ni los demás gates en \`docs/prelaunch-readiness.md\`.**
+
+
+## Orquestación hacia el primer cliente
+
+La ruta completa y los parámetros están en `scripts/continue-nodaltra-agro.ps1`. Por defecto valida código, descarga e importa históricos agrícolas con revisión humana, crea plantillas locales de intake y despliega staging. Opcionalmente:
+
+- `-IncludeLivestockData`: incorpora el cierre municipal pecuario separado.
+- `-BootstrapOwner`: crea el primer workspace del cliente real usando el secreto de un solo uso.
+- `-SkipTests`, `-SkipSiapDownload`, `-SkipSiapImport`, `-SkipDeployment`: omiten etapas explícitamente; no deben usarse para declarar un gate como validado.
+
+El repositorio genera las plantillas de captura en `data/pilot-intake/`; el directorio está excluido de Git para impedir que datos del cliente se suban accidentalmente. La definición del servicio, datos mínimos y criterios de aceptación está en [`first-customer-pilot-playbook.md`](first-customer-pilot-playbook.md). Toda predicción de rendimiento se mantiene BETA según [`predictive-model-governance.md`](predictive-model-governance.md).
