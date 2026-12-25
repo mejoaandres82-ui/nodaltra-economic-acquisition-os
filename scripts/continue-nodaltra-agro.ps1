@@ -1271,7 +1271,7 @@ try {
     Write-Host "La migración de límites de predio, suelo, Sentinel-2, pesos, alimento y censo fue aplicada y verificada antes del despliegue." -ForegroundColor Green
     Write-Host "PostgreSQL conectado: $($health.databaseConnected) | SaaS configurado: $($health.saasConfigured)"
   } else {
-    Write-Warning "Se omitió el despliegue por -SkipDeployment."
+    Write-Warning "Se omitió el despliegue por -SkipDeployment. No se rotarán secretos ni credenciales runtime."
     $runtimePath = Join-Path $RepoRoot "data/official/nodaltra-staging-runtime.json"
     if (Test-Path $runtimePath) {
       $runtime = Get-Content -Raw $runtimePath | ConvertFrom-Json
@@ -1279,10 +1279,25 @@ try {
     } else {
       $workerUrl = ""
     }
+    if (-not $workerUrl -and $BootstrapOwner) {
+      $workerUrl = (Read-Host "URL HTTPS del Worker staging ya instalado (workers.dev)").TrimEnd("/")
+    }
+    if ($workerUrl) {
+      if ($workerUrl -notmatch "^https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$") {
+        throw "La URL de staging debe ser un origen HTTPS workers.dev válido."
+      }
+      $health = Invoke-RestMethod -Uri "$workerUrl/api/health" -Method Get
+      if ($health.status -ne "ok" -or -not $health.databaseConnected -or -not $health.saasConfigured) {
+        throw "El staging existente no superó el health check; no se hará bootstrap ni alta de cliente."
+      }
+      Write-Host "Staging existente verificado, sin rotar credenciales: $workerUrl" -ForegroundColor Green
+    } elseif ($BootstrapOwner) {
+      throw "No se encontró URL de staging local ni se proporcionó una URL HTTPS."
+    }
   }
 
   if ($BootstrapOwner) {
-    if (-not $workerUrl) { $workerUrl = (Read-Host "URL HTTPS del Worker staging (workers.dev)").TrimEnd("/") }
+    if (-not $workerUrl) { throw "No hay una URL staging verificada para crear el workspace." }
     $bootstrapResult = Invoke-FirstWorkspaceBootstrap -WorkerUrl $workerUrl
     if ($CreatePilotFieldSeason) {
       $pilot = Invoke-CreatePilotFieldSeason -BootstrapResult $bootstrapResult -WorkerUrl $workerUrl -RunSentinel2:$ProcessSentinel2
