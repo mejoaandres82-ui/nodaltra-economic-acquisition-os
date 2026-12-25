@@ -23,11 +23,14 @@
     "test:staging": "node --test test/staging-provisioner.test.mjs",
     "data:import:siap:api": "node scripts/import-siap-via-supabase-api.mjs",
     "ops:continue": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/continue-nodaltra-agro.ps1",
-    "data:download:siap:livestock": "node scripts/download-siap-livestock-history.mjs"
+    "data:download:siap:livestock": "node scripts/download-siap-livestock-history.mjs",
+    "data:ingest:sentinel2": "node scripts/ingest-sentinel2-field-evidence.mjs"
   },
   "dependencies": {
     "pg": "^8.16.3",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "geotiff": "3.0.5",
+    "proj4": "2.23.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.12"
