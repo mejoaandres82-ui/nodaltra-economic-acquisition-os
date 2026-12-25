@@ -203,7 +203,7 @@ function New-SiapMapping([string]$CsvPath, [string]$ManifestPath, [string]$Targe
   $inspection = ($inspectText -join [Environment]::NewLine) | ConvertFrom-Json
   $headers = @($inspection.columns)
   Write-Host ""
-  Write-Host "Encabezados exactos detectados en $CsvPath:" -ForegroundColor Yellow
+  Write-Host "Encabezados exactos detectados en ${CsvPath}:" -ForegroundColor Yellow
   $headers | ForEach-Object { Write-Host "  - $_" }
   $manifest = Get-Content -Raw $ManifestPath | ConvertFrom-Json
   $dictionarySha = [string]$manifest.dictionary.sha256
