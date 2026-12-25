@@ -74,6 +74,8 @@ test("field evidence migration verification requires every table, forced RLS and
   }));
   assert.equal(FIELD_EVIDENCE_TABLES.length,6);
   assert.equal(validateFieldEvidenceVerification(complete).rlsForced,true);
+  const postgresTextValues=complete.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,typeof value==="boolean"?(value?"t":"f"):value])));
+  assert.equal(validateFieldEvidenceVerification(postgresTextValues).applicationPrivilegesVerified,true);
   assert.throws(() => validateFieldEvidenceVerification(complete.slice(1)),/Missing/);
   assert.throws(() => validateFieldEvidenceVerification(complete.map((row,index)=>index===2?{...row,rls_forced:false}:row)),/RLS\/privileges invalid/);
   assert.throws(() => validateFieldEvidenceVerification(complete.map((row,index)=>index===3?{...row,app_can_insert:false}:row)),/RLS\/privileges invalid/);
