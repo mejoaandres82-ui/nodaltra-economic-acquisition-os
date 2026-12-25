@@ -251,3 +251,5 @@ Set-Location "$HOME\nodaltra-agro-staging-installer"
 ```
 
 Para incorporar también la estadística municipal pecuaria: `.\scripts\continue-nodaltra-agro.ps1 -IncludeLivestockData`. Para crear el primer workspace con autorización y datos reales: `.\scripts\continue-nodaltra-agro.ps1 -BootstrapOwner`. Para dar de alta el primer predio/cultivo y su geometría verificada: `.\scripts\continue-nodaltra-agro.ps1 -BootstrapOwner -CreatePilotFieldSeason`. Para procesar además escenas Sentinel‑2 en dry-run y, tras otra confirmación, guardar los índices: añade `-ProcessSentinel2`. Para un primer lote pecuario con censo/peso/alimento medidos: usa `-BootstrapOwner -CreatePilotLivestockLot`. El bootstrap es de un solo uso; no crees otro workspace para el mismo cliente.
+
+La evidencia de parcela y hato, los flujos Sentinel-2 y sus compuertas de captura están en `docs/predictive-field-evidence.md`.
