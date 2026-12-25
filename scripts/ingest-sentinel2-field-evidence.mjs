@@ -2,8 +2,8 @@
 import { fromUrl } from "geotiff";
 import proj4 from "proj4";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   SENTINEL2_PROCESSING_VERSION,
@@ -364,8 +364,10 @@ export async function runSentinel2Ingestion(argv=process.argv.slice(2)){
     })),
     notice:"Only a local result package is written. Raw imagery is read from public COG assets and is not copied to R2 or PostgreSQL. No database access token is used. Satellite indices are not yield estimates or agronomic prescriptions."
   };
-  await writeFile(resolve(outputPath),JSON.stringify(output,null,2)+"\n",{encoding:"utf8",mode:0o600});
-  const summary={...output,observations:undefined,outputPath:resolve(outputPath),observationCount:output.observations.length};
+  const resolvedOutput=resolve(outputPath);
+  await mkdir(dirname(resolvedOutput),{recursive:true});
+  await writeFile(resolvedOutput,JSON.stringify(output,null,2)+"\n",{encoding:"utf8",mode:0o600});
+  const summary={...output,observations:undefined,outputPath:resolvedOutput,observationCount:output.observations.length};
   process.stdout.write(JSON.stringify(summary,null,2)+"\n");
   return output;
 }
