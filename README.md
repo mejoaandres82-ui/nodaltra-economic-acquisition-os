@@ -186,7 +186,7 @@ El primer modelo usa datos diarios históricos NASA POWER (ventana móvil de 30 
 
 La capa predictiva agrega NASA POWER/FAO-56, recomendaciones agroclimáticas, un pronóstico global de nueve días MET Norway y cohortes oficiales SIAP/SIACON con controles estrictos. Se accede desde **Agroclima predictivo** dentro de Agro OS. Configura `METNO_CONTACT_EMAIL` para habilitar el pronóstico; sin él se mantienen el análisis histórico y las recomendaciones climáticas. La caché meteorológica pública se comparte entre workspaces por coordenadas y altitud, respetando el límite del proveedor, mientras que los resultados de modelos y la climatología NASA permanecen aislados por tenant.
 
-El rendimiento municipal solo se publica cuando la cohorte SIAP está completa y supera validación temporal y controles de consistencia. El CSV agrícola municipal 2025 aún debe descargarse, verificarse con el diccionario oficial e importarse con un rol de importación separado. La documentación de investigación, fuentes, API y límites está en `docs/predictive-agro-intelligence.md`.
+El rendimiento municipal se evalúa mediante Ridge climático, Ridge con rendimiento antecedente, Random Forest poco profundo y KNN con ventanas temporales expansivas y un bloque cronológico final separado. Si no supera a la mediana móvil por los gates establecidos, no publica una cifra. Toda salida de rendimiento está marcada BETA; no equivale a predicción parcelaria. La comparación de métodos, la estrategia de calibración y las referencias científicas están en `docs/predictive-model-governance.md` y `docs/predictive-agro-intelligence.md`. SIAP agrícola municipal 2003–2025 y pecuario 2006–2025 se descargan con sus diccionarios e hashes; el import real requiere revisión humana del diccionario y un dry-run sin errores.
 
 ## Integración NODALTRA Accountant
 
@@ -241,4 +241,13 @@ Consulta [`docs/prelaunch-readiness.md`](docs/prelaunch-readiness.md) para los g
 
 ## Instalador automático de staging
 
-El aprovisionamiento inicial de NODALTRA Agro en Supabase + Cloudflare se ejecuta con un solo comando de PowerShell. El instalador crea la conexión Hyperdrive dedicada, despliega el Worker de staging y valida el health check sin pedirte que ejecutes SQL manualmente. Consulta [la guía del instalador](docs/one-click-staging-installer.md).
+El aprovisionamiento inicial y el avance hacia el primer piloto se automatizan desde Windows con `scripts/continue-nodaltra-agro.ps1`. El orquestador ejecuta auditoría, tests, build, descarga el histórico SIAP agrícola (y pecuario opcional), prepara los mapeos, realiza dry-run, solicita confirmación explícita de importación, crea Hyperdrive exclusivo, despliega el Worker de staging y verifica el health check. Reutiliza el PAT de Supabase existente; no genera credenciales ni guarda datos de clientes en Git. Consulta [la guía del instalador](docs/one-click-staging-installer.md), el [playbook del primer cliente](docs/first-customer-pilot-playbook.md) y la [preparación de lanzamiento](docs/prelaunch-readiness.md).
+
+Ejemplo de ejecución desde una copia limpia:
+```powershell
+git clone --depth 1 --branch feat/one-click-staging-installer https://github.com/mejoaandres82-ui/nodaltra-economic-acquisition-os.git "$HOME\nodaltra-agro-staging-installer"
+Set-Location "$HOME\nodaltra-agro-staging-installer"
+.\scripts\continue-nodaltra-agro.ps1
+```
+
+Para incorporar también la estadística municipal pecuaria: `.scripts\continue-nodaltra-agro.ps1 -IncludeLivestockData`. Para crear el primer workspace con datos reales de un cliente: añade `-BootstrapOwner` después de tener su autorización y sus datos. El bootstrap es de un solo uso.
