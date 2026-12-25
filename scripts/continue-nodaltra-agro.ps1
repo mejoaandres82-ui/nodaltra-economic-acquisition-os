@@ -525,6 +525,43 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   $verifiedBoundary = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "PATCH" -Path ("/api/v1/predictive/field-boundaries/" + $boundaryId + "/review") -Body $reviewBody
   if ($verifiedBoundary.boundary.review_status -ne "verified") { throw "La API no confirmó la verificación del polígono." }
   Write-Host "Polígono verificado por el propietario. El satélite puede procesarse en modo dry-run." -ForegroundColor Green
+  $soilCsvPath = Join-Path $RepoRoot "data/pilot-intake/soil-profile.csv"
+  if (Test-Path $soilCsvPath) {
+    $soilRows = @(Import-Csv -LiteralPath $soilCsvPath)
+    foreach ($soilRow in $soilRows) {
+      if ([string]::IsNullOrWhiteSpace($soilRow.sample_code)) { continue }
+      $soilBody = @{
+        boundaryId = $boundaryId
+        sampleCode = $soilRow.sample_code
+        sampledAt = $soilRow.sampled_at
+        layerTopCm = Convert-UserNumber $soilRow.layer_top_cm "layer_top_cm" -Required
+        layerBottomCm = Convert-UserNumber $soilRow.layer_bottom_cm "layer_bottom_cm" -Required
+        samplingMethod = $soilRow.sampling_method
+        sourceClass = $soilRow.source_class
+      }
+      foreach ($field in @("texture_class","evidence_url")) {
+        if (-not [string]::IsNullOrWhiteSpace($soilRow.$field)) {
+          $key = if ($field -eq "texture_class") { "textureClass" } else { "evidenceUrl" }
+          $soilBody[$key] = $soilRow.$field
+        }
+      }
+      $soilFields = @{
+        sand_pct = "sandPct"; silt_pct = "siltPct"; clay_pct = "clayPct"
+        bulk_density_g_cm3 = "bulkDensityGcm3"; field_capacity_v_v = "fieldCapacityVv"
+        wilting_point_v_v = "wiltingPointVv"
+        saturated_hydraulic_conductivity_mm_day = "saturatedHydraulicConductivityMmDay"
+        organic_matter_pct = "organicMatterPct"; salinity_ec_ds_m = "salinityEcDsM"
+      }
+      foreach ($sourceField in $soilFields.Keys) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$soilRow.$sourceField)) {
+          $soilBody[$soilFields[$sourceField]] = Convert-UserNumber $soilRow.$sourceField $sourceField -Required
+        }
+      }
+      $soilResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/predictive/soil-profiles" -Body $soilBody
+      Write-Host ("Suelo guardado: " + $soilResult.soilProfile.sample_code + " · " + $soilResult.soilProfile.layer_top_cm + "–" + $soilResult.soilProfile.layer_bottom_cm + " cm") -ForegroundColor Green
+    }
+  }
+
 
   if ($RunSentinel2) {
     Invoke-Sentinel2ParcelProcessing -TenantId ([string]$BootstrapResult.Tenant.id) -SeasonId $seasonId
@@ -575,12 +612,13 @@ function Invoke-Sentinel2ParcelProcessing([string]$TenantId,[string]$SeasonId) {
   Write-Host "Observaciones Sentinel-2 guardadas de manera idempotente. Son señales espectrales, no pronósticos de rendimiento." -ForegroundColor Green
 }
 
-function Invoke-BetaAssessment($Session, [string]$WorkerUrl) {
+function Invoke-BetaAssessment($Session, [string]$WorkerUrl, [string]$FieldSeasonId = "", [string]$ExpectedCrop = "") {
   Write-Step "Evaluación predictiva beta con datos SIAP importados"
   $municipality = Read-Host "Municipio de Querétaro para la evaluación beta (debe coincidir con el predio o zona)"
   $encoded = [Uri]::EscapeDataString($municipality)
   $catalog = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/predictive/crop-catalog?municipality=$encoded" -Method Get -WebSession $Session
   $cohorts = @($catalog.cohorts)
+  if ($ExpectedCrop) { $cohorts = @($cohorts | Where-Object { [string]$_.crop -eq $ExpectedCrop }) }
   if ($cohorts.Count -eq 0) {
     Write-Warning "No hay cohortes SIAP compatibles. No se generará una estimación de rendimiento."
     return
@@ -603,7 +641,9 @@ function Invoke-BetaAssessment($Session, [string]$WorkerUrl) {
     variety = $cohort.variety
     cropCycle = $cohort.crop_cycle
     waterModality = $cohort.water_modality
-  } | ConvertTo-Json -Compress
+  }
+  if ($FieldSeasonId) { $payload.fieldSeasonId = $FieldSeasonId }
+  $payload = $payload | ConvertTo-Json -Compress
   $assessment = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/predictive/assess" -Method Post -ContentType "application/json" -Headers @{ Origin = $WorkerUrl } -Body $payload -WebSession $Session
   $yield = $assessment.model.yieldModel.result
   Write-Host ("Estado del modelo: " + $yield.status + " | releaseState: " + $yield.releaseState)
@@ -624,6 +664,8 @@ try {
   $nodeVersion = [version]((& node -p "process.versions.node").Trim())
   if ($nodeVersion.Major -lt 22) { throw "Node.js 22+ es obligatorio. Detectado: $nodeVersion" }
   if ($SiapFromYear -gt $SiapToYear) { throw "SiapFromYear no puede superar SiapToYear." }
+  if ($CreatePilotFieldSeason -and -not $BootstrapOwner) { throw "-CreatePilotFieldSeason requiere -BootstrapOwner para abrir un workspace autorizado." }
+  if ($ProcessSentinel2 -and -not $CreatePilotFieldSeason) { throw "-ProcessSentinel2 requiere -CreatePilotFieldSeason en esta ejecución." }
 
   $branch = (& git branch --show-current).Trim()
   if ($branch -ne "feat/one-click-staging-installer") {
@@ -827,7 +869,13 @@ try {
   if ($BootstrapOwner) {
     if (-not $workerUrl) { $workerUrl = (Read-Host "URL HTTPS del Worker staging (workers.dev)").TrimEnd("/") }
     $bootstrapResult = Invoke-FirstWorkspaceBootstrap -WorkerUrl $workerUrl
-    if (-not $SkipSiapImport) {
+    if ($CreatePilotFieldSeason) {
+      $pilot = Invoke-CreatePilotFieldSeason -BootstrapResult $bootstrapResult -WorkerUrl $workerUrl -RunSentinel2:$ProcessSentinel2
+      if (-not $SkipSiapImport) {
+        Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl -FieldSeasonId $pilot.SeasonId -ExpectedCrop $pilot.Crop
+      }
+      Write-Host ("Piloto creado: Producer " + $pilot.ProducerId + " · Site " + $pilot.SiteId + " · Season " + $pilot.SeasonId + " · Lot " + $pilot.LotId + " · Boundary " + $pilot.BoundaryId) -ForegroundColor Green
+    } elseif (-not $SkipSiapImport) {
       Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl
     }
   } else {
