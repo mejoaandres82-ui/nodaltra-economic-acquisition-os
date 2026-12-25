@@ -39,16 +39,11 @@ Al crear el token, cópialo una vez. PowerShell lo recibirá mediante entrada oc
 
 ### 2. Cloudflare — no crear API token manual
 
-El instalador ejecuta \`wrangler login --device\` y abre una ventana del navegador. Confirma la autorización de Wrangler para tu cuenta.
+El instalador ejecuta `wrangler login --device --browser=false`, imprime una URL de verificación y un código, y espera la aprobación. Abre esa URL manualmente en **Opera**, inicia sesión en la cuenta de Cloudflare que contiene el proyecto y autoriza Wrangler. No se abre Edge ni se requiere un callback en localhost.
 
-Solicita únicamente estos scopes OAuth:
+**Importante sobre permisos:** el flujo OAuth de Wrangler usa los permisos que ya tiene tu usuario en Cloudflare; no concede permisos granulares limitados a un Worker o a un recurso. Para esta instalación, tu usuario debe poder consultar/crear Hyperdrive (**Hyperdrive Write**) y crear el Worker nuevo (**Workers Admin** a nivel del producto Workers). Si prefieres una identidad de automatización de mínimo privilegio, la alternativa es un API token de Cloudflare propiedad de la cuenta con sólo esos permisos; este instalador no lo crea ni te lo pide.
 
-- \`query-cache.read\` — consultar Hyperdrive existente.
-- \`query-cache.write\` — crear o actualizar Hyperdrive.
-- \`workers-scripts.edit\` — desplegar Worker y administrar sus secretos.
-
-El código obtiene la credencial OAuth desde el almacén local de Wrangler y la mantiene en memoria para llamar a Cloudflare. No solicita ni imprime un API token. Wrangler guarda la sesión mediante el almacén de credenciales de Windows cuando está disponible.
-
+La credencial OAuth se obtiene del almacén local de Wrangler y se mantiene en memoria para las llamadas a Cloudflare. No se solicita ni se imprime un API token de Cloudflare. Se utiliza Wrangler `4.119.0` fijado en el instalador; esa versión incorpora el flujo de autorización por dispositivo.
 Documentación oficial:
 - Login OAuth de Wrangler: https://developers.cloudflare.com/workers/wrangler/commands/general/
 - Crear Hyperdrive con la API/CLI: https://developers.cloudflare.com/hyperdrive/get-started/
@@ -75,9 +70,9 @@ Documentación oficial:
    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-nodaltra-staging.ps1
    \`\`\`
 
-4. Se abrirá la pantalla de Supabase. Crea el token con la tabla anterior.
+4. PowerShell pedirá el PAT de Supabase existente mediante entrada oculta. Pégalo y presiona Enter. **No se abre el Dashboard de Supabase y no debes generar otro token.**
 5. Regresa a PowerShell y pégalo cuando aparezca \`Pega aquí el token Supabase\`. No verás caracteres mientras escribes: es intencional. Presiona Enter.
-6. Si Wrangler no está autorizado, se abrirá Cloudflare con un código de dispositivo. Pulsa **Approve / Authorize**. No copies ningún API token.
+6. Si Wrangler no está autorizado, PowerShell imprimirá una URL y un código. Abre la URL manualmente en **Opera**, introduce el código y pulsa **Approve / Authorize**. PowerShell continuará automáticamente cuando apruebes. No copies ni generes un API token.
 7. El instalador continúa sin más configuración manual y, al terminar, muestra la URL y el secreto de bootstrap. Guarda ese secreto en tu gestor de contraseñas.
 
 Si no tienes Node.js 22+, instálalo desde https://nodejs.org/ y vuelve al paso 1. No se necesita Docker para ejecutar el instalador.
