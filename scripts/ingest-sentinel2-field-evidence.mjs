@@ -2,6 +2,7 @@
 import { fromUrl } from "geotiff";
 import proj4 from "proj4";
 import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -11,8 +12,6 @@ import { validateFieldGeometry } from "../src/agri/predictive/field-evidence-htt
 
 const STAC="https://planetarycomputer.microsoft.com/api/stac/v1";
 const SAS="https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-2-l2a";
-const SUPABASE="https://api.supabase.com/v1";
-const PROJECT_DEFAULT="xsiwxnjrfnnlujgfctsn";
 const MAX_SCENES_HARD_LIMIT=40;
 const MAX_WINDOW_PIXELS=1000000;
 const PROJECTED_CRS="EPSG:32614";
@@ -29,16 +28,6 @@ function parseArgs(argv){
   }
   return args;
 }
-function sqlString(value){return "'"+String(value).replaceAll("'","''")+"'";}
-function rows(payload){
-  if(Array.isArray(payload))return payload;
-  for(const key of ["result","data","rows","results"]){
-    if(Array.isArray(payload?.[key]))return payload[key];
-    if(Array.isArray(payload?.[key]?.rows))return payload[key].rows;
-  }
-  return [];
-}
-function isUuid(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||""));}
 function validDate(value){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return false;
   const date=new Date(value+"T00:00:00Z");
@@ -68,17 +57,7 @@ async function fetchJson(url,{method="GET",body,headers={},retries=3,timeoutMs=9
   }
   throw lastError||new Error("HTTP request failed.");
 }
-async function databaseQuery(projectRef,token,sql,{readOnly=false}={}){
-  const payload=await fetchJson(SUPABASE+"/projects/"+encodeURIComponent(projectRef)+"/database/query",{
-    method:"POST",headers:{Authorization:"Bearer "+token},body:{query:sql,...(readOnly?{read_only:true}:{})}
-  });
-  if(payload?.success===false){
-    const message=(payload.errors||[]).map(item=>item.message||item.code).join("; ")||payload.message||"Supabase query failed.";
-    throw new Error("Supabase Database API: "+message);
-  }
-  return rows(payload);
-}
-export function projectCoordinate([longitude,latitude]){
+function projectCoordinate([longitude,latitude]){
   if(longitude < -102 || longitude >= -96 || latitude < 0 || latitude > 50){
     throw new Error("This processor currently accepts Querétaro field boundaries in UTM zone 14N only (longitude -102 to -96, northern hemisphere).");
   }
@@ -316,37 +295,30 @@ async function getCollectionToken(){
   if(expiry&&new Date(expiry).getTime()<=Date.now()+60000)throw new Error("Planetary Computer SAS token expires too soon.");
   return payload.token;
 }
-export async function runSentinel2Ingestion(){
-  const args=parseArgs(process.argv.slice(2));
-  const projectRef=String(args["project-ref"]||process.env.NODALTRA_SUPABASE_PROJECT_REF||PROJECT_DEFAULT);
-  const tenantId=String(args["tenant-id"]||process.env.NODALTRA_TENANT_ID||"");
-  const seasonId=String(args["season-id"]||process.env.NODALTRA_FIELD_SEASON_ID||"");
-  const token=String(process.env.SUPABASE_ACCESS_TOKEN||"").trim().replace(/^Bearer\s+/i,"");
+export async function runSentinel2Ingestion(argv=process.argv.slice(2)){
+  const args=parseArgs(argv);
+  const boundaryFile=String(args["boundary-file"]||"");
+  const outputPath=String(args.output||"");
   const maxItems=Math.max(1,Math.min(MAX_SCENES_HARD_LIMIT,Number(args["max-items"]||20)));
   const maxCloudPct=Math.max(0,Math.min(100,Number(args["max-cloud-pct"]||30)));
   const minValidPixelPct=Math.max(0,Math.min(100,Number(args["min-valid-pixel-pct"]||50)));
-  const write=args.write===true;
-  if(!/^[a-z0-9]{20}$/.test(projectRef))throw new Error("Invalid Supabase project ref.");
-  if(!isUuid(tenantId)||!isUuid(seasonId))throw new Error("Supply --tenant-id and --season-id UUIDs or their NODALTRA_* environment variables.");
-  if(!token)throw new Error("SUPABASE_ACCESS_TOKEN is required. Reuse the existing scoped PAT; it is never read from command arguments.");
-  const [fromOverride,toOverride]=[args.from||null,args.to||null];
+  if(!boundaryFile)throw new Error("--boundary-file is required. Supply an authenticated tenant export containing a verified boundary and field season.");
+  if(!outputPath)throw new Error("--output is required. The processor writes a local JSON result package and never writes to the database.");
+  const parcelPackage=JSON.parse(await readFile(resolve(boundaryFile),"utf8"));
+  const selected=parcelPackage.boundary;
+  const season=parcelPackage.fieldSeason;
+  if(!selected||!season)throw new Error("Boundary file must contain both boundary and fieldSeason records.");
+  if(selected.review_status!=="verified")throw new Error("No verified field boundary exists. Verify the geometry in the authenticated NODALTRA workspace first.");
+  if(String(selected.season_id||selected.seasonId)!==String(season.id))throw new Error("Boundary and field season IDs do not match.");
+  const checked=validateFieldGeometry(selected.geometry_geojson);
+  if(!checked.valid)throw new Error("Boundary geometry failed validation: "+checked.error);
+  if(checked.hash!==selected.boundary_sha256)throw new Error("Boundary SHA-256 does not match the canonical GeoJSON.");
+  const fromOverride=args.from||null,toOverride=args.to||null;
   if(fromOverride&&!validDate(fromOverride))throw new Error("--from must be YYYY-MM-DD.");
   if(toOverride&&!validDate(toOverride))throw new Error("--to must be YYYY-MM-DD.");
-
-  const selected=rows(await databaseQuery(projectRef,token,
-    "SELECT b.id AS boundary_id,b.geometry_geojson,b.boundary_area_ha,b.boundary_sha256,b.review_status,"+
-    "fs.id AS season_id,fs.crop,fs.variety,fs.cycle,fs.planted_at,fs.expected_harvest_start,fs.expected_harvest_end "+
-    "FROM nodaltra_field_boundaries b JOIN field_seasons fs ON fs.id=b.season_id AND fs.tenant_id=b.tenant_id "+
-    "WHERE b.tenant_id="+sqlString(tenantId)+" AND b.season_id="+sqlString(seasonId)+" AND b.review_status='verified' "+
-    "ORDER BY b.reviewed_at DESC LIMIT 1",{readOnly:true}
-  ))[0];
-  if(!selected)throw new Error("No verified field boundary exists for this tenant/season. Submit a real boundary and approve it before Sentinel-2 processing.");
-  const checked=validateFieldGeometry(selected.geometry_geojson);
-  if(!checked.valid)throw new Error("Stored parcel geometry failed validation: "+checked.error);
-  if(checked.hash!==selected.boundary_sha256)throw new Error("Stored boundary SHA-256 does not match the canonical GeoJSON. Reconcile the boundary before imagery processing.");
-  const fromDate=fromOverride||selected.planted_at||selected.expected_harvest_start;
+  const fromDate=fromOverride||season.planted_at||season.expected_harvest_start;
   const today=canonicalDate(new Date());
-  const toDate=toOverride||selected.expected_harvest_end||today;
+  const toDate=toOverride||season.expected_harvest_end||today;
   if(!fromDate||!validDate(String(fromDate).slice(0,10)))throw new Error("The field season needs a verified planting/start date before satellite analysis.");
   const boundedTo=canonicalDate(new Date(toDate)>new Date(today)?today:toDate);
   const normalizedFrom=String(fromDate).slice(0,10);
@@ -366,33 +338,11 @@ export async function runSentinel2Ingestion(){
     }
   }
   const successful=results.filter(result=>result.status==="processed");
-  let inserted=0;
-  if(write){
-    if(!successful.length)throw new Error("No valid Sentinel-2 observations passed the coverage/data-quality gates; no rows written.");
-    for(const result of successful){
-      const observation=result.observation;
-      const sql=
-        "INSERT INTO nodaltra_satellite_observations(tenant_id,boundary_id,season_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,index_definitions,source_metadata) "+
-        "VALUES("+[
-          sqlString(tenantId),sqlString(selected.boundary_id),sqlString(selected.season_id),sqlString(observation.providerCode),
-          sqlString(observation.providerItemId),sqlString(observation.acquiredAt),observation.cloudCoverPct===null?"NULL":String(observation.cloudCoverPct),
-          String(observation.validPixelPct),String(observation.pixelSizeM),
-          observation.ndviMean===null?"NULL":String(observation.ndviMean),observation.ndviMedian===null?"NULL":String(observation.ndviMedian),
-          observation.eviMean===null?"NULL":String(observation.eviMean),observation.ndreMean===null?"NULL":String(observation.ndreMean),
-          observation.ndwiMean===null?"NULL":String(observation.ndwiMean),sqlString(observation.sourceUri),sqlString(observation.processingVersion),
-          sqlString(JSON.stringify(observation.indexDefinitions))+"::jsonb",sqlString(JSON.stringify(observation.sourceMetadata))+"::jsonb"
-        ].join(",")+") ON CONFLICT(tenant_id,boundary_id,provider_code,provider_item_id,processing_version) DO NOTHING RETURNING id";
-      const saved=rows(await databaseQuery(projectRef,token,sql));
-      if(saved.length)inserted++;
-    }
-  }
-  process.stdout.write(JSON.stringify({
-    status:write?"completed":"dry_run",
-    databaseWrites:write,
-    projectRef,
-    tenantId,
-    fieldSeasonId:seasonId,
-    boundaryId:selected.boundary_id,
+  const output={
+    status:"dry_run",
+    databaseWrites:false,
+    boundaryId:selected.id,
+    seasonId:season.id,
     boundaryAreaHectares:Number(selected.boundary_area_ha),
     boundarySha256:selected.boundary_sha256,
     dateWindow:{from:normalizedFrom,to:boundedTo},
@@ -404,7 +354,7 @@ export async function runSentinel2Ingestion(){
     minimumParcelValidPixelPct:minValidPixelPct,
     scenesReturned:items.length,
     scenesProcessed:successful.length,
-    rowsInserted:inserted,
+    observations:successful.map(result=>result.observation),
     results:results.map(result=>({
       status:result.status,itemId:result.itemId,cloudCoverPct:result.observation?.cloudCoverPct??result.cloudCoverPct??null,
       validPixelPct:result.observation?.validPixelPct??result.validPixelPct??null,
@@ -412,9 +362,14 @@ export async function runSentinel2Ingestion(){
       ndreMean:result.observation?.ndreMean??null,ndwiMean:result.observation?.ndwiMean??null,
       error:result.error??null
     })),
-    notice:"Only derived parcel statistics and metadata are stored. Raw imagery is read from public COG assets and is not copied to R2 or PostgreSQL. Satellite indices are not yield estimates or agronomic prescriptions."
-  },null,2)+"\n");
+    notice:"Only a local result package is written. Raw imagery is read from public COG assets and is not copied to R2 or PostgreSQL. No database access token is used. Satellite indices are not yield estimates or agronomic prescriptions."
+  };
+  await writeFile(resolve(outputPath),JSON.stringify(output,null,2)+"\n",{encoding:"utf8",mode:0o600});
+  const summary={...output,observations:undefined,outputPath:resolve(outputPath),observationCount:output.observations.length};
+  process.stdout.write(JSON.stringify(summary,null,2)+"\n");
+  return output;
 }
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   runSentinel2Ingestion().catch(error=>{
     process.stderr.write("Sentinel-2 processing failed: "+String(error.message||error).replace(/Bearer\s+\S+/gi,"Bearer [REDACTED]")+"\n");
