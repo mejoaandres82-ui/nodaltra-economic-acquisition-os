@@ -90,6 +90,7 @@ test("Livestock weight and feed APIs do not represent data capture as a calibrat
   const client={query:async(sql,params)=>{
     if(sql.includes("INSERT INTO nodaltra_livestock_weight_observations"))return {rows:[{id:"weight-1",weight_kg:420}]};
     if(sql.includes("INSERT INTO nodaltra_livestock_feed_events"))return {rows:[{id:"feed-1",dry_matter_kg:8.8}]};
+    if(sql.includes("INSERT INTO nodaltra_livestock_census_observations"))return {rows:[{id:"census-1",head_count:20}]};
     throw new Error("Unexpected query");
   }};
   await handleLivestockEvidenceApi({
