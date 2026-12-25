@@ -123,3 +123,11 @@ El flujo agrícola crea productor, sitio, temporada y lote; pide un GeoJSON real
 
 El flujo pecuario crea productor, rancho y lote con cabezas verificadas; registra censo físico inicial, peso promedio sólo si hay una medición real y consumo de alimento sólo si hay un dato real. No calcula crecimiento ni conversión alimenticia (FCR) en este alta inicial. Sus endpoints devuelven `recorded_not_model_calibrated`.
 
+### Cosecha medida y oferta B2B
+
+Durante el alta agrícola, el script solicita evidencia HTTPS del productor y sólo lo marca como `verified` cuando el owner revisa el documento y confirma `VERIFICAR-PRODUCTOR`. Si ya existe una cosecha física medida, el operador puede registrar kg brutos, comercializables, rechazados y perdidos con evidencia; el flujo bloquea el registro si la suma no cuadra con el bruto. El sistema actualiza el inventario mediante `POST /api/v1/harvest-events` y después permite crear una oferta interna únicamente hasta la cantidad comercializable disponible.
+
+La oferta no aparece en el marketplace hasta escribir `PUBLICAR-OFERTA-B2B`. La API exige productor verificado, lote en estado `harvested`/ `ready`/ `stored`, y cantidad disponible no reservada. No se publica precio/cantidad sin confirmación del productor.
+
+Para un lote pecuario, el inventario sólo puede pasar de `in_production` a `ready` si el operador confirma `CONFIRMAR-LOTE-LISTO` después de revisar estado físico, sanitario y documental. El conteo inicial por sí solo no publica una oferta.
+
