@@ -123,26 +123,94 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
     return send(res,201,{soilProfile:inserted.rows[0],notice:"Soil values are provenance-bearing observations; a public soil-grid estimate must not be displayed as a laboratory measurement."}),true;
   }
 
+
+  if(method==="POST"&&path==="/api/v1/predictive/satellite-observations"){
+    if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
+    const input=await readBody(req);
+    const boundaryId=String(input.boundaryId||"");
+    const seasonId=String(input.seasonId||"");
+    if(!UUID.test(boundaryId)||!UUID.test(seasonId))return fail(send,res,400,"Valid boundaryId and seasonId UUIDs are required."),true;
+    if(!Array.isArray(input.observations)||input.observations.length<1||input.observations.length>50){
+      return fail(send,res,400,"observations must contain between 1 and 50 satellite scenes."),true;
+    }
+    const boundary=await client.query(
+      "SELECT b.id,b.season_id FROM nodaltra_field_boundaries b JOIN field_seasons s ON s.id=b.season_id AND s.tenant_id=b.tenant_id "+
+      "WHERE b.id=$1 AND b.season_id=$2 AND b.tenant_id=$3 AND b.review_status='verified'",
+      [boundaryId,seasonId,identity.tenantId]
+    );
+    if(!boundary.rows[0])return fail(send,res,409,"Satellite observations require a verified boundary and season in this workspace."),true;
+    const seen=new Set();
+    let inserted=0,duplicates=0;
+    for(const observation of input.observations){
+      if(!observation||typeof observation!=="object"||Array.isArray(observation)){
+        return fail(send,res,400,"Each satellite observation must be an object."),true;
+      }
+      if(observation.providerCode!=="sentinel_2_l2a"||!text(observation.providerItemId,200)){
+        return fail(send,res,400,"Only Sentinel-2 L2A product IDs are accepted."),true;
+      }
+      const key=String(observation.providerItemId);
+      if(seen.has(key))return fail(send,res,400,"Duplicate Sentinel-2 product ID in one request."),true;
+      seen.add(key);
+      const acquiredAt=Date.parse(String(observation.acquiredAt||""));
+      if(!Number.isFinite(acquiredAt))return fail(send,res,400,"acquiredAt must be a valid ISO timestamp."),true;
+      if(!bounded(observation.cloudCoverPct,0,30)||!bounded(observation.validPixelPct,50,100)){
+        return fail(send,res,400,"Scene quality gates require cloud cover ≤30% and parcel-valid pixels ≥50%."),true;
+      }
+      if(!bounded(observation.pixelSizeM,1,100)){
+        return fail(send,res,400,"pixelSizeM must be between 1 and 100 metres."),true;
+      }
+      for(const field of ["ndviMean","ndviMedian","eviMean","ndreMean","ndwiMean"]){
+        if(observation[field]!==null&&observation[field]!==undefined&&!bounded(observation[field],-1,1)){
+          return fail(send,res,400,field+" must be between -1 and 1."),true;
+        }
+      }
+      if(!/^https:\/\/planetarycomputer\.microsoft\.com\//i.test(String(observation.sourceUri||""))){
+        return fail(send,res,400,"sourceUri must point to the Microsoft Planetary Computer STAC item."),true;
+      }
+      if(!/^nodaltra-sentinel2-l2a-index-v\d+\.\d+\.\d+$/.test(String(observation.processingVersion||""))){
+        return fail(send,res,400,"Unsupported Sentinel-2 processing version."),true;
+      }
+      if(!observation.indexDefinitions||typeof observation.indexDefinitions!=="object"||
+         !observation.sourceMetadata||typeof observation.sourceMetadata!=="object"){
+        return fail(send,res,400,"Index definitions and source metadata are required for auditability."),true;
+      }
+      const result=await client.query(
+        "INSERT INTO nodaltra_satellite_observations(tenant_id,boundary_id,season_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,index_definitions,source_metadata) "+
+        "VALUES($1,$2,$3,'sentinel_2_l2a',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb) "+
+        "ON CONFLICT(tenant_id,boundary_id,provider_code,provider_item_id,processing_version) DO NOTHING RETURNING id",
+        [identity.tenantId,boundaryId,seasonId,key,new Date(acquiredAt).toISOString(),Number(observation.cloudCoverPct),
+          Number(observation.validPixelPct),Number(observation.pixelSizeM),
+          optionalNumber(observation.ndviMean),optionalNumber(observation.ndviMedian),optionalNumber(observation.eviMean),
+          optionalNumber(observation.ndreMean),optionalNumber(observation.ndwiMean),
+          observation.sourceUri,observation.processingVersion,
+          JSON.stringify(observation.indexDefinitions),JSON.stringify(observation.sourceMetadata)]
+      );
+      if(result.rows[0])inserted++;else duplicates++;
+    }
+    return send(res,201,{boundaryId,seasonId,inserted,duplicates,status:"stored_under_authenticated_tenant",modelReadiness:"satellite_evidence_only_not_yield_calibrated"}),true;
+  }
+
   if(method==="GET"&&path==="/api/v1/predictive/field-evidence"){
     const seasonId=String(url?.searchParams?.get("seasonId")||"");
     if(!UUID.test(seasonId))return fail(send,res,400,"Use /api/v1/predictive/field-evidence?seasonId=<uuid>."),true;
     const season=await client.query(
-      "SELECT id FROM field_seasons WHERE id=$1 AND tenant_id=$2",
+      "SELECT id,crop,variety,cycle,planted_at,expected_harvest_start,expected_harvest_end "+
+      "FROM field_seasons WHERE id=$1 AND tenant_id=$2",
       [seasonId,identity.tenantId]
     );
     if(!season.rows[0])return fail(send,res,404,"Field season not found in this workspace."),true;
     const boundaries=await client.query(
-      "SELECT id,site_id,season_id,boundary_area_ha,boundary_sha256,source_class,review_status,created_at,reviewed_at "+
+      "SELECT id,site_id,season_id,geometry_geojson,boundary_area_ha,boundary_sha256,source_class,review_status,created_at,reviewed_at "+
       "FROM nodaltra_field_boundaries WHERE tenant_id=$1 AND season_id=$2 ORDER BY created_at DESC",
       [identity.tenantId,seasonId]
     );
     const boundaryIds=boundaries.rows.map(row=>row.id);
-    if(!boundaryIds.length)return send(res,200,{boundaries:[],soilProfiles:[],satelliteObservations:[]}),true;
+    if(!boundaryIds.length)return send(res,200,{fieldSeason:season.rows[0],boundaries:[],soilProfiles:[],satelliteObservations:[]}),true;
     const [soil,satellite]=await Promise.all([
       client.query("SELECT id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url FROM nodaltra_field_soil_profiles WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY sampled_at DESC,layer_top_cm",[identity.tenantId,boundaryIds]),
       client.query("SELECT id,boundary_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,created_at FROM nodaltra_satellite_observations WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY acquired_at DESC",[identity.tenantId,boundaryIds])
     ]);
-    return send(res,200,{boundaries:boundaries.rows,soilProfiles:soil.rows,satelliteObservations:satellite.rows,modelReadiness:{
+    return send(res,200,{fieldSeason:season.rows[0],boundaries:boundaries.rows,soilProfiles:soil.rows,satelliteObservations:satellite.rows,modelReadiness:{
       parcelYieldPrediction:"blocked_until_harvest_outcomes_and_temporal_validation",
       satelliteEvidence:"available_only_after_verified_boundary_and_external_ingestion",
       note:"A verified polygon and satellite indices do not by themselves calibrate a yield model."
