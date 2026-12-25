@@ -178,3 +178,10 @@ npm run data:import:siap:history -- --dir data/official/siap-agricola-2003-2025 
 Review each year's SHA-256, header map, exact reference year, numeric parsing, units, complete cohorts and Querétaro municipality coverage. Municipalities missing from an annual file are flagged for review; missing rows do not prove zero production. A varietal cohort is not created unless the source or an explicitly verified mapping actually supplies the variety/species dimension.
 
 Only after the official dictionary has been checked, set `dictionaryVerified: true` and rerun without `--dry-run`. The batch importer commits each annual file independently and stops on a failed or partial year. Re-imports are idempotent at the source/year/row identity level. The model remains fail-closed unless it receives at least 12 distinct annual observations in one homogeneous cohort and passes chronological backtesting.
+
+
+## SIAP pecuario: referencia estadística separada
+
+El portal oficial publica cierres pecuarios municipales 2006–2025 y un diccionario XLSX. El downloader `scripts/download-siap-livestock-history.mjs` guarda archivos originales, hashes y manifiesto en `data/official/siap-pecuario-2006-2025`. El importador de Management API conserva `source_code=SIAP_PECUARIO`, `production_kind=livestock` y las variables de producto que existan; no mezcla esta tabla con la cohorte agrícola de rendimiento.
+
+Las cifras anuales municipales pueden describir volumen, precio, valor e inventario sectorial cuando los campos existan. **No** describen el peso, salud, FCR, reproducción o mortalidad de un hato concreto. Para predecir un lote pecuario se necesita historial medido por productor, lote/animal, fechas, especie/raza, peso inicial y final, dieta/cantidad, agua, eventos veterinarios, movimientos y mortalidad. El motor no emitirá esa predicción hasta tener suficientes lotes históricos y validación prospectiva.
