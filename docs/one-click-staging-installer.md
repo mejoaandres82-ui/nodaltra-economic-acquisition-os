@@ -112,3 +112,14 @@ La ruta completa y los parámetros están en `scripts/continue-nodaltra-agro.ps1
 - `-SkipTests`, `-SkipSiapDownload`, `-SkipSiapImport`, `-SkipDeployment`: omiten etapas explícitamente; no deben usarse para declarar un gate como validado.
 
 El repositorio genera las plantillas de captura en `data/pilot-intake/`; el directorio está excluido de Git para impedir que datos del cliente se suban accidentalmente. La definición del servicio, datos mínimos y criterios de aceptación está en [`first-customer-pilot-playbook.md`](first-customer-pilot-playbook.md). Toda predicción de rendimiento se mantiene BETA según [`predictive-model-governance.md`](predictive-model-governance.md).
+
+### Crear el primer espacio de operación (sólo con autorización del cliente)
+
+- Agrícola: `.scripts\continue-nodaltra-agro.ps1 -BootstrapOwner -CreatePilotFieldSeason`
+- Agrícola + Sentinel-2: `.scripts\continue-nodaltra-agro.ps1 -BootstrapOwner -CreatePilotFieldSeason -ProcessSentinel2`
+- Pecuario: `.scripts\continue-nodaltra-agro.ps1 -BootstrapOwner -CreatePilotLivestockLot`
+
+El flujo agrícola crea productor, sitio, temporada y lote; pide un GeoJSON real EPSG:4326; guarda el límite como `pending`; sólo lo cambia a `verified` cuando el propietario confirma explícitamente `VERIFICAR-POLIGONO`. El Sentinel-2 consulta primero en modo dry-run y exige `IMPORTAR-INDICES-SATELITALES` para escribir índices y metadatos. Los archivos COG se leen desde Microsoft Planetary Computer por ventanas del predio; no se copian a R2 ni se almacenan las imágenes completas.
+
+El flujo pecuario crea productor, rancho y lote con cabezas verificadas; registra censo físico inicial, peso promedio sólo si hay una medición real y consumo de alimento sólo si hay un dato real. No calcula crecimiento ni conversión alimenticia (FCR) en este alta inicial. Sus endpoints devuelven `recorded_not_model_calibrated`.
+
