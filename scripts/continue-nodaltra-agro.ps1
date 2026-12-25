@@ -11,6 +11,7 @@ param(
   [switch]$SkipDeployment,
   [switch]$BootstrapOwner,
   [switch]$CreatePilotFieldSeason,
+  [switch]$CreatePilotLivestockLot,
   [switch]$ProcessSentinel2,
   [switch]$SkipPilotTemplates
 )
@@ -370,7 +371,7 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   if (-not $producerDisplayName) { $producerDisplayName = $producerLegalName }
   $producerType = Read-Host "Tipo de productor: agricultural / livestock / mixed [agricultural]"
   if (-not $producerType) { $producerType = "agricultural" }
-  if ($producerType -notin @("agricultural","livestock","mixed")) { throw "producerType inválido." }
+  if ($producerType -notin @("agricultural","mixed")) { throw "Este flujo crea una temporada agrícola. Para un hato/lote pecuario usa -CreatePilotLivestockLot." }
   $municipality = Read-Host "Municipio real del predio en Querétaro"
   $locality = Read-Host "Localidad (opcional)"
   $producerEmail = Read-Host "Correo de contacto autorizado (opcional)"
@@ -576,6 +577,110 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
     Crop = $crop
   }
 }
+function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
+  Write-Step "Alta guiada de productor pecuario, rancho y lote animal"
+  Write-Host "Se registrarán datos reales. No se calcula FCR ni crecimiento con una sola medición." -ForegroundColor Yellow
+  $legalName = Read-Host "Razón social/nombre legal del productor pecuario"
+  $displayName = Read-Host "Nombre operativo"
+  if (-not $legalName) { throw "El productor necesita nombre legal." }
+  if (-not $displayName) { $displayName = $legalName }
+  $municipality = Read-Host "Municipio del rancho/unidad pecuaria en Querétaro"
+  if (-not $municipality) { throw "El municipio es obligatorio." }
+  $locality = Read-Host "Localidad (opcional)"
+  $email = Read-Host "Correo autorizado de contacto (opcional)"
+  $phone = Read-Host "Teléfono autorizado (opcional)"
+  $producerResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/producers" -Body @{
+    legalName = $legalName; displayName = $displayName; producerType = "livestock"
+    state = "Querétaro"; municipality = $municipality
+    locality = if ($locality) { $locality } else { $null }
+    email = if ($email) { $email } else { $null }
+    phone = if ($phone) { $phone } else { $null }
+    notes = "Alta inicial de piloto pecuario; estado documental pendiente de verificación."
+  }
+  $producerId = [string]$producerResponse.producer.id
+  if (-not $producerId) { throw "No se creó el productor pecuario." }
+
+  $siteName = Read-Host "Nombre del rancho/establo"
+  if (-not $siteName) { throw "El nombre del rancho/establo es obligatorio." }
+  $siteType = Read-Host "Tipo: ranch / barn / apiary [ranch]"
+  if (-not $siteType) { $siteType = "ranch" }
+  if ($siteType -notin @("ranch","barn","apiary")) { throw "Tipo de sitio pecuario inválido." }
+  $latitude = Convert-UserNumber (Read-Host "Latitud GPS real (opcional)") "latitude"
+  $longitude = Convert-UserNumber (Read-Host "Longitud GPS real (opcional)") "longitude"
+  if (($null -eq $latitude) -xor ($null -eq $longitude)) { throw "Captura latitud y longitud juntas o deja ambas vacías." }
+  $elevation = $null
+  $elevationInput = Read-Host "Altitud medida en metros (opcional)"
+  if ($elevationInput) {
+    $value = Convert-UserNumber $elevationInput "elevationM" -Required
+    if ($value -ne [math]::Truncate($value)) { throw "elevationM debe ser entero." }
+    $elevation = [int]$value
+  }
+  $siteResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/production-sites" -Body @{
+    producerId = $producerId; name = $siteName; siteType = $siteType
+    state = "Querétaro"; municipality = $municipality
+    locality = if ($locality) { $locality } else { $null }
+    latitude = $latitude; longitude = $longitude; elevationM = $elevation
+  }
+  $siteId = [string]$siteResponse.site.id
+  if (-not $siteId) { throw "No se creó el sitio pecuario." }
+
+  $species = Read-Host "Especie: bovine / porcine / ovine / caprine / poultry / turkey / bee / other"
+  if ($species -notin @("bovine","porcine","ovine","caprine","poultry","turkey","bee","other")) { throw "Especie no soportada." }
+  $commodity = Read-Host "Nombre comercial de la especie/lote (ej. Bovino)"
+  if (-not $commodity) { throw "commodity es obligatorio." }
+  $breed = Read-Host "Raza o línea genética (opcional)"
+  $batchCode = Read-Host "Código del lote (Enter para generar uno)"
+  if (-not $batchCode) { $batchCode = "LIV-" + (Get-Date -Format "yyyyMMdd-HHmm") }
+  $headCount = Convert-UserNumber (Read-Host "Número REAL de cabezas en conteo físico") "headCount" -Required
+  if ($headCount -le 0 -or $headCount -ne [math]::Truncate($headCount)) { throw "headCount debe ser entero y mayor que cero." }
+  $averageWeight = Convert-UserNumber (Read-Host "Peso promedio real del lote en kg (opcional; sólo si se pesó)") "averageLiveWeightKg"
+  $lotResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/lots" -Body @{
+    producerId = $producerId; siteId = $siteId; lotCode = $batchCode
+    productionKind = "livestock"; commodity = $commodity
+    varietyOrBreed = if ($breed) { $breed } else { $null }
+    unit = "head"; plannedQuantity = $null; actualQuantity = $headCount
+    availableQuantity = $headCount; reservedQuantity = 0
+    notes = "Cantidad basada en el conteo inicial informado; registrar movimientos antes de usar como disponibilidad comercial."
+    species = $species; outputType = "live_animal"; animalCount = [int]$headCount
+    averageLiveWeightKg = $averageWeight
+  }
+  $lotId = [string]$lotResponse.lot.id
+  if (-not $lotId) { throw "No se creó el lote pecuario." }
+  $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/census-observations" -Body @{
+    productionLotId = $lotId; headCount = [int]$headCount
+    sourceClass = "physical_count"; notes = "Conteo físico inicial del piloto."
+  }
+
+  if ($null -ne $averageWeight -and $averageWeight -gt 0) {
+    $method = Read-Host "Método de pesaje: platform_scale / portable_scale / certified_scale / tape_estimate / producer_record"
+    if ($method -notin @("platform_scale","portable_scale","certified_scale","tape_estimate","producer_record")) { throw "Método de pesaje inválido." }
+    $weightSource = if ($method -eq "producer_record") { "producer_report" } else { "measured" }
+    $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/weight-observations" -Body @{
+      productionLotId = $lotId; subjectType = "batch_average"
+      weightKg = $averageWeight; measurementMethod = $method
+      sourceClass = $weightSource; notes = "Peso promedio inicial real del lote."
+    }
+  }
+
+  $feedName = Read-Host "Nombre de alimento realmente consumido (Enter para omitir)"
+  if ($feedName) {
+    $feedQty = Convert-UserNumber (Read-Host "Kg realmente consumidos en el evento/periodo que se documenta") "feedQuantityKg" -Required
+    if ($feedQty -le 0) { throw "La cantidad de alimento debe ser mayor que cero." }
+    $dryMatter = Convert-UserNumber (Read-Host "Materia seca % según análisis/etiqueta (opcional)") "dryMatterPct"
+    $feedSource = Read-Host "Fuente: measured / feed_label / supplier_certificate / producer_report / estimated"
+    if ($feedSource -notin @("measured","feed_label","supplier_certificate","producer_report","estimated")) { throw "Fuente de alimento inválida." }
+    $feedBody = @{
+      productionLotId = $lotId; eventType = "consumed"; feedName = $feedName
+      quantityKg = $feedQty; sourceClass = $feedSource
+      notes = "Evento de consumo; no se usa para FCR hasta contar con ventana y ganancia de peso correspondientes."
+    }
+    if ($null -ne $dryMatter) { $feedBody.dryMatterPct = $dryMatter }
+    $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/feed-events" -Body $feedBody
+  }
+  Write-Host "Lote pecuario creado: $lotId. Pesos, alimento y censo quedan como evidencia; crecimiento/FCR siguen sin calibrar." -ForegroundColor Green
+  return @{ ProducerId=$producerId; SiteId=$siteId; LotId=$lotId; Municipality=$municipality; Species=$species; Crop=$null; SeasonId=$null }
+}
+
 function Invoke-Sentinel2ParcelProcessing([string]$TenantId,[string]$SeasonId) {
   Write-Step "Sentinel-2 L2A — procesamiento por polígono con control de calidad"
   if (-not $env:SUPABASE_ACCESS_TOKEN) {
@@ -664,7 +769,8 @@ try {
   $nodeVersion = [version]((& node -p "process.versions.node").Trim())
   if ($nodeVersion.Major -lt 22) { throw "Node.js 22+ es obligatorio. Detectado: $nodeVersion" }
   if ($SiapFromYear -gt $SiapToYear) { throw "SiapFromYear no puede superar SiapToYear." }
-  if ($CreatePilotFieldSeason -and -not $BootstrapOwner) { throw "-CreatePilotFieldSeason requiere -BootstrapOwner para abrir un workspace autorizado." }
+  if (($CreatePilotFieldSeason -or $CreatePilotLivestockLot) -and -not $BootstrapOwner) { throw "La configuración inicial del piloto requiere -BootstrapOwner." }
+  if ($CreatePilotFieldSeason -and $CreatePilotLivestockLot) { throw "Selecciona flujo agrícola o pecuario, no ambos en el primer alta." }
   if ($ProcessSentinel2 -and -not $CreatePilotFieldSeason) { throw "-ProcessSentinel2 requiere -CreatePilotFieldSeason en esta ejecución." }
 
   $branch = (& git branch --show-current).Trim()
@@ -874,7 +980,10 @@ try {
       if (-not $SkipSiapImport) {
         Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl -FieldSeasonId $pilot.SeasonId -ExpectedCrop $pilot.Crop
       }
-      Write-Host ("Piloto creado: Producer " + $pilot.ProducerId + " · Site " + $pilot.SiteId + " · Season " + $pilot.SeasonId + " · Lot " + $pilot.LotId + " · Boundary " + $pilot.BoundaryId) -ForegroundColor Green
+      Write-Host ("Piloto agrícola creado: Producer " + $pilot.ProducerId + " · Site " + $pilot.SiteId + " · Season " + $pilot.SeasonId + " · Lot " + $pilot.LotId + " · Boundary " + $pilot.BoundaryId) -ForegroundColor Green
+    } elseif ($CreatePilotLivestockLot) {
+      $pilot = Invoke-CreatePilotLivestockLot -BootstrapResult $bootstrapResult -WorkerUrl $workerUrl
+      Write-Host ("Piloto pecuario creado: Producer " + $pilot.ProducerId + " · Site " + $pilot.SiteId + " · Lot " + $pilot.LotId) -ForegroundColor Green
     } elseif (-not $SkipSiapImport) {
       Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl
     }
