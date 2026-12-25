@@ -22,8 +22,8 @@ export function siapLivestockDictionaryUrl(){
 }
 export function validateSiapLivestockCsvBytes(bytes,contentType=""){
   const buffer=Buffer.from(bytes);
-  if(buffer.length<MIN_CSV_BYTES)throw new Error("Official SIAP livestock CSV response is unexpectedly small.");
   if(/text\/html/i.test(contentType))throw new Error("Official SIAP livestock CSV URL returned HTML.");
+  if(buffer.length<MIN_CSV_BYTES)throw new Error("Official SIAP livestock CSV response is unexpectedly small.");
   const text=buffer.toString("utf8").replace(/^\uFEFF/,"");
   if(/^\s*<(?:!doctype|html|head|body)/i.test(text))throw new Error("SIAP livestock response appears to be HTML.");
   const firstLine=text.split(/\r?\n/,1)[0]||"";
