@@ -371,6 +371,23 @@ async function provision() {
       throw new Error("Health respondió correctamente, pero una pantalla falló (Agro " + agro.status + ", Network " + network.status + ").");
     }
 
+    const stateDirectory = path.join(root, "data", "official");
+    await mkdir(stateDirectory, { recursive: true });
+    await writeFile(
+      path.join(stateDirectory, "nodaltra-staging-runtime.json"),
+      JSON.stringify({
+        environment: "staging",
+        projectRef: CFG.project,
+        workerName: CFG.worker,
+        workerUrl,
+        hyperdriveName: CFG.hyperdrive,
+        hyperdriveId,
+        deployedAt: new Date().toISOString(),
+        health: { databaseConnected: true, saasConfigured: true, agroHttp: agro.status, networkHttp: network.status }
+      }, null, 2) + "\\n",
+      { mode: 0o600 }
+    );
+
     console.log("\n✅ STAGING DESPLEGADO Y VERIFICADO");
     console.log("URL: " + workerUrl);
     console.log("PostgreSQL: conectado | SaaS: configurado | Agro: HTTP 200 | Network OS: HTTP 200");
