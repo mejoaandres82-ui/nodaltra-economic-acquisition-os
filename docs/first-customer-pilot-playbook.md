@@ -38,6 +38,21 @@ Esto es un servicio respaldado por software. El cliente compra coordinación, da
 
 La capa climática regional es contexto; el modelo de rendimiento es BETA y sólo se muestra si supera sus puertas temporales.
 
+## De captura a primera operación comercial
+
+El flujo de incorporación de PowerShell puede crear productor, predio, temporada, lote y polígono. La verificación del productor es independiente de la creación: sólo owner/admin puede marcarlo como verificado después de revisar evidencia original. Un registro de datos no significa que el productor esté autorizado para publicar.
+
+Para crear una primera oferta agrícola:
+
+1. Registrar una cosecha física pesada, con documento/evidencia y balance de masa exacto: bruto = comercializable + rechazado + perdido.
+2. El sistema suma la cantidad comercializable al inventario del lote y registra el evento de trazabilidad.
+3. Sólo un productor verificado puede crear una oferta interna; su cantidad no puede exceder la existencia física disponible no reservada.
+4. La oferta sólo se vuelve visible en la red B2B cuando el operador escribe `PUBLICAR-OFERTA-B2B` después de confirmar cantidad, unidad, precio y ventana.
+
+Para un lote pecuario, el conteo físico y la disponibilidad comercial son campos separados. El usuario sólo puede marcar el lote `ready` con `CONFIRMAR-LOTE-LISTO` después de revisar el estado físico, sanitario y documental; el sistema no infiere disponibilidad por el simple hecho de contar animales.
+
+Una demanda compradora permanece privada hasta que el comprador se ha verificado con evidencia y el operador confirma `PUBLICAR-REQUERIMIENTO`. Publicar una demanda no equivale a una orden ni a una compra comprometida.
+
 ## Datos mínimos que se solicitan en la incorporación
 
 ### Productor y predio
