@@ -7,13 +7,12 @@ const SOURCE_CLASSES=new Set(["measured","verified_external_record","producer_re
 const fail=(send,res,status,message)=>send(res,status,{error:message});
 const finite=value=>value!==null&&value!==undefined&&String(value).trim()!==""&&Number.isFinite(Number(value));
 const bounded=(value,min,max)=>finite(value)&&Number(value)>=min&&Number(value)<=max;
+const optionalNumber=value=>value===undefined||value===null||value===""?null:Number(value);
 const text=(value,max=500)=>String(value??"").trim().slice(0,max)||null;
 
 function canonical(value){
   if(Array.isArray(value))return value.map(canonical);
-  if(value&&typeof value==="object"){
-    return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
-  }
+  if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
   return value;
 }
 export function validateFieldGeometry(geometry,{maxVertices=5000}={}){
@@ -45,10 +44,10 @@ export function validateFieldGeometry(geometry,{maxVertices=5000}={}){
   return {valid:true,vertices,hash,geometry:canonicalGeometry};
 }
 
-export async function handleFieldEvidenceApi({method,path,client,identity,readBody,send,res}){
+export async function handleFieldEvidenceApi({method,path,url,client,identity,readBody,req,send,res}){
   if(method==="POST"&&path==="/api/v1/predictive/field-boundaries"){
     if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     if(!UUID.test(String(input.fieldSeasonId||"")))return fail(send,res,400,"A valid fieldSeasonId is required."),true;
     if(!bounded(input.areaHectares,0.001,1000000))return fail(send,res,400,"areaHectares must be a positive measured value."),true;
     const sourceClass=String(input.sourceClass||"");
@@ -76,7 +75,7 @@ export async function handleFieldEvidenceApi({method,path,client,identity,readBo
   if(method==="PATCH"&&review){
     if(!ADMIN_ROLES.has(identity.role))return fail(send,res,403,"Owner or admin role required to review field boundaries."),true;
     if(!UUID.test(review[1]))return fail(send,res,400,"Invalid boundary ID."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     if(!["verified","rejected","superseded"].includes(input.status))return fail(send,res,400,"Review status must be verified, rejected or superseded."),true;
     if(input.status==="verified"&&input.evidenceConfirmed!==true)return fail(send,res,400,"Confirm the original geospatial evidence before verification."),true;
     const updated=await client.query(
@@ -90,7 +89,7 @@ export async function handleFieldEvidenceApi({method,path,client,identity,readBo
 
   if(method==="POST"&&path==="/api/v1/predictive/soil-profiles"){
     if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     if(!UUID.test(String(input.boundaryId||"")))return fail(send,res,400,"A valid boundaryId is required."),true;
     if(!text(input.sampleCode,100)||!input.sampledAt)return fail(send,res,400,"sampleCode and sampledAt are required."),true;
     if(!bounded(input.layerTopCm,0,500)||!bounded(input.layerBottomCm,0.1,1000)||Number(input.layerBottomCm)<=Number(input.layerTopCm)){
@@ -102,8 +101,9 @@ export async function handleFieldEvidenceApi({method,path,client,identity,readBo
     for(const field of ["sandPct","siltPct","clayPct","organicMatterPct"]){
       if(input[field]!==undefined&&input[field]!==null&&!bounded(input[field],0,100))return fail(send,res,400,field+" must be between 0 and 100."),true;
     }
-    if(input.fieldCapacityVv!==undefined&&input.fieldCapacityVv!==null&&!bounded(input.fieldCapacityVv,0,1))return fail(send,res,400,"fieldCapacityVv must be between 0 and 1."),true;
-    if(input.wiltingPointVv!==undefined&&input.wiltingPointVv!==null&&!bounded(input.wiltingPointVv,0,1))return fail(send,res,400,"wiltingPointVv must be between 0 and 1."),true;
+    for(const [field,min,max] of [["bulkDensityGcm3",0.3,2.5],["fieldCapacityVv",0,1],["wiltingPointVv",0,1],["saturatedHydraulicConductivityMmDay",0,100000],["salinityEcDsM",0,1000]]){
+      if(input[field]!==undefined&&input[field]!==null&&!bounded(input[field],min,max))return fail(send,res,400,field+" is outside its valid range."),true;
+    }
     if(finite(input.fieldCapacityVv)&&finite(input.wiltingPointVv)&&Number(input.fieldCapacityVv)<=Number(input.wiltingPointVv))return fail(send,res,400,"Field capacity must be greater than the wilting point."),true;
     if(["sandPct","siltPct","clayPct"].every(key=>finite(input[key]))&&Math.abs(Number(input.sandPct)+Number(input.siltPct)+Number(input.clayPct)-100)>2){
       return fail(send,res,400,"Sand, silt and clay percentages must sum to 100 ±2."),true;
@@ -113,27 +113,65 @@ export async function handleFieldEvidenceApi({method,path,client,identity,readBo
       "SELECT $1,b.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 "+
       "FROM nodaltra_field_boundaries b WHERE b.id=$2 AND b.tenant_id=$1 AND b.review_status='verified' RETURNING *",
       [identity.tenantId,input.boundaryId,String(input.sampleCode).trim(),input.sampledAt,Number(input.layerTopCm),Number(input.layerBottomCm),text(input.textureClass,100),
-        input.sandPct??null,input.siltPct??null,input.clayPct??null,input.bulkDensityGcm3??null,input.fieldCapacityVv??null,input.wiltingPointVv??null,
-        input.saturatedHydraulicConductivityMmDay??null,input.organicMatterPct??null,input.salinityEcDsM??null,samplingMethod,sourceClass,text(input.evidenceUrl,1500),identity.userId]
+        optionalNumber(input.sandPct),optionalNumber(input.siltPct),optionalNumber(input.clayPct),optionalNumber(input.bulkDensityGcm3),
+        optionalNumber(input.fieldCapacityVv),optionalNumber(input.wiltingPointVv),optionalNumber(input.saturatedHydraulicConductivityMmDay),
+        optionalNumber(input.organicMatterPct),optionalNumber(input.salinityEcDsM),samplingMethod,sourceClass,text(input.evidenceUrl,1500),identity.userId]
     );
     if(!inserted.rows[0])return fail(send,res,409,"Soil profile requires a verified field boundary in this workspace."),true;
     return send(res,201,{soilProfile:inserted.rows[0],notice:"Soil values are provenance-bearing observations; a public soil-grid estimate must not be displayed as a laboratory measurement."}),true;
   }
 
   if(method==="GET"&&path==="/api/v1/predictive/field-evidence"){
-    const seasonId=String(new URLSearchParams(path.includes("?")?"": "").get("seasonId")||"");
-    const requestedSeason=seasonId||null;
-    if(!requestedSeason)return fail(send,res,400,"Use /api/v1/predictive/field-evidence?seasonId=<uuid>."),true;
-    return true;
+    const seasonId=String(url?.searchParams?.get("seasonId")||"");
+    if(!UUID.test(seasonId))return fail(send,res,400,"Use /api/v1/predictive/field-evidence?seasonId=<uuid>."),true;
+    const season=await client.query(
+      "SELECT id FROM field_seasons WHERE id=$1 AND tenant_id=$2",
+      [seasonId,identity.tenantId]
+    );
+    if(!season.rows[0])return fail(send,res,404,"Field season not found in this workspace."),true;
+    const boundaries=await client.query(
+      "SELECT id,site_id,season_id,boundary_area_ha,boundary_sha256,source_class,review_status,created_at,reviewed_at "+
+      "FROM nodaltra_field_boundaries WHERE tenant_id=$1 AND season_id=$2 ORDER BY created_at DESC",
+      [identity.tenantId,seasonId]
+    );
+    const boundaryIds=boundaries.rows.map(row=>row.id);
+    if(!boundaryIds.length)return send(res,200,{boundaries:[],soilProfiles:[],satelliteObservations:[]}),true;
+    const [soil,satellite]=await Promise.all([
+      client.query("SELECT id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url FROM nodaltra_field_soil_profiles WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY sampled_at DESC,layer_top_cm",[identity.tenantId,boundaryIds]),
+      client.query("SELECT id,boundary_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,created_at FROM nodaltra_satellite_observations WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY acquired_at DESC",[identity.tenantId,boundaryIds])
+    ]);
+    return send(res,200,{boundaries:boundaries.rows,soilProfiles:soil.rows,satelliteObservations:satellite.rows,modelReadiness:{
+      parcelYieldPrediction:"blocked_until_harvest_outcomes_and_temporal_validation",
+      satelliteEvidence:"available_only_after_verified_boundary_and_external_ingestion",
+      note:"A verified polygon and satellite indices do not by themselves calibrate a yield model."
+    }}),true;
   }
 
   return false;
 }
 
-export async function handleLivestockEvidenceApi({method,path,client,identity,readBody,send,res}){
+export async function handleLivestockEvidenceApi({method,path,client,identity,readBody,req,send,res}){
+  if(method==="GET"&&path==="/api/v1/livestock/evidence"){
+    const lotId=String(new URLSearchParams(req?.url?.split("?")[1]||"").get("productionLotId")||"");
+    if(!UUID.test(lotId))return fail(send,res,400,"Use /api/v1/livestock/evidence?productionLotId=<uuid>."),true;
+    const lot=await client.query("SELECT id FROM production_lots WHERE id=$1 AND tenant_id=$2 AND production_kind='livestock'",[lotId,identity.tenantId]);
+    if(!lot.rows[0])return fail(send,res,404,"Livestock lot not found in this workspace."),true;
+    const [weights,feed,census]=await Promise.all([
+      client.query("SELECT id,subject_type,animal_id,observed_at,weight_kg,measurement_method,source_class,evidence_url FROM nodaltra_livestock_weight_observations WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY observed_at",[identity.tenantId,lotId]),
+      client.query("SELECT id,occurred_at,event_type,feed_name,feed_batch_number,quantity_kg,dry_matter_pct,dry_matter_kg,crude_protein_pct,metabolizable_energy_mj_kg_dm,total_cost_mxn,source_class FROM nodaltra_livestock_feed_events WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY occurred_at",[identity.tenantId,lotId]),
+      client.query("SELECT id,observed_at,head_count,deaths_since_previous,births_since_previous,entries_since_previous,exits_since_previous,source_class FROM nodaltra_livestock_census_observations WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY observed_at",[identity.tenantId,lotId])
+    ]);
+    return send(res,200,{weightObservations:weights.rows,feedEvents:feed.rows,censusObservations:census.rows,modelReadiness:{
+      weightObservationCount:weights.rowCount,feedEventCount:feed.rowCount,censusObservationCount:census.rowCount,
+      fcrEligibleFeedEvents:feed.rows.filter(row=>row.event_type==="consumed"&&row.dry_matter_kg!==null).length,
+      status:"not_calibrated",
+      note:"These histories support a later lot-level model. No growth, FCR, health or mortality prediction is currently promoted."
+    }}),true;
+  }
+
   if(method==="POST"&&path==="/api/v1/livestock/weight-observations"){
     if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     const lotId=String(input.productionLotId||"");
     const subjectType=String(input.subjectType||"");
     if(!UUID.test(lotId))return fail(send,res,400,"A valid productionLotId is required."),true;
@@ -156,7 +194,7 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
 
   if(method==="POST"&&path==="/api/v1/livestock/feed-events"){
     if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     const lotId=String(input.productionLotId||"");
     if(!UUID.test(lotId))return fail(send,res,400,"A valid productionLotId is required."),true;
     if(!["offered","consumed","returned"].includes(String(input.eventType||"")))return fail(send,res,400,"Unsupported feed eventType."),true;
@@ -164,13 +202,15 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
     if(input.dryMatterPct!==undefined&&input.dryMatterPct!==null&&!bounded(input.dryMatterPct,0,100))return fail(send,res,400,"dryMatterPct must be between 0 and 100."),true;
     if(input.crudeProteinPct!==undefined&&input.crudeProteinPct!==null&&!bounded(input.crudeProteinPct,0,100))return fail(send,res,400,"crudeProteinPct must be between 0 and 100."),true;
     if(input.metabolizableEnergyMjKgDm!==undefined&&input.metabolizableEnergyMjKgDm!==null&&!bounded(input.metabolizableEnergyMjKgDm,0,100))return fail(send,res,400,"metabolizableEnergyMjKgDm must be between 0 and 100."),true;
+    if(input.totalCostMxn!==undefined&&input.totalCostMxn!==null&&!bounded(input.totalCostMxn,0,1000000000))return fail(send,res,400,"totalCostMxn must be a non-negative value."),true;
     if(!SOURCE_CLASSES.has(String(input.sourceClass||"")))return fail(send,res,400,"Unsupported sourceClass."),true;
     const inserted=await client.query(
       "INSERT INTO nodaltra_livestock_feed_events(tenant_id,production_lot_id,occurred_at,event_type,feed_name,feed_batch_number,quantity_kg,dry_matter_pct,crude_protein_pct,metabolizable_energy_mj_kg_dm,total_cost_mxn,source_class,evidence_url,operator_user_id,notes) "+
       "SELECT $1,l.id,COALESCE($3::timestamptz,now()),$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 FROM production_lots l "+
       "WHERE l.id=$2 AND l.tenant_id=$1 AND l.production_kind='livestock' RETURNING *",
       [identity.tenantId,lotId,input.occurredAt||null,input.eventType,input.feedName,input.feedBatchNumber||null,Number(input.quantityKg),
-        input.dryMatterPct??null,input.crudeProteinPct??null,input.metabolizableEnergyMjKgDm??null,input.totalCostMxn??null,input.sourceClass,text(input.evidenceUrl,1500),identity.userId,text(input.notes,2000)]
+        optionalNumber(input.dryMatterPct),optionalNumber(input.crudeProteinPct),optionalNumber(input.metabolizableEnergyMjKgDm),optionalNumber(input.totalCostMxn),
+        input.sourceClass,text(input.evidenceUrl,1500),identity.userId,text(input.notes,2000)]
     );
     if(!inserted.rows[0])return fail(send,res,404,"Livestock lot not found in this workspace."),true;
     return send(res,201,{feedEvent:inserted.rows[0],fcrEligibility:input.eventType==="consumed"&&finite(input.dryMatterPct),status:"recorded_not_model_calibrated"}),true;
@@ -178,7 +218,7 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
 
   if(method==="POST"&&path==="/api/v1/livestock/census-observations"){
     if(!WRITE_ROLES.has(identity.role))return fail(send,res,403,"Insufficient tenant role."),true;
-    const input=await readBody();
+    const input=await readBody(req);
     if(!UUID.test(String(input.productionLotId||"")))return fail(send,res,400,"A valid productionLotId is required."),true;
     for(const field of ["headCount","deathsSincePrevious","birthsSincePrevious","entriesSincePrevious","exitsSincePrevious"]){
       if(input[field]!==undefined&&(!Number.isInteger(Number(input[field]))||Number(input[field])<0))return fail(send,res,400,field+" must be a non-negative integer."),true;
