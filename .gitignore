@@ -9,3 +9,4 @@ data/official/
 dist/
 .wrangler/
 data/pilot-intake/
+package-lock.json
