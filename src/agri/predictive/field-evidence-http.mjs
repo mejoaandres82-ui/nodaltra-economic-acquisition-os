@@ -139,8 +139,7 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
       [boundaryId,seasonId,identity.tenantId]
     );
     if(!boundary.rows[0])return fail(send,res,409,"Satellite observations require a verified boundary and season in this workspace."),true;
-    const seen=new Set();
-    let inserted=0,duplicates=0;
+    const seen=new Set(),validated=[];
     for(const observation of input.observations){
       if(!observation||typeof observation!=="object"||Array.isArray(observation)){
         return fail(send,res,400,"Each satellite observation must be an object."),true;
@@ -170,10 +169,17 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
       if(!/^nodaltra-sentinel2-l2a-index-v\d+\.\d+\.\d+$/.test(String(observation.processingVersion||""))){
         return fail(send,res,400,"Unsupported Sentinel-2 processing version."),true;
       }
-      if(!observation.indexDefinitions||typeof observation.indexDefinitions!=="object"||
-         !observation.sourceMetadata||typeof observation.sourceMetadata!=="object"){
-        return fail(send,res,400,"Index definitions and source metadata are required for auditability."),true;
+      if(!observation.indexDefinitions||typeof observation.indexDefinitions!=="object"||Array.isArray(observation.indexDefinitions)||
+         !observation.sourceMetadata||typeof observation.sourceMetadata!=="object"||Array.isArray(observation.sourceMetadata)){
+        return fail(send,res,400,"Index definitions and source metadata objects are required for auditability."),true;
       }
+      if(observation.sourceMetadata.processingBaseline===undefined||observation.sourceMetadata.projEpsg!==32614){
+        return fail(send,res,400,"Processing baseline and EPSG:32614 source metadata are required."),true;
+      }
+      validated.push({key,observation,acquiredAt});
+    }
+    let inserted=0,duplicates=0;
+    for(const {key,observation,acquiredAt} of validated){
       const result=await client.query(
         "INSERT INTO nodaltra_satellite_observations(tenant_id,boundary_id,season_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,index_definitions,source_metadata) "+
         "VALUES($1,$2,$3,'sentinel_2_l2a',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb) "+
