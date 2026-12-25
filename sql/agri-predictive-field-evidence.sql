@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS nodaltra_field_soil_profiles (
   sampling_method text NOT NULL CHECK (sampling_method IN ('laboratory','field_kit','producer_report','soilgrids_proxy','other')),
   source_class text NOT NULL CHECK (source_class IN ('measured','official_lab','producer_report','public_gridded_estimate')),
   evidence_url text,
-  verified_by uuid,
+  submitted_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,boundary_id) REFERENCES nodaltra_field_boundaries(tenant_id,id) ON DELETE RESTRICT,
