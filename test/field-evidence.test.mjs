@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  validateFieldGeometry,
+  handleFieldEvidenceApi,
+  handleLivestockEvidenceApi
+} from "../src/agri/predictive/field-evidence-http.mjs";
+
+const tenantId="11111111-1111-4111-8111-111111111111";
+const userId="22222222-2222-4222-8222-222222222222";
+const seasonId="33333333-3333-4333-8333-333333333333";
+const boundaryId="44444444-4444-4444-8444-444444444444";
+const lotId="55555555-5555-4555-8555-555555555555";
+const polygon={type:"Polygon",coordinates:[[[-100.4,20.7],[-100.39,20.7],[-100.39,20.71],[-100.4,20.71],[-100.4,20.7]]]};
+
+function responseSender(){
+  let result;
+  return {send:(res,status,body)=>{result={status,body};return true;},get:()=>result};
+}
+
+test("GeoJSON Polygon validation requires closed WGS84 rings and creates deterministic hash",()=>{
+  const first=validateFieldGeometry(polygon);
+  const reordered=validateFieldGeometry({coordinates:polygon.coordinates,type:"Polygon"});
+  assert.equal(first.valid,true);
+  assert.equal(first.vertices,5);
+  assert.equal(first.hash,reordered.hash);
+  assert.match(first.hash,/^[a-f0-9]{64}$/);
+});
+
+test("GeoJSON validation rejects open, invalid and oversized rings",()=>{
+  const open={type:"Polygon",coordinates:[[[-100,20],[-99,20],[-99,21],[-100,21]]]};
+  assert.equal(validateFieldGeometry(open).valid,false);
+  assert.equal(validateFieldGeometry({type:"Point",coordinates:[-100,20]}).valid,false);
+  const tooMany=Array.from({length:5002},(_,i)=>[-100+i/100000,20]);
+  tooMany[tooMany.length-1]=tooMany[0];
+  assert.equal(validateFieldGeometry({type:"Polygon",coordinates:[tooMany]}).valid,false);
+});
+
+test("A verified boundary must be created inside the caller tenant and is pending review",async()=>{
+  const calls=[];
+  const client={query:async(sql,params)=>{
+    calls.push({sql,params});
+    if(sql.includes("FROM field_seasons fs"))return {rows:[{id:seasonId,site_id:"66666666-6666-4666-8666-666666666666",area_hectares:5,status:"growing"}]};
+    if(sql.includes("INSERT INTO nodaltra_field_boundaries"))return {rows:[{id:boundaryId,review_status:"pending",boundary_sha256:params[5]}]};
+    throw new Error("Unexpected query: "+sql);
+  }};
+  const sender=responseSender();
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/field-boundaries",url:new URL("https://staging.example/api/v1/predictive/field-boundaries"),
+    client,identity:{tenantId,userId,role:"operator"},readBody:async()=>({fieldSeasonId:seasonId,areaHectares:4.8,geometryGeojson:polygon,sourceClass:"producer_geojson"}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,201);
+  assert.equal(sender.get().body.boundary.review_status,"pending");
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].params[1],tenantId);
+});
+
+test("A boundary cannot be verified without explicit evidence confirmation",async()=>{
+  const sender=responseSender();
+  await handleFieldEvidenceApi({
+    method:"PATCH",path:"/api/v1/predictive/field-boundaries/"+boundaryId+"/review",url:new URL("https://staging.example"),
+    client:{query:async()=>{throw new Error("Database must not be called");}},
+    identity:{tenantId,userId,role:"admin"},readBody:async()=>({status:"verified",evidenceConfirmed:false}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,400);
+});
+
+test("Soil profiles require a verified boundary and physically plausible texture/water values",async()=>{
+  const sender=responseSender();
+  const client={query:async(sql)=>{
+    if(sql.includes("INSERT INTO nodaltra_field_soil_profiles"))return {rows:[]};
+    throw new Error("Unexpected query");
+  }};
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/soil-profiles",url:new URL("https://staging.example"),
+    client,identity:{tenantId,userId,role:"operator"},readBody:async()=>({
+      boundaryId,sampleCode:"S-01",sampledAt:"2026-10-01",layerTopCm:0,layerBottomCm:30,
+      sandPct:40,siltPct:35,clayPct:25,fieldCapacityVv:0.32,wiltingPointVv:0.16,
+      samplingMethod:"laboratory",sourceClass:"official_lab"
+    }),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,409);
+});
+
+test("Livestock weight and feed APIs do not represent data capture as a calibrated prediction",async()=>{
+  const sender=responseSender();
+  const client={query:async(sql,params)=>{
+    if(sql.includes("INSERT INTO nodaltra_livestock_weight_observations"))return {rows:[{id:"weight-1",weight_kg:420}]};
+    if(sql.includes("INSERT INTO nodaltra_livestock_feed_events"))return {rows:[{id:"feed-1",dry_matter_kg:8.8}]};
+    throw new Error("Unexpected query");
+  }};
+  await handleLivestockEvidenceApi({
+    method:"POST",path:"/api/v1/livestock/weight-observations",client,
+    identity:{tenantId,userId,role:"operator"},readBody:async()=>({
+      productionLotId:lotId,subjectType:"batch_average",weightKg:420,
+      measurementMethod:"platform_scale",sourceClass:"measured"
+    }),req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,201);
+  assert.equal(sender.get().body.status,"recorded_not_model_calibrated");
+
+  const sender2=responseSender();
+  await handleLivestockEvidenceApi({
+    method:"POST",path:"/api/v1/livestock/feed-events",client,
+    identity:{tenantId,userId,role:"operator"},readBody:async()=>({
+      productionLotId:lotId,eventType:"consumed",feedName:"Dieta lote 01",quantityKg:10,
+      dryMatterPct:88,sourceClass:"measured"
+    }),req:{},send:sender2.send,res:{}
+  });
+  assert.equal(sender2.get().status,201);
+  assert.equal(sender2.get().body.fcrEligibility,true);
+  assert.equal(sender2.get().body.status,"recorded_not_model_calibrated");
+});
