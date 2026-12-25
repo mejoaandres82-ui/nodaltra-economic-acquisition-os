@@ -111,7 +111,7 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
       return fail(send,res,400,"Sand, silt and clay percentages must sum to 100 ±2."),true;
     }
     const inserted=await client.query(
-      "INSERT INTO nodaltra_field_soil_profiles(tenant_id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url,verified_by) "+
+      "INSERT INTO nodaltra_field_soil_profiles(tenant_id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url,submitted_by) "+
       "SELECT $1,b.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 "+
       "FROM nodaltra_field_boundaries b WHERE b.id=$2 AND b.tenant_id=$1 AND b.review_status='verified' RETURNING *",
       [identity.tenantId,input.boundaryId,String(input.sampleCode).trim(),input.sampledAt,Number(input.layerTopCm),Number(input.layerBottomCm),text(input.textureClass,100),
