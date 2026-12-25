@@ -13,7 +13,7 @@ The first implemented scope is **municipal agroclimatic screening for all 18 mun
 3. NASA POWER Daily retrieves a rolling 30-year daily history in three contiguous requests of up to ten years each, containing precipitation, air temperature, relative humidity, wind and solar radiation. The adapter converts `ALLSKY_SFC_SW_DWN` from kWh/m²/day to MJ/m²/day (×3.6) before FAO-56 calculations. The API response is cached in PostgreSQL per tenant and monthly window. The requested end date is the latest completed month to avoid repeatedly fetching incomplete recent observations.
 4. The climate engine derives daily FAO-56 Penman–Monteith reference evapotranspiration (ET0), base-10 growing degree days, and counts of days with maximum temperature at/above 35 °C and minimum temperature at/below 0 °C.
 5. The regional profile computes monthly climatology, May–October rainfall/ET0 context, recent 30/90/365-day summaries and six evidence-linked operational recommendations.
-6. If a crop is supplied, the SIAP/ SIACON municipal historical-yield observations for that crop are read from the already existing official statistics table. A Ridge regression is evaluated against the training median using an out-of-time holdout separated by calendar years.
+6. If a crop is supplied, the SIAP/SIACON municipal historical-yield observations are reconciled into one exact crop/cycle/water/variety cohort. Four candidates (Ridge climate, Ridge with antecedent yield, shallow Random Forest and KNN) are selected using expanding temporal windows and evaluated on a separate final chronological holdout. The forecast state remains BETA.
 7. If a field season ID is supplied, the system additionally computes the existing farm-history descriptive yield baseline from that tenant's closed, comparable seasons. SIAP municipal observations and private producer harvest records are never mixed into one training set.
 8. Every run is recorded with model version, source references, tenant, crop, municipality, status and JSON output. Climate observations are cached separately.
 
@@ -35,18 +35,22 @@ The first implemented scope is **municipal agroclimatic screening for all 18 mun
 - Rows from the same reference year are consolidated to one annual observation only when their normalized yields agree within 0.5% (with a 1 kg/ha minimum tolerance). The model uses the median of equivalent duplicate values.
 - If the same year contains materially discordant yields, or multiple commodity codes/varieties are mixed, the model returns `insufficient_data` and lists the conflict/cohort metadata. It does not average source disagreements into a plausible-looking prediction.
 
-### B. Municipal climate–yield model
+### B. Municipal climate–yield benchmark — BETA
 
-- Version: `ridge_regression_climate_yield_v1`
-- Candidate features: growing-season precipitation, FAO-56 reference ET0, base-10 growing-degree-days and hot-day count.
-- Yield source: imported municipal SIAP/ SIACON observations, with units explicitly normalised from kg/ha or t/ha.
-- SIAP rows must belong to one homogeneous cohort: exactly one crop cycle and one water modality. Mixed or missing cycle/modality values block model training; the UI lets the operator select a crop cycle and temporal/irrigated modality, and a selected field season is checked for consistency.
-- Minimum sample gate: 20 valid rows and at least 12 distinct reference years.
-- Validation: oldest 80% of calendar years for training; latest 20% for holdout. Rows from one year are never split across train and test.
-- Promotion gate: MAE must improve at least 10% over a training-set median baseline, holdout R² must be positive, and absolute mean bias must not exceed 20%.
-- If any gate fails, the API returns `insufficient_data` or `not_promoted` and publishes no yield projection.
-- If promoted, the yield output is a municipal climatology scenario using the mean climate features from the last five complete years. It is not a weather forecast for the next season and is not a plot-specific yield guarantee. The empirical absolute-error P80 is a descriptive error envelope, not a formal probability interval.
-- The existing tenant-specific baseline still requires at least five closed comparable field seasons with matching crop, production system, municipality, cycle, irrigation method and soil type; missing or different values are not pooled.\n- The SIAP municipal model currently supports only spring–summer and autumn–winter seasonal cohorts. Perennial and protected cycles are blocked until a validated phenology window and model exist.
+- Version: `nested_expanding_window_model_benchmark_v2`; every output includes `releaseState: beta`.
+- Features: growing-season precipitation, FAO-56 reference ET0, base-10 growing-degree-days and hot-day count. Ridge with antecedent yield adds the previous contiguous year's comparable outcome.
+- Active candidate families: Ridge climate, Ridge + antecedent yield, shallow Random Forest (64 trees, depth 2) and KNN (k=3). The rolling median of the previous three observations is the baseline that a candidate must beat; it is not counted as a learned model.
+- Yield source: imported municipal SIAP/SIACON observations, with units explicitly normalised from kg/ha or t/ha.
+- SIAP rows must belong to one homogeneous cohort: exactly one crop code, variety/species, crop cycle and water modality. Mixed or missing dimensions block model training.
+- Minimum sample gate: 20 valid annual observations and at least 12 distinct reference years after filtering to one cohort. A large number of daily climate observations does not increase the number of independent annual harvest outcomes.
+- Model selection: expanding temporal windows before the final evaluation block. The last 4–5 years are held aside as a separate rolling-origin holdout; candidate ranking cannot see those final outcomes.
+- Promotion gate: final-block MAE must improve at least 10% over the rolling three-observation median, R² must be positive, and absolute mean bias must not exceed 20%. At least four independent final years are required.
+- If any gate fails, the API returns `insufficient_data` or `not_promoted` and publishes no yield estimate.
+- If the gate passes, the API returns `validated_experimental` plus `releaseState: beta`. The output is a municipal historical-climatology scenario using recent climate features, not a weather forecast, a parcel-level estimate or a guarantee of production. The empirical residual band is descriptive and has no coverage guarantee under temporal/spatial distribution shift.
+- The model supports spring–summer and autumn–winter cohorts. Perennial and protected cycles remain blocked until a crop-specific phenology window and validation are available.
+- The tenant-specific farm-history baseline still requires at least five closed comparable field seasons; it is kept separate from municipal SIAP training rows.
+
+See [`predictive-model-governance.md`](predictive-model-governance.md) for the candidate-family comparison, calibration protocol, promotion gates, data requirements and research references.
 
 ## Six evidence-based recommendations
 
