@@ -63,11 +63,12 @@ export function fieldEvidenceVerificationSql() {
 }
 
 export function validateFieldEvidenceVerification(resultRows) {
+  const truth = value => value === true || value === "t" || value === "true" || value === 1 || value === "1";
   const actual = new Map((resultRows || []).map(item => [item.table_name,item]));
   const missing = FIELD_EVIDENCE_TABLES.filter(name => !actual.has(name));
   const unsafe = [...actual.values()].filter(item =>
-    item.rls_enabled !== true || item.rls_forced !== true ||
-    item.app_can_select !== true || item.app_can_insert !== true || item.app_can_update !== true
+    !truth(item.rls_enabled) || !truth(item.rls_forced) ||
+    !truth(item.app_can_select) || !truth(item.app_can_insert) || !truth(item.app_can_update)
   );
   if (missing.length || unsafe.length) {
     throw new Error("Field evidence migration verification failed. Missing: " + missing.join(", ") +
