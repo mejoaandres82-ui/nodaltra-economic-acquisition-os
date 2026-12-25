@@ -479,6 +479,126 @@ function Convert-UserDate([string]$Value, [string]$Field, [switch]$Required) {
   }
   return $parsed.ToUniversalTime().ToString("yyyy-MM-dd")
 }
+function Invoke-VerifyProducer($BootstrapResult,[string]$WorkerUrl,[string]$ProducerId) {
+  $choice = Read-Host "¿El productor proporcionó documentación/evidencia original autorizada para verificación? Escribe S para revisar o Enter para mantenerlo unverified"
+  if ($choice -notin @("S","s","SI","Si","sí","Sí")) {
+    Write-Warning "El productor permanece unverified. No podrá publicar ofertas en la red."
+    return $false
+  }
+  $evidenceUrl = Read-Host "URL HTTPS de evidencia original (no compartas documentos sensibles en Git)"
+  if ($evidenceUrl -notmatch "^https://") { throw "La evidencia del productor debe ser una URL HTTPS." }
+  $confirmation = Read-Host "Después de revisar el documento original y la identidad del productor, escribe VERIFICAR-PRODUCTOR"
+  if ($confirmation -cne "VERIFICAR-PRODUCTOR") {
+    Write-Warning "El productor permanece unverified."
+    return $false
+  }
+  $result = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/producers/" + $ProducerId + "/verify") -Body @{
+    evidenceConfirmed = $true
+    evidenceUrl = $evidenceUrl
+  }
+  if ($result.producer.verification_status -ne "verified") {
+    throw "El Worker no confirmó la verificación del productor."
+  }
+  Write-Host "Productor verificado con evidencia y revisión humana." -ForegroundColor Green
+  return $true
+}
+function Invoke-CreateAndPublishOffer(
+  $BootstrapResult,
+  [string]$WorkerUrl,
+  [string]$LotId,
+  [string]$Commodity,
+  [string]$Unit,
+  [double]$MaximumQuantity,
+  [bool]$ProducerVerified
+) {
+  if (-not $ProducerVerified) {
+    Write-Warning "No se creará oferta: el productor no está verificado."
+    return $null
+  }
+  if ($MaximumQuantity -le 0) {
+    Write-Host "No hay cantidad física disponible para ofertar." -ForegroundColor Yellow
+    return $null
+  }
+  $choice = Read-Host "¿El cliente autoriza crear una oferta interna para $Commodity? Escribe S o Enter para omitir"
+  if ($choice -notin @("S","s","SI","Si","sí","Sí")) { return $null }
+  $quantity = Convert-UserNumber (Read-Host ("Cantidad de " + $Unit + " que el cliente autoriza ofertar; máximo " + $MaximumQuantity)) "offerQuantity" -Required
+  if ($quantity -le 0 -or $quantity -gt $MaximumQuantity) { throw "La cantidad ofertada debe ser mayor que cero y no superar la existencia física disponible." }
+  $price = Convert-UserNumber (Read-Host ("Precio MXN por " + $Unit + " confirmado por el productor")) "unitPriceMxn" -Required
+  if ($price -le 0) { throw "El precio por unidad debe ser mayor que cero." }
+  $qualityInput = Read-Host "Calidad mínima 1–5 (opcional)"
+  $minimumQuality = $null
+  if ($qualityInput) {
+    $quality = Convert-UserNumber $qualityInput "minimumQuality" -Required
+    if ($quality -lt 1 -or $quality -gt 5 -or $quality -ne [math]::Truncate($quality)) { throw "minimumQuality debe ser entero de 1 a 5." }
+    $minimumQuality = [int]$quality
+  }
+  $availableFrom = Convert-UserDate (Read-Host "Fecha inicial de disponibilidad YYYY-MM-DD (opcional)") "availableFrom"
+  $availableUntil = Convert-UserDate (Read-Host "Fecha final de disponibilidad YYYY-MM-DD (opcional)") "availableUntil"
+  if ($availableFrom -and $availableUntil -and $availableUntil -lt $availableFrom) { throw "La oferta termina antes de empezar." }
+  $terms = Read-Host "Condiciones comerciales/entrega autorizadas (opcional)"
+  $offerResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/offers" -Body @{
+    productionLotId = $LotId
+    quantity = $quantity
+    unitPriceMxn = $price
+    minimumQuality = $minimumQuality
+    availableFrom = $availableFrom
+    availableUntil = $availableUntil
+    deliveryTerms = if ($terms) { $terms } else { $null }
+  }
+  $offerId = [string]$offerResult.offer.id
+  if (-not $offerId) { throw "NODALTRA no devolvió el ID de la oferta interna." }
+  Write-Host "Oferta interna creada: $offerId. No es pública todavía." -ForegroundColor Green
+  $publication = Read-Host "Para publicar esta cantidad/precio en la red B2B, escribe PUBLICAR-OFERTA-B2B"
+  if ($publication -ceq "PUBLICAR-OFERTA-B2B") {
+    $publicResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/marketplace/offers" -Body @{ offerId = $offerId }
+    if ($publicResult.offer.publication_status -ne "published") { throw "El Worker no confirmó la publicación de la oferta." }
+    Write-Host "Oferta B2B publicada: $($publicResult.offer.id). Se comparte sólo la proyección comercial autorizada." -ForegroundColor Green
+  } else {
+    Write-Host "La oferta permanece interna; no se divulgó en el marketplace." -ForegroundColor Yellow
+  }
+  return @{ OfferId=$offerId; Quantity=$quantity; Published=($publication -ceq "PUBLICAR-OFERTA-B2B") }
+}
+function Invoke-RegisterCropHarvestAndOffer(
+  $BootstrapResult,
+  [string]$WorkerUrl,
+  [string]$LotId,
+  [string]$SeasonId,
+  [string]$Crop,
+  [bool]$ProducerVerified
+) {
+  $choice = Read-Host "¿Existe cosecha REAL ya pesada para este lote? Si aún no se cosecha, deja vacío"
+  if ($choice -notin @("S","s","SI","Si","sí","Sí")) {
+    Write-Host "No se registró cosecha ni se creó inventario comercial ficticio." -ForegroundColor Yellow
+    return
+  }
+  $gross = Convert-UserNumber (Read-Host "Cosecha bruta medida en kg") "grossQuantity" -Required
+  $saleable = Convert-UserNumber (Read-Host "Cantidad comercializable medida en kg") "saleableQuantity" -Required
+  $rejected = Convert-UserNumber (Read-Host "Cantidad rechazada en kg (0 si se verificó que no hubo)") "rejectedQuantity" -Required
+  $lost = Convert-UserNumber (Read-Host "Cantidad perdida/mermada en kg (0 si se verificó que no hubo)") "lostQuantity" -Required
+  if ($gross -le 0 -or $saleable -lt 0 -or $rejected -lt 0 -or $lost -lt 0) { throw "Las cantidades de cosecha no son válidas." }
+  if ([math]::Abs(($saleable + $rejected + $lost) - $gross) -gt 0.001) {
+    throw "Balance de cosecha inválido: comercializable + rechazado + perdido debe ser igual a bruto."
+  }
+  $evidenceUrl = Read-Host "URL HTTPS de evidencia del pesaje/nota/báscula (obligatoria)"
+  if ($evidenceUrl -notmatch "^https://") { throw "La evidencia de cosecha debe ser una URL HTTPS." }
+  $method = Read-Host "Método de pesaje/registro (ej. báscula, ticket o registro de empaque)"
+  $harvestResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/harvest-events" -Body @{
+    productionLotId = $LotId
+    seasonId = $SeasonId
+    grossQuantity = $gross
+    saleableQuantity = $saleable
+    rejectedQuantity = $rejected
+    lostQuantity = $lost
+    unit = "kg"
+    harvestMethod = if ($method) { $method } else { $null }
+    evidenceUrl = $evidenceUrl
+    notes = "Cosecha medida y reconciliada durante la incorporación del piloto."
+  }
+  if (-not $harvestResult.harvest.id) { throw "La API no confirmó el evento de cosecha." }
+  Write-Host "Cosecha registrada y conciliada; disponible comercial actualizada por el sistema." -ForegroundColor Green
+  return Invoke-CreateAndPublishOffer -BootstrapResult $BootstrapResult -WorkerUrl $WorkerUrl -LotId $LotId -Commodity $Crop -Unit "kg" -MaximumQuantity $saleable -ProducerVerified $ProducerVerified
+}
+
 function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [switch]$RunSentinel2) {
   Write-Step "Alta guiada del primer productor, predio, temporada y lote"
   Write-Host "Registra datos reales autorizados por el cliente. Los campos desconocidos se dejan vacíos; nunca inventes superficie, fechas o coordenadas." -ForegroundColor Yellow
