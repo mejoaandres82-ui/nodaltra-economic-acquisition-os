@@ -141,7 +141,19 @@ function New-PilotTemplates {
       [System.IO.File]::WriteAllText($path, $templates[$name] + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
     }
   }
-  Write-Host "Plantillas locales creadas en $folder (no se suben a Git)." -ForegroundColor Green
+  $prospects = @(
+    'AgroProductores de Querétaro SPR DE CL,producer_organization,San Juan del Río,candidate_first_client,https://www.google.com/maps/search/?api=1&query=AgroProductores+de+Queretaro+SPR+DE+CL,unqualified,,,,,,verify_current_operation_and_products',
+    'Asociación Ganadera Local de Ovinocultores de Querétaro,producer_association,Santiago de Querétaro,producer_channel,https://agloq.mx/,unqualified,,,,,,request_diagnostic_meeting_and_member_introduction',
+    'GRAMOSA Agroalimentos,buyer_processor,Colón,buyer_hypothesis,https://gramosaagroalimentos.com/,unqualified,,,,,,verify_direct_procurement_and_specifications',
+    'Los Fertres,buyer_processor,Querétaro,livestock_buyer_hypothesis,https://www.mexicanbeef.org/members/,unqualified,,,,,,verify_supplier_requirements_and_lot_traceability',
+    'Grupo GANFER,protected_agriculture_producer,Querétaro,second_wave_account,https://www.google.com/maps/search/?api=1&query=Grupo+GANFER+Queretaro,unqualified,,,,,,verify_operating_site_and_regional_decision_maker'
+  )
+  $prospectHeader = 'organization,segment,municipality,role_fit,source_url,qualification_status,confirmed_products,actual_volume,decision_maker,consent_to_contact,last_touch,next_action'
+  $prospectPath = Join-Path $folder "prospect-pipeline.csv"
+  if (-not (Test-Path $prospectPath)) {
+    [System.IO.File]::WriteAllText($prospectPath, $prospectHeader + [Environment]::NewLine + ($prospects -join [Environment]::NewLine) + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+  }
+  Write-Host "Plantillas de incorporación y pipeline inicial de prospectos creados en $folder (datos locales; no se suben a Git)." -ForegroundColor Green
 }
 function New-SiapMapping([string]$CsvPath, [string]$ManifestPath, [string]$TargetPath) {
   $inspectText = & node "scripts/inspect-dataset.mjs" $CsvPath
