@@ -135,3 +135,85 @@ test("Livestock weight and feed APIs do not represent data capture as a calibrat
   });
   assert.equal(sender4.get().status,201);
 });
+
+
+test("Sentinel-2 observations are persisted only through a verified boundary in the authenticated tenant",async()=>{
+  const sender=responseSender();
+  const calls=[];
+  const observation={
+    providerCode:"sentinel_2_l2a",
+    providerItemId:"S2A_MSIL2A_20261220T164901_N0511_R126_T14QMG_20261220T203020",
+    acquiredAt:"2026-12-20T16:49:01Z",
+    cloudCoverPct:12.5,
+    validPixelPct:84.3,
+    pixelSizeM:10,
+    ndviMean:0.64,
+    ndviMedian:0.65,
+    eviMean:0.42,
+    ndreMean:0.31,
+    ndwiMean:-0.22,
+    sourceUri:"https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-2-l2a/items/S2A-test",
+    processingVersion:"nodaltra-sentinel2-l2a-index-v1.0.0",
+    indexDefinitions:{ndvi:"(B08-B04)/(B08+B04)",boaAddOffsetDn:-1000},
+    sourceMetadata:{processingBaseline:"05.11",projEpsg:32614}
+  };
+  const client={query:async(sql,params)=>{
+    calls.push({sql,params});
+    if(sql.includes("FROM nodaltra_field_boundaries b JOIN field_seasons"))return {rows:[{id:boundaryId,season_id:seasonId}]};
+    if(sql.includes("INSERT INTO nodaltra_satellite_observations"))return {rows:[{id:"satellite-1"}]};
+    throw new Error("Unexpected query: "+sql);
+  }};
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/satellite-observations",
+    url:new URL("https://staging.example/api/v1/predictive/satellite-observations"),
+    client,identity:{tenantId,userId,role:"operator"},
+    readBody:async()=>({boundaryId,seasonId,observations:[observation]}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,201);
+  assert.equal(sender.get().body.inserted,1);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].params[2],tenantId);
+  assert.equal(calls[1].params[0],tenantId);
+  assert.equal(calls[1].params[1],boundaryId);
+  assert.equal(calls[1].params[2],seasonId);
+  assert.match(calls[1].sql,/ON CONFLICT/);
+});
+
+test("Sentinel-2 insert rejects invalid scene provenance and scenes below quality gates",async()=>{
+  const sender=responseSender();
+  const calls=[];
+  const client={query:async(sql,params)=>{
+    calls.push(sql);
+    return {rows:[{id:boundaryId}]};
+  }};
+  const valid={
+    providerCode:"sentinel_2_l2a",providerItemId:"scene",
+    acquiredAt:"2026-12-20T16:49:01Z",cloudCoverPct:10,validPixelPct:80,pixelSizeM:10,
+    ndviMean:0.5,sourceUri:"https://planetarycomputer.microsoft.com/api/stac/v1/items/scene",
+    processingVersion:"nodaltra-sentinel2-l2a-index-v1.0.0",indexDefinitions:{},sourceMetadata:{}
+  };
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/satellite-observations",
+    url:new URL("https://staging.example/api/v1/predictive/satellite-observations"),
+    client,identity:{tenantId,userId,role:"operator"},
+    readBody:async()=>({boundaryId,seasonId,observations:[{...valid,validPixelPct:49}]}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,400);
+  assert.equal(calls.length,1);
+});
+
+test("Only an authenticated owner, admin or operator may write satellite observations",async()=>{
+  const sender=responseSender();
+  let queried=false;
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/satellite-observations",
+    url:new URL("https://staging.example/api/v1/predictive/satellite-observations"),
+    client:{query:async()=>{queried=true;return {rows:[]};}},
+    identity:{tenantId,userId,role:"viewer"},readBody:async()=>({}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,403);
+  assert.equal(queried,false);
+});
