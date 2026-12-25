@@ -73,7 +73,7 @@ const fieldsFor=row=>({
   municipalityCode:clean(get(row,"municipalityCode")),municipalityName:clean(get(row,"municipalityName")),
   commodityCode:clean(get(row,"commodityCode")),commodityName:String(get(row,"commodityName")||"").trim(),
   varietyOrSpecies:clean(get(row,"varietyOrSpecies")),
-  productionKind:String(get(row,"productionKind")||mapping.productionKind),cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
+  productionKind:String(get(row,"productionKind")||(mapping.columns?.productionKind?"":mapping.productionKind)),cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
 });
 const numericFields=["plantedAreaHa","harvestedAreaHa","damagedAreaHa","yieldValue","productionVolume","producerPriceMxn","productionValueMxn","headcount","slaughterCount"];
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName","commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
