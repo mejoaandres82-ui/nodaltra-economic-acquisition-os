@@ -73,7 +73,7 @@ const fieldsFor=row=>({
   municipalityCode:clean(get(row,"municipalityCode")),municipalityName:clean(get(row,"municipalityName")),
   commodityCode:clean(get(row,"commodityCode")),commodityName:String(get(row,"commodityName")||"").trim(),
   varietyOrSpecies:clean(get(row,"varietyOrSpecies")),
-  productionKind:mapping.productionKind,cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
+  productionKind:String(get(row,"productionKind")||mapping.productionKind),cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
 });
 const numericFields=["plantedAreaHa","harvestedAreaHa","damagedAreaHa","yieldValue","productionVolume","producerPriceMxn","productionValueMxn","headcount","slaughterCount"];
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName","commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
@@ -86,6 +86,8 @@ for(const row of records){
     if(!Number.isInteger(f.referenceYear)||f.referenceYear<1980||f.referenceYear>2100)throw new Error("referenceYear invalid.");
     if(expectedYear!==null&&f.referenceYear!==expectedYear)throw new Error("Record reference year does not match file/year "+expectedYear+".");
     if(!f.commodityName)throw new Error("commodityName missing.");
+    if(sourceCode==="SIAP_AGRICULTURA"&&f.productionKind!=="crop")throw new Error("Agricultural SIAP rows must map productionKind=crop.");
+    if(sourceCode==="SIAP_PECUARIO"&&!["livestock","animal_product"].includes(f.productionKind))throw new Error("Pecuario productionKind must be livestock or animal_product.");
     if(!["national","state","municipality"].includes(f.geographyLevel))throw new Error("geographyLevel invalid.");
     if(!f.stateName||normalized(f.stateName)!=="queretaro")continue;
     const values={};
