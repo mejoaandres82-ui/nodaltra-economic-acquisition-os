@@ -5,6 +5,7 @@ param(
   [string]$DataDirectory = "data/official/siap-agricola-2003-2025",
   [string]$MappingPath = "",
   [switch]$SkipTests,
+  [switch]$RunLocalPostgresTests,
   [switch]$SkipSiapDownload,
   [switch]$SkipSiapImport,
   [switch]$IncludeLivestockData,
@@ -793,10 +794,26 @@ try {
     Invoke-External "npm.cmd" @("audit","--audit-level=high")
     Invoke-External "npm.cmd" @("run","check")
     Invoke-External "npm.cmd" @("test")
-    if ($env:DATABASE_URL) {
-      Invoke-External "npm.cmd" @("run","test:postgres")
+    if ($RunLocalPostgresTests) {
+      $localDatabaseUrl = Read-Secret "DATABASE_URL de una base PostgreSQL LOCAL y desechable (localhost/127.0.0.1/::1); nunca uses producción/staging"
+      $localUri = $null
+      if (-not [Uri]::TryCreate($localDatabaseUrl,[UriKind]::Absolute,[ref]$localUri) -or $localUri.Scheme -notin @("postgres","postgresql") -or $localUri.Host -notin @("localhost","127.0.0.1","::1")) {
+        throw "La integración PostgreSQL sólo puede ejecutarse contra una base local; el host proporcionado no está permitido."
+      }
+      $confirmLocalDb = Read-Host "Confirma que esta base es desechable y exclusiva para tests. Escribe RUN-ISOLATED-POSTGRES-TESTS"
+      if ($confirmLocalDb -cne "RUN-ISOLATED-POSTGRES-TESTS") { throw "Pruebas PostgreSQL locales canceladas." }
+      $previousDatabaseUrl = $env:DATABASE_URL
+      $previousPgSsl = $env:PGSSL
+      try {
+        $env:DATABASE_URL = $localDatabaseUrl
+        $env:PGSSL = "false"
+        Invoke-External "npm.cmd" @("run","test:postgres")
+      } finally {
+        if ($null -eq $previousDatabaseUrl) { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue } else { $env:DATABASE_URL = $previousDatabaseUrl }
+        if ($null -eq $previousPgSsl) { Remove-Item Env:PGSSL -ErrorAction SilentlyContinue } else { $env:PGSSL = $previousPgSsl }
+      }
     } else {
-      Write-Host "Prueba PostgreSQL local omitida: GitHub CI ya ejecuta PostgreSQL/RLS real. No se inventará una DATABASE_URL." -ForegroundColor Yellow
+      Write-Host "Prueba PostgreSQL local omitida: GitHub CI ejecuta migraciones idempotentes y RLS contra PostgreSQL 16 efímero. No se usará ninguna DATABASE_URL heredada." -ForegroundColor Yellow
     }
     Invoke-External "npm.cmd" @("run","build:worker")
   } else {
