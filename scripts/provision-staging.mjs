@@ -42,6 +42,48 @@ export function normalizeSupabaseToken(value) {
 export function sqlString(value) {
   return "'" + String(value).replaceAll("'", "''") + "'";
 }
+
+export const FIELD_EVIDENCE_TABLES = Object.freeze([
+  "nodaltra_field_boundaries",
+  "nodaltra_field_soil_profiles",
+  "nodaltra_satellite_observations",
+  "nodaltra_livestock_weight_observations",
+  "nodaltra_livestock_feed_events",
+  "nodaltra_livestock_census_observations"
+]);
+
+export function fieldEvidenceVerificationSql() {
+  return "SELECT c.relname AS table_name,c.relrowsecurity AS rls_enabled,c.relforcerowsecurity AS rls_forced," +
+    "has_table_privilege(" + sqlString(CFG.appRole) + ",c.oid,'SELECT') AS app_can_select," +
+    "has_table_privilege(" + sqlString(CFG.appRole) + ",c.oid,'INSERT') AS app_can_insert," +
+    "CASE WHEN c.relname='nodaltra_field_boundaries' THEN has_table_privilege(" + sqlString(CFG.appRole) +
+    ",c.oid,'UPDATE') ELSE true END AS app_can_update " +
+    "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace " +
+    "WHERE n.nspname='public' AND c.relname IN (" + FIELD_EVIDENCE_TABLES.map(sqlString).join(",") + ") ORDER BY c.relname;";
+}
+
+export function validateFieldEvidenceVerification(resultRows) {
+  const actual = new Map((resultRows || []).map(item => [item.table_name,item]));
+  const missing = FIELD_EVIDENCE_TABLES.filter(name => !actual.has(name));
+  const unsafe = [...actual.values()].filter(item =>
+    item.rls_enabled !== true || item.rls_forced !== true ||
+    item.app_can_select !== true || item.app_can_insert !== true || item.app_can_update !== true
+  );
+  if (missing.length || unsafe.length) {
+    throw new Error("Field evidence migration verification failed. Missing: " + missing.join(", ") +
+      "; RLS/privileges invalid: " + unsafe.map(item => item.table_name).join(", "));
+  }
+  return { tables: resultRows.length, rlsForced: true, applicationPrivilegesVerified: true };
+}
+
+export async function applyFieldEvidenceSchema(token, projectRef, root) {
+  const sql = await readFile(path.join(root,"sql","agri-predictive-field-evidence.sql"),"utf8");
+  await supabaseRequest(token,projectRef,sql);
+  const result = rows(await supabaseRequest(token,projectRef,fieldEvidenceVerificationSql(),{readOnly:true}));
+  const verification = validateFieldEvidenceVerification(result);
+  return { ...verification, tableNames: [...FIELD_EVIDENCE_TABLES] };
+}
+
 export function rows(payload) {
   if (Array.isArray(payload)) return payload;
   for (const item of [payload?.result, payload?.data, payload?.rows, payload?.results]) {
@@ -269,6 +311,10 @@ async function provision() {
     "FROM pg_roles WHERE rolname='" + CFG.runtime + "';";
   const roleRows = rows(await supabaseRequest(sbToken, CFG.project, roleSql, { readOnly: true }));
   const role = validateRole(roleRows[0]);
+
+  console.log("1/6 — Aplicando y verificando esquema de evidencia predictiva (RLS forzado)…");
+  const fieldEvidence = await applyFieldEvidenceSchema(sbToken,CFG.project,root);
+  console.log("Esquema de evidencia verificado: " + fieldEvidence.tables + " tablas tenant-scoped; RLS/privilegios confirmados.");
 
   console.log("2/6 — Verificando permisos OAuth y Hyperdrive en Cloudflare…");
   const configs = Array.isArray(hyperdriveList.result) ? hyperdriveList.result : [];
