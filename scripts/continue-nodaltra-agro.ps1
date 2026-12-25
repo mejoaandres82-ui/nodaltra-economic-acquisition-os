@@ -334,7 +334,7 @@ try {
   Write-Host "Rama: $branch | Node: $nodeVersion"
 
   Write-Step "1/7 — Dependencias, seguridad, pruebas y build local"
-  Invoke-External "npm.cmd" @("install","--no-package-lock")
+  Invoke-External "npm.cmd" @("install")
   if (-not $SkipTests) {
     Invoke-External "npm.cmd" @("audit","--audit-level=high")
     Invoke-External "npm.cmd" @("run","check")
@@ -491,7 +491,7 @@ try {
   }
 
   if (-not $SkipDeployment) {
-    Write-Step "6/7 — Aprovisionar Supabase + Hyperdrive + Worker staging"
+    Write-Step "6/7 — Migrar evidencia predictiva con RLS, aprovisionar Hyperdrive y desplegar staging"
     if (-not $env:SUPABASE_ACCESS_TOKEN) {
       $secureToken = Read-Host "Pega el PAT EXISTENTE de Supabase (Database Read/Write). No generes otro." -AsSecureString
       $env:SUPABASE_ACCESS_TOKEN = Convert-SecureStringToPlainText $secureToken
@@ -508,6 +508,7 @@ try {
       throw "El health check remoto no confirmó PostgreSQL y SaaS."
     }
     Write-Host "Staging verificado: $workerUrl" -ForegroundColor Green
+    Write-Host "La migración de límites de predio, suelo, Sentinel-2, pesos, alimento y censo fue aplicada y verificada antes del despliegue." -ForegroundColor Green
     Write-Host "PostgreSQL conectado: $($health.databaseConnected) | SaaS configurado: $($health.saasConfigured)"
   } else {
     Write-Warning "Se omitió el despliegue por -SkipDeployment."
