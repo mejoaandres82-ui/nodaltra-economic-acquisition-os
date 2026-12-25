@@ -217,3 +217,60 @@ test("Only an authenticated owner, admin or operator may write satellite observa
   assert.equal(sender.get().status,403);
   assert.equal(queried,false);
 });
+
+
+test("Sentinel-2 upload validates the entire batch before writing any scene",async()=>{
+  const sender=responseSender();
+  let inserts=0;
+  const client={query:async(sql)=>{
+    if(sql.includes("FROM nodaltra_field_boundaries b JOIN field_seasons"))return {rows:[{id:boundaryId,season_id:seasonId}]};
+    if(sql.includes("INSERT INTO nodaltra_satellite_observations")){inserts++;return {rows:[{id:"satellite-1"}]};}
+    throw new Error("Unexpected query");
+  }};
+  const base={
+    providerCode:"sentinel_2_l2a",
+    acquiredAt:"2026-12-20T16:49:01Z",
+    cloudCoverPct:10,
+    validPixelPct:80,
+    pixelSizeM:10,
+    ndviMean:0.5,
+    sourceUri:"https://planetarycomputer.microsoft.com/api/stac/v1/items/scene",
+    processingVersion:"nodaltra-sentinel2-l2a-index-v1.0.0",
+    indexDefinitions:{ndvi:"index"},
+    sourceMetadata:{processingBaseline:"05.11",projEpsg:32614}
+  };
+  await handleFieldEvidenceApi({
+    method:"POST",path:"/api/v1/predictive/satellite-observations",
+    url:new URL("https://staging.example/api/v1/predictive/satellite-observations"),
+    client,identity:{tenantId,userId,role:"operator"},
+    readBody:async()=>({boundaryId,seasonId,observations:[
+      {...base,providerItemId:"scene-valid"},
+      {...base,providerItemId:"scene-invalid",validPixelPct:20}
+    ]}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,400);
+  assert.equal(inserts,0);
+});
+
+test("Authenticated field-evidence GET returns GeoJSON only for the caller's own season",async()=>{
+  const sender=responseSender();
+  const calls=[];
+  const client={query:async(sql)=>{
+    calls.push(sql);
+    if(sql.includes("SELECT id,crop,variety,cycle"))return {rows:[{id:seasonId,crop:"Maíz"}]};
+    if(sql.includes("SELECT id,site_id,season_id,geometry_geojson"))return {rows:[{id:boundaryId,season_id:seasonId,review_status:"verified",geometry_geojson:polygon}]};
+    if(sql.includes("FROM nodaltra_field_soil_profiles"))return {rows:[]};
+    if(sql.includes("FROM nodaltra_satellite_observations"))return {rows:[]};
+    throw new Error("Unexpected query: "+sql);
+  }};
+  await handleFieldEvidenceApi({
+    method:"GET",path:"/api/v1/predictive/field-evidence",
+    url:new URL("https://staging.example/api/v1/predictive/field-evidence?seasonId="+seasonId),
+    client,identity:{tenantId,userId,role:"viewer"},readBody:async()=>({}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,200);
+  assert.deepEqual(sender.get().body.boundaries[0].geometry_geojson,polygon);
+  assert.equal(calls[0].includes("tenant_id=$2"),true);
+});
