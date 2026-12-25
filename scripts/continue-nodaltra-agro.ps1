@@ -685,7 +685,7 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
 
 
   if ($RunSentinel2) {
-    Invoke-Sentinel2ParcelProcessing -TenantId ([string]$BootstrapResult.Tenant.id) -SeasonId $seasonId
+    Invoke-Sentinel2ParcelProcessing -Session $BootstrapResult.Session -WorkerUrl $WorkerUrl -SeasonId $seasonId
   }
   return @{
     ProducerId = $producerId
@@ -806,40 +806,72 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
   return @{ ProducerId=$producerId; SiteId=$siteId; LotId=$lotId; Municipality=$municipality; Species=$species; Crop=$null; SeasonId=$null }
 }
 
-function Invoke-Sentinel2ParcelProcessing([string]$TenantId,[string]$SeasonId) {
-  Write-Step "Sentinel-2 L2A — procesamiento por polígono con control de calidad"
-  if (-not $env:SUPABASE_ACCESS_TOKEN) {
-    $secureToken = Read-Host "Pega el PAT EXISTENTE de Supabase (Database Read/Write) para el ingestador satelital." -AsSecureString
-    $env:SUPABASE_ACCESS_TOKEN = Convert-SecureStringToPlainText $secureToken
+function Invoke-Sentinel2ParcelProcessing($Session,[string]$WorkerUrl,[string]$SeasonId) {
+  Write-Step "Sentinel-2 L2A — procesamiento autenticado por polígono"
+  $encodedSeason = [Uri]::EscapeDataString($SeasonId)
+  $evidence = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "GET" -Path ("/api/v1/predictive/field-evidence?seasonId=" + $encodedSeason)
+  $verifiedBoundaries = @($evidence.boundaries | Where-Object { $_.review_status -eq "verified" })
+  if ($verifiedBoundaries.Count -eq 0) {
+    throw "La temporada no tiene un polígono verificado visible para este tenant."
   }
-  $env:NODALTRA_SUPABASE_PROJECT_REF = "xsiwxnjrfnnlujgfctsn"
-  $env:NODALTRA_TENANT_ID = $TenantId
-  $env:NODALTRA_FIELD_SEASON_ID = $SeasonId
-  $dryOutput = & node.exe "scripts/ingest-sentinel2-field-evidence.mjs" --max-items 20 --max-cloud-pct 30 --min-valid-pixel-pct 50 2>&1
-  if ($LASTEXITCODE -ne 0) { throw "Sentinel-2 dry-run falló. No se escribieron observaciones." }
-  $dryText = ($dryOutput | Out-String).Trim()
-  try { $dry = $dryText | ConvertFrom-Json } catch { throw "El ingestador satelital no devolvió JSON válido: $dryText" }
-  Write-Host ("Escenas recibidas: " + $dry.scenesReturned + " | Procesadas: " + $dry.scenesProcessed + " | Escrituras: " + $dry.databaseWrites)
+  if ($verifiedBoundaries.Count -gt 1) {
+    for ($i = 0; $i -lt $verifiedBoundaries.Count; $i++) {
+      Write-Host ("[$i] Boundary " + $verifiedBoundaries[$i].id + " · " + $verifiedBoundaries[$i].boundary_area_ha + " ha · " + $verifiedBoundaries[$i].created_at)
+    }
+    $choice = Read-Host "Selecciona el polígono verificado que corresponde al lote"
+    $index = 0
+    if (-not [int]::TryParse($choice,[ref]$index) -or $index -lt 0 -or $index -ge $verifiedBoundaries.Count) {
+      throw "No se seleccionó un límite verificado válido."
+    }
+    $boundary = $verifiedBoundaries[$index]
+  } else {
+    $boundary = $verifiedBoundaries[0]
+  }
+  $folder = Join-Path $RepoRoot "data/pilot-intake"
+  New-Item -ItemType Directory -Force -Path $folder | Out-Null
+  $boundaryPath = Join-Path $folder ("sentinel2-boundary-" + $SeasonId + ".json")
+  $outputPath = Join-Path $folder ("sentinel2-results-" + $SeasonId + ".json")
+  $boundaryPackage = @{ boundary = $boundary; fieldSeason = $evidence.fieldSeason }
+  [System.IO.File]::WriteAllText(
+    $boundaryPath,
+    ($boundaryPackage | ConvertTo-Json -Depth 30),
+    [System.Text.UTF8Encoding]::new($false)
+  )
+
+  $dryOutput = & node.exe "scripts/ingest-sentinel2-field-evidence.mjs" --boundary-file $boundaryPath --output $outputPath --max-items 20 --max-cloud-pct 30 --min-valid-pixel-pct 50 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    throw ("Sentinel-2 dry-run falló. No se escribió la base. " + ($dryOutput | Out-String))
+  }
+  if (-not (Test-Path $outputPath -PathType Leaf)) {
+    throw "El procesador Sentinel-2 no produjo el paquete JSON esperado."
+  }
+  try {
+    $dry = ($dryOutput | Out-String) | ConvertFrom-Json
+    $payload = Get-Content -Raw -LiteralPath $outputPath | ConvertFrom-Json
+  } catch {
+    throw ("La salida Sentinel-2 no pudo leerse como JSON: " + $_.Exception.Message)
+  }
+  Write-Host ("Escenas recibidas: " + $dry.scenesReturned + " | Procesadas: " + $dry.scenesProcessed + " | Escrituras DB: false")
   foreach ($item in @($dry.results)) {
     Write-Host ("  " + $item.status + " | " + $item.itemId + " | píxel válido " + $item.validPixelPct + "% | NDVI " + $item.ndviMean)
   }
-  if ([int]$dry.scenesProcessed -le 0) {
-    Write-Warning "No hay escenas con cobertura suficiente. No se escriben índices."
+  if ([int]$dry.scenesProcessed -le 0 -or @($payload.observations).Count -le 0) {
+    Write-Warning "No hay escenas con cobertura suficiente. No se envía ninguna observación al Worker."
     return
   }
-  $confirmation = Read-Host "Para guardar sólo los índices agregados y metadatos de estas escenas, escribe IMPORTAR-INDICES-SATELITALES"
+  Write-Host "El procesador sólo leyó COG públicos y escribió un paquete local. La base no ha cambiado." -ForegroundColor Yellow
+  $confirmation = Read-Host "Para guardar los índices agregados mediante la sesión autenticada del tenant, escribe IMPORTAR-INDICES-SATELITALES"
   if ($confirmation -cne "IMPORTAR-INDICES-SATELITALES") {
     Write-Warning "Importación satelital cancelada. El dry-run no modificó la base."
     return
   }
-  Invoke-External "node.exe" @(
-    "scripts/ingest-sentinel2-field-evidence.mjs",
-    "--max-items","20",
-    "--max-cloud-pct","30",
-    "--min-valid-pixel-pct","50",
-    "--write"
-  )
-  Write-Host "Observaciones Sentinel-2 guardadas de manera idempotente. Son señales espectrales, no pronósticos de rendimiento." -ForegroundColor Green
+  $saved = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "POST" -Path "/api/v1/predictive/satellite-observations" -Body @{
+    boundaryId = [string]$payload.boundaryId
+    seasonId = [string]$payload.seasonId
+    observations = @($payload.observations)
+  }
+  Write-Host ("Sentinel-2 guardado mediante Worker: " + $saved.inserted + " nuevas, " + $saved.duplicates + " duplicadas.") -ForegroundColor Green
+  Write-Host "No se utilizó PAT privilegiado en el procesador satelital; los permisos provienen de la sesión y del tenant." -ForegroundColor Green
 }
 
 function Invoke-BetaAssessment($Session, [string]$WorkerUrl, [string]$FieldSeasonId = "", [string]$ExpectedCrop = "", [string]$ExpectedMunicipality = "") {
