@@ -77,6 +77,17 @@ Documentación oficial:
 6. Si Wrangler no está autorizado, PowerShell imprimirá una URL y un código. Abre la URL manualmente en **Opera**, introduce el código y pulsa **Approve / Authorize**. PowerShell continuará automáticamente cuando apruebes. No copies ni generes un API token.
 7. El orquestador guarda únicamente la URL y estado técnico de staging en `data/official/nodaltra-staging-runtime.json` (ruta ignorada por Git). El secreto bootstrap se muestra una sola vez; consérvalo en tu gestor de contraseñas. Sólo cuando existan datos reales del primer cliente, ejecuta con `-BootstrapOwner` para crear su workspace.
 
+**Importante después de la primera instalación:** el aprovisionador vuelve a generar `SAAS_JWT_SECRET` y `SAAS_BOOTSTRAP_SECRET` cuando despliega. Eso invalida sesiones anteriores y cambia el secreto de bootstrap. No vuelvas a desplegar sólo para dar de alta a un cliente. En la misma copia local, usa `-SkipDeployment`; el orquestador recupera la URL del archivo ignorado local, valida `/api/health` y se niega a continuar si staging no está sano.
+
+Ejemplo posterior, sin volver a rotar secretos ni repetir importación:
+
+```powershell
+.\scripts\continue-nodaltra-agro.ps1 -SkipTests -SkipSiapDownload -SkipSiapImport -SkipDeployment -BootstrapOwner -CreatePilotFieldSeason
+```
+
+Para un lote pecuario usa `-CreatePilotLivestockLot` en lugar de `-CreatePilotFieldSeason`. Conserva el secreto de bootstrap de la primera instalación en tu gestor de contraseñas; si se pierde, no intentes adivinarlo ni crear otro workspace. Una rotación intencional debe tratarse como operación de administración y probarse con sesiones/usuarios existentes.
+
+
 Si no tienes Node.js 22+, instálalo desde https://nodejs.org/ y vuelve al paso 1. No se necesita Docker para ejecutar el instalador.
 
 ### Volver a ejecutar después
