@@ -20,6 +20,12 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$InitialEnvironment = @{
+  SUPABASE_ACCESS_TOKEN = $env:SUPABASE_ACCESS_TOKEN
+  NODALTRA_SUPABASE_PROJECT_REF = $env:NODALTRA_SUPABASE_PROJECT_REF
+  NODALTRA_TENANT_ID = $env:NODALTRA_TENANT_ID
+  NODALTRA_FIELD_SEASON_ID = $env:NODALTRA_FIELD_SEASON_ID
+}
 Set-Location $RepoRoot
 
 function Write-Step([string]$Text) {
@@ -302,7 +308,10 @@ function Invoke-FirstWorkspaceBootstrap([string]$WorkerUrl) {
     password = $password
   } | ConvertTo-Json -Compress
   $session = $null
-  $result = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/auth/bootstrap" -Method Post -ContentType "application/json" -Body $body -SessionVariable NodaltraSession
+  $result = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/auth/bootstrap" -Method Post -ContentType "application/json" -Headers @{ Origin = $WorkerUrl.TrimEnd("/") } -Body $body -SessionVariable NodaltraSession
+  $body = $null
+  $bootstrap = $null
+  $password = $null
   if (-not $result.authenticated -or -not $result.tenant.id) {
     throw "El endpoint de bootstrap no confirmó la creación del workspace propietario."
   }
@@ -490,6 +499,7 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   $lotResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/lots" -Body $lotBody
   $lotId = [string]$lotResponse.lot.id
   if (-not $lotId) { throw "NODALTRA no devolvió el ID del lote." }
+  $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/lots/" + $lotId + "/production-update") -Body @{ actualQuantity = 0; availableQuantity = 0; status = "in_production" }
   Write-Host "Lote de producción creado: $lotId (sin rendimiento ni inventario inventados)." -ForegroundColor Green
 
   Write-Step "Geometría real del predio — registro y revisión"
@@ -650,6 +660,7 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
   }
   $lotId = [string]$lotResponse.lot.id
   if (-not $lotId) { throw "No se creó el lote pecuario." }
+  $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/lots/" + $lotId + "/production-update") -Body @{ actualQuantity = $headCount; availableQuantity = $availableHeads; status = "in_production" }
   $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/census-observations" -Body @{
     productionLotId = $lotId; headCount = [int]$headCount
     sourceClass = "physical_count"; notes = "Conteo físico inicial del piloto."
@@ -1022,5 +1033,12 @@ catch {
   exit 1
 }
 finally {
-  Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
+  foreach ($name in $InitialEnvironment.Keys) {
+    $value = $InitialEnvironment[$name]
+    if ($null -eq $value) {
+      Remove-Item ("Env:" + $name) -ErrorAction SilentlyContinue
+    } else {
+      Set-Item ("Env:" + $name) $value
+    }
+  }
 }
