@@ -57,7 +57,7 @@ async function fetchJson(url,{method="GET",body,headers={},retries=3,timeoutMs=9
   }
   throw lastError||new Error("HTTP request failed.");
 }
-function projectCoordinate([longitude,latitude]){
+export function projectCoordinate([longitude,latitude]){
   if(longitude < -102 || longitude >= -96 || latitude < 0 || latitude > 50){
     throw new Error("This processor currently accepts Querétaro field boundaries in UTM zone 14N only (longitude -102 to -96, northern hemisphere).");
   }
