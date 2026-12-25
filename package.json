@@ -20,7 +20,9 @@
     "data:import:siap:history": "node scripts/import-siap-history.mjs",
     "build:worker": "esbuild src/worker.mjs --bundle --platform=node --format=esm --target=es2022 --external:node:* --outfile=dist/worker.mjs",
     "ops:staging": "node scripts/provision-staging.mjs",
-    "test:staging": "node --test test/staging-provisioner.test.mjs"
+    "test:staging": "node --test test/staging-provisioner.test.mjs",
+    "data:import:siap:api": "node scripts/import-siap-via-supabase-api.mjs",
+    "ops:continue": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/continue-nodaltra-agro.ps1"
   },
   "dependencies": {
     "pg": "^8.16.3",
