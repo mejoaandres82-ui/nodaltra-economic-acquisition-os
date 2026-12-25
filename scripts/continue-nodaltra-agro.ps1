@@ -165,7 +165,7 @@ function New-SiapMapping([string]$CsvPath, [string]$ManifestPath, [string]$Targe
     columns = $columns
     constants = $constants
   }
-  $mapping | ConvertTo-Json -Depth 10 | Set-Content -Encoding UTF8 $TargetPath
+  [System.IO.File]::WriteAllText($TargetPath, ($mapping | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
   Write-Host "Mapeo guardado: $TargetPath" -ForegroundColor Green
   if (-not $verified) {
     Write-Warning "No se verificó el diccionario. Se permitirá el dry-run, pero la importación real permanecerá bloqueada."
@@ -235,7 +235,7 @@ function Invoke-BetaAssessment($Session, [string]$WorkerUrl) {
     cropCycle = $cohort.crop_cycle
     waterModality = $cohort.water_modality
   } | ConvertTo-Json -Compress
-  $assessment = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/predictive/assess" -Method Post -ContentType "application/json" -Body $payload -WebSession $Session
+  $assessment = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/predictive/assess" -Method Post -ContentType "application/json" -Headers @{ Origin = $WorkerUrl } -Body $payload -WebSession $Session
   $yield = $assessment.model.yieldModel.result
   Write-Host ("Estado del modelo: " + $yield.status + " | releaseState: " + $yield.releaseState)
   if ($yield.prediction) {
@@ -406,7 +406,7 @@ try {
   Write-Host "No se habilitaron pagos bancarios, CFDI/Carta Porte ni integraciones oficiales no desplegadas."
 }
 catch {
-  Write-Error $_
+  Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
   exit 1
 }
 finally {
