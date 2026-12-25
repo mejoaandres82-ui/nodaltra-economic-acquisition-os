@@ -64,16 +64,17 @@ Procesador: `scripts/ingest-sentinel2-field-evidence.mjs`
 - Deriva NDVI, EVI, NDRE y NDWI (Green–NIR, proxy de agua superficial). NDWI no se interpreta como humedad radicular ni estrés hídrico del cultivo.
 - Guarda fecha, ID de producto, baseline, resolución, fracción válida de píxeles, definición de índices, versión de procesamiento y hash de metadatos; no copia las imágenes originales a R2 ni PostgreSQL.
 
-Primero siempre ejecuta dry-run:
+La ejecución normal se realiza desde el orquestador PowerShell con una sesión autenticada del propietario:
 
-```powershell
-$env:NODALTRA_SUPABASE_PROJECT_REF = "xsiwxnjrfnnlujgfctsn"
-$env:NODALTRA_TENANT_ID = "<tenant UUID real>"
-$env:NODALTRA_FIELD_SEASON_ID = "<season UUID real>"
-node scripts/ingest-sentinel2-field-evidence.mjs --max-items 20 --max-cloud-pct 30 --min-valid-pixel-pct 50
-```
+\`\`\`powershell
+.\scripts\continue-nodaltra-agro.ps1 -BootstrapOwner -CreatePilotFieldSeason -ProcessSentinel2
+\`\`\`
 
-La opción `--write` es independiente y requiere confirmación del operador. Las inserciones son idempotentes por tenant, límite, producto STAC y versión de procesamiento.
+El orquestador llama \`GET /api/v1/predictive/field-evidence?seasonId=...\` con la cookie de la sesión; el Worker sólo devuelve los límites pertenecientes a ese tenant y la temporada. El operador elige un límite \`verified\`. El CLI recibe un export local \`--boundary-file\` y escribe un paquete \`--output\` dentro de \`data/pilot-intake/\`, ignorada por Git.
+
+El procesador Sentinel-2 **no usa PAT, no llama a Supabase Management API y no escribe en la base**. Sólo consulta STAC/COG públicos y devuelve escenas procesadas con sus métricas/procedencia en el archivo local. Tras revisar escenas y cobertura, PowerShell solicita \`IMPORTAR-INDICES-SATELITALES\` y envía las observaciones a \`POST /api/v1/predictive/satellite-observations\` usando la sesión del tenant. El Worker verifica propietario, temporada, límite verificado, dominio STAC, versión del procesador, baseline radiométrico y gates de calidad antes de insertar de manera idempotente.
+
+La API exige ≤30% de nube a nivel de escena y ≥50% de píxeles válidos dentro del polígono. Una escena sin metadatos de nubes se descarta en el CLI. Las imágenes originales permanecen en COG públicos y no se copian a R2 ni PostgreSQL; sólo se conservan estadísticas agregadas y metadatos auditables.
 
 ## Flujo pecuario
 
