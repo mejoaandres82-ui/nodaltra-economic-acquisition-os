@@ -113,4 +113,24 @@ test("Livestock weight and feed APIs do not represent data capture as a calibrat
   assert.equal(sender2.get().status,201);
   assert.equal(sender2.get().body.fcrEligibility,true);
   assert.equal(sender2.get().body.status,"recorded_not_model_calibrated");
+
+  const sender3=responseSender();
+  await handleLivestockEvidenceApi({
+    method:"POST",path:"/api/v1/livestock/feed-events",client,
+    identity:{tenantId,userId,role:"operator"},readBody:async()=>({
+      productionLotId:lotId,eventType:"offered",feedName:"Etiqueta alimento",quantityKg:10,
+      dryMatterPct:88,sourceClass:"feed_label"
+    }),req:{},send:sender3.send,res:{}
+  });
+  assert.equal(sender3.get().status,201);
+
+  const sender4=responseSender();
+  await handleLivestockEvidenceApi({
+    method:"POST",path:"/api/v1/livestock/census-observations",client,
+    identity:{tenantId,userId,role:"operator"},readBody:async()=>({
+      productionLotId:lotId,headCount:20,deathsSincePrevious:1,
+      sourceClass:"physical_count"
+    }),req:{},send:sender4.send,res:{}
+  });
+  assert.equal(sender4.get().status,201);
 });
