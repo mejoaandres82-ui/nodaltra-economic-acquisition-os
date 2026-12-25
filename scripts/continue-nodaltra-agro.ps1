@@ -7,6 +7,7 @@ param(
   [switch]$SkipTests,
   [switch]$SkipSiapDownload,
   [switch]$SkipSiapImport,
+  [switch]$IncludeLivestockData,
   [switch]$SkipDeployment,
   [switch]$BootstrapOwner,
   [switch]$SkipPilotTemplates
@@ -69,6 +70,59 @@ function Read-HeaderMapping(
   }
   return $value
 }
+function New-SiapLivestockMapping([string]$CsvPath, [string]$ManifestPath, [string]$TargetPath) {
+  $inspectText = & node "scripts/inspect-dataset.mjs" $CsvPath
+  if ($LASTEXITCODE -ne 0) { throw "No se pudo inspeccionar el CSV pecuario SIAP." }
+  $inspection = ($inspectText -join [Environment]::NewLine) | ConvertFrom-Json
+  $headers = @($inspection.columns)
+  Write-Host "Encabezados exactos del cierre pecuario:" -ForegroundColor Yellow
+  $headers | ForEach-Object { Write-Host "  - $_" }
+  $manifest = Get-Content -Raw $ManifestPath | ConvertFrom-Json
+  $dictionarySha = [string]$manifest.dictionary.sha256
+  $dictionaryPath = Join-Path (Split-Path $ManifestPath -Parent) ([string]$manifest.dictionary.path)
+  if (-not $dictionarySha -or -not (Test-Path $dictionaryPath)) {
+    throw "No existe el diccionario XLSX pecuario válido o falta su SHA-256."
+  }
+  try { Start-Process $dictionaryPath | Out-Null } catch { Write-Warning "No se pudo abrir automáticamente el XLSX pecuario." }
+
+  $columns = [ordered]@{}
+  $columns.referenceYear = Read-HeaderMapping "referenceYear" "año de referencia" $headers @("^(año|ano|anio|year)$","ejercicio|anio") -Required
+  $columns.stateName = Read-HeaderMapping "stateName" "nombre del estado" $headers @("^estado$","entidad") -Required
+  $columns.municipalityName = Read-HeaderMapping "municipalityName" "nombre del municipio" $headers @("^municipio$","nombre.*municipio") -Required
+  $columns.commodityName = Read-HeaderMapping "commodityName" "especie/producto pecuario" $headers @("producto","especie","nombre.*producto") -Required
+  $columns.commodityCode = Read-HeaderMapping "commodityCode" "clave de especie/producto" $headers @("clave.*producto","cve.*producto","clave.*especie")
+  $columns.varietyOrSpecies = Read-HeaderMapping "varietyOrSpecies" "especie (bovino, porcino, ave, etc.)" $headers @("especie","ganado","grupo.*producto")
+  $columns.productionVolume = Read-HeaderMapping "productionVolume" "volumen anual de producción" $headers @("volumen.*produccion","produccion","producción")
+  $columns.productionUnit = Read-HeaderMapping "productionUnit" "unidad del volumen" $headers @("unidad.*medida","unidad.*produccion","unidad")
+  $columns.producerPriceMxn = Read-HeaderMapping "producerPriceMxn" "precio medio rural" $headers @("precio.*medio.*rural","^pmr$")
+  $columns.productionValueMxn = Read-HeaderMapping "productionValueMxn" "valor de producción" $headers @("valor.*produccion","valor.*producción")
+  $columns.headcount = Read-HeaderMapping "headcount" "inventario/existencias de animales (si existe)" $headers @("inventario","existencias","cabezas")
+  $columns.slaughterCount = Read-HeaderMapping "slaughterCount" "animales sacrificados (si existe)" $headers @("sacrific","sacrificados")
+
+  $verification = Read-Host "Después de cotejar campos y unidades con el diccionario pecuario oficial, escribe DICTIONARY-VERIFIED"
+  $verified = $verification -ceq "DICTIONARY-VERIFIED"
+  $mapping = [ordered]@{
+    sourceCode = "SIAP_PECUARIO"
+    datasetVersion = "SIAP Cierre pecuario municipal 2006-2025"
+    sourceUrlTemplate = "https://nube.agricultura.gob.mx/index.php?ANIO={year}&view=E370DEBE-390827E8-72838350-94616860"
+    sourceUrl = "https://nube.agricultura.gob.mx/datosAbiertos/Pecuario.php"
+    geography = "municipal"
+    productionKind = "livestock"
+    dictionaryVerified = $verified
+    dictionarySha256 = $dictionarySha
+    dictionaryVerifiedAt = if ($verified) { (Get-Date).ToUniversalTime().ToString("o") } else { $null }
+    dictionaryVerifiedBy = if ($verified) { [Environment]::UserName } else { $null }
+    delimiter = "auto"
+    decimalSeparator = "."
+    thousandsSeparator = ","
+    columns = $columns
+    constants = @{ geographyLevel = "municipality"; productionKind = "livestock" }
+  }
+  [System.IO.File]::WriteAllText($TargetPath, ($mapping | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
+  Write-Host "Mapeo pecuario guardado: $TargetPath" -ForegroundColor Green
+  return $mapping
+}
+
 function New-PilotTemplates {
   $folder = Join-Path $RepoRoot "data/pilot-intake"
   New-Item -ItemType Directory -Force -Path $folder | Out-Null
@@ -352,6 +406,67 @@ try {
     }
   } else {
     Write-Warning "Se omitió la importación SIAP por -SkipSiapImport."
+  }
+
+  if ($IncludeLivestockData -and -not $SkipSiapImport) {
+    Write-Step "Pecuario — descarga, diccionario y datos oficiales municipales"
+    $livestockDir = Join-Path $RepoRoot "data/official/siap-pecuario-2006-2025"
+    $livestockManifest = Join-Path $livestockDir "manifest.json"
+    Invoke-External "node.exe" @(
+      "scripts/download-siap-livestock-history.mjs",
+      "--from","2006",
+      "--to","2025",
+      "--out-dir","data/official/siap-pecuario-2006-2025",
+      "--concurrency","2"
+    )
+    $livestockData = Get-Content -Raw $livestockManifest | ConvertFrom-Json
+    $livestockAvailable = @($livestockData.annualFiles | Where-Object { $_.status -ne "failed" } | Sort-Object year)
+    if ($livestockAvailable.Count -eq 0) { throw "No se descargaron cierres pecuarios municipales válidos." }
+    $livestockCsv = Join-Path $livestockDir $livestockAvailable[-1].path
+    $livestockMappingPath = Join-Path $livestockDir "siap-pecuario.mapping.json"
+    if (-not (Test-Path $livestockMappingPath)) {
+      $null = New-SiapLivestockMapping -CsvPath $livestockCsv -ManifestPath $livestockManifest -TargetPath $livestockMappingPath
+    }
+    $livestockMapping = Get-Content -Raw $livestockMappingPath | ConvertFrom-Json
+    foreach ($yearFile in $livestockAvailable) {
+      $filePath = Join-Path $livestockDir $yearFile.path
+      Write-Host "Dry-run pecuario SIAP $($yearFile.year)"
+      Invoke-External "node.exe" @(
+        "scripts/import-siap-via-supabase-api.mjs",
+        "--file",$filePath,
+        "--mapping",$livestockMappingPath,
+        "--manifest",$livestockManifest,
+        "--expected-year",([int]$yearFile.year).ToString(),
+        "--project-ref","xsiwxnjrfnnlujgfctsn",
+        "--dry-run"
+      )
+    }
+    if ($livestockMapping.dictionaryVerified -eq $true) {
+      $answer = Read-Host "Para escribir los cierres pecuarios públicos en nodaltra-staging, escribe IMPORTAR-SIAP-PECUARIO"
+      if ($answer -ceq "IMPORTAR-SIAP-PECUARIO") {
+        if (-not $env:SUPABASE_ACCESS_TOKEN) {
+          $secureToken = Read-Host "Pega el PAT EXISTENTE de Supabase (Database Read/Write). No generes otro." -AsSecureString
+          $env:SUPABASE_ACCESS_TOKEN = Convert-SecureStringToPlainText $secureToken
+        }
+        foreach ($yearFile in $livestockAvailable) {
+          $filePath = Join-Path $livestockDir $yearFile.path
+          Invoke-External "node.exe" @(
+            "scripts/import-siap-via-supabase-api.mjs",
+            "--file",$filePath,
+            "--mapping",$livestockMappingPath,
+            "--manifest",$livestockManifest,
+            "--expected-year",([int]$yearFile.year).ToString(),
+            "--project-ref","xsiwxnjrfnnlujgfctsn",
+            "--write"
+          )
+        }
+      } else {
+        Write-Warning "Importación pecuaria cancelada por el operador."
+      }
+    } else {
+      Write-Warning "El diccionario pecuario no se verificó; no se realizará importación real."
+    }
+    Write-Warning "Las estadísticas pecuarias municipales se muestran como contexto sectorial. No calibran ganancia de peso, conversión alimenticia, salud ni mortalidad de un hato individual."
   }
 
   if (-not $SkipPilotTemplates) {
