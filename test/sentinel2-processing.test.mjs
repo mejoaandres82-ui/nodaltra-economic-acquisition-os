@@ -40,7 +40,7 @@ test("Sentinel-2 SCL keeps vegetation and non-vegetated land only",()=>{
 test("spectral index formulas return stable NDVI, EVI, NDWI and NDRE",()=>{
   const indices=calculateSentinel2Indices({blue:0.1,green:0.2,red:0.2,nir:0.6,redEdge:0.3,narrowNir:0.6});
   assert.ok(Math.abs(indices.ndvi-0.5)<1e-12);
-  assert.ok(Math.abs(indices.evi-(2.5*0.4/(0.6+1.2-1.5+1)))<1e-12);
+  assert.ok(Math.abs(indices.evi-(2.5*0.4/(0.6+1.2-0.75+1)))<1e-12);
   assert.ok(Math.abs(indices.ndwi+0.5)<1e-12);
   assert.ok(Math.abs(indices.ndre-(0.3/0.9))<1e-12);
 });
