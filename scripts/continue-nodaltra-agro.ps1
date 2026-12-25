@@ -633,13 +633,16 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
   if (-not $batchCode) { $batchCode = "LIV-" + (Get-Date -Format "yyyyMMdd-HHmm") }
   $headCount = Convert-UserNumber (Read-Host "Número REAL de cabezas en conteo físico") "headCount" -Required
   if ($headCount -le 0 -or $headCount -ne [math]::Truncate($headCount)) { throw "headCount debe ser entero y mayor que cero." }
+  $availableHeads = Convert-UserNumber (Read-Host "Cabezas confirmadas como disponibles para comercialización (Enter = 0; no asumir que todo el hato está disponible)") "availableHeads"
+  if ($null -eq $availableHeads) { $availableHeads = 0 }
+  if ($availableHeads -lt 0 -or $availableHeads -gt $headCount -or $availableHeads -ne [math]::Truncate($availableHeads)) { throw "La disponibilidad debe ser un entero entre 0 y el conteo físico." }
   $averageWeight = Convert-UserNumber (Read-Host "Peso promedio real del lote en kg (opcional; sólo si se pesó)") "averageLiveWeightKg"
   $lotResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/lots" -Body @{
     producerId = $producerId; siteId = $siteId; lotCode = $batchCode
     productionKind = "livestock"; commodity = $commodity
     varietyOrBreed = if ($breed) { $breed } else { $null }
     unit = "head"; plannedQuantity = $null; actualQuantity = $headCount
-    availableQuantity = $headCount; reservedQuantity = 0
+    availableQuantity = $availableHeads; reservedQuantity = 0
     notes = "Cantidad basada en el conteo inicial informado; registrar movimientos antes de usar como disponibilidad comercial."
     species = $species; outputType = "live_animal"; animalCount = [int]$headCount
     averageLiveWeightKg = $averageWeight
@@ -717,9 +720,9 @@ function Invoke-Sentinel2ParcelProcessing([string]$TenantId,[string]$SeasonId) {
   Write-Host "Observaciones Sentinel-2 guardadas de manera idempotente. Son señales espectrales, no pronósticos de rendimiento." -ForegroundColor Green
 }
 
-function Invoke-BetaAssessment($Session, [string]$WorkerUrl, [string]$FieldSeasonId = "", [string]$ExpectedCrop = "") {
+function Invoke-BetaAssessment($Session, [string]$WorkerUrl, [string]$FieldSeasonId = "", [string]$ExpectedCrop = "", [string]$ExpectedMunicipality = "") {
   Write-Step "Evaluación predictiva beta con datos SIAP importados"
-  $municipality = Read-Host "Municipio de Querétaro para la evaluación beta (debe coincidir con el predio o zona)"
+  $municipality = if ($ExpectedMunicipality) { $ExpectedMunicipality } else { Read-Host "Municipio de Querétaro para la evaluación beta (debe coincidir con el predio o zona)" }
   $encoded = [Uri]::EscapeDataString($municipality)
   $catalog = Invoke-RestMethod -Uri "$WorkerUrl/api/v1/predictive/crop-catalog?municipality=$encoded" -Method Get -WebSession $Session
   $cohorts = @($catalog.cohorts)
@@ -757,7 +760,7 @@ function Invoke-BetaAssessment($Session, [string]$WorkerUrl, [string]$FieldSeaso
     Write-Host ("Modelo: " + $yield.selectedModelLabel + " | MAE: " + $yield.metrics.maeKgHa + " | R²: " + $yield.metrics.r2)
     Write-Host "No utilizar la salida como garantía ni prescripción parcelaria." -ForegroundColor Yellow
   } else {
-    Write-Warning ($yield.reason ?? "El modelo no publicó una estimación.")
+    if ($yield.reason) { Write-Warning $yield.reason } else { Write-Warning "El modelo no publicó una estimación." }
   }
 }
 
@@ -978,7 +981,7 @@ try {
     if ($CreatePilotFieldSeason) {
       $pilot = Invoke-CreatePilotFieldSeason -BootstrapResult $bootstrapResult -WorkerUrl $workerUrl -RunSentinel2:$ProcessSentinel2
       if (-not $SkipSiapImport) {
-        Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl -FieldSeasonId $pilot.SeasonId -ExpectedCrop $pilot.Crop
+        Invoke-BetaAssessment -Session $bootstrapResult.Session -WorkerUrl $workerUrl -FieldSeasonId $pilot.SeasonId -ExpectedCrop $pilot.Crop -ExpectedMunicipality $pilot.Municipality
       }
       Write-Host ("Piloto agrícola creado: Producer " + $pilot.ProducerId + " · Site " + $pilot.SiteId + " · Season " + $pilot.SeasonId + " · Lot " + $pilot.LotId + " · Boundary " + $pilot.BoundaryId) -ForegroundColor Green
     } elseif ($CreatePilotLivestockLot) {
