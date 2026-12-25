@@ -140,7 +140,11 @@ function New-PilotTemplates {
     "harvest-outcome.csv" = "season_code,lot_code,harvested_at,gross_quantity,saleable_quantity,rejected_quantity,lost_quantity,unit,loss_cause,quality_grade,actual_price_mxn_per_unit,actual_buyer,delivery_date,evidence_reference"
     "buyer-requirement.csv" = "buyer_name,commodity,production_kind,quantity,unit,quality_specification,destination_municipality,destination_state,needed_from,needed_until,target_price_mxn,price_unit,verification_status"
     "field-observation.csv" = "season_code,observed_at,observation_type,rainfall_mm,min_temperature_c,max_temperature_c,soil_moisture_pct,irrigation_volume_m3,severity,affected_area_pct,notes,evidence_reference"
+    "soil-profile.csv" = "boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url"
     "livestock-batch.csv" = "producer_name,batch_code,species,breed,headcount,average_start_weight_kg,average_weight_date,feed_type,feed_quantity,feed_unit,water_source,health_event_date,health_event_type,mortality_count,final_weight_kg,slaughter_or_sale_date"
+    "livestock-weight-observations.csv" = "production_lot_id,subject_type,animal_id,observed_at,weight_kg,measurement_method,source_class,evidence_url,notes"
+    "livestock-feed-events.csv" = "production_lot_id,occurred_at,event_type,feed_name,feed_batch_number,quantity_kg,dry_matter_pct,crude_protein_pct,metabolizable_energy_mj_kg_dm,total_cost_mxn,source_class,evidence_url,notes"
+    "livestock-census-observations.csv" = "production_lot_id,observed_at,head_count,deaths_since_previous,births_since_previous,entries_since_previous,exits_since_previous,source_class,evidence_url,notes"
   }
   foreach ($name in $templates.Keys) {
     $path = Join-Path $folder $name
@@ -155,6 +159,33 @@ function New-PilotTemplates {
     'Los Fertres,buyer_processor,Querétaro,livestock_buyer_hypothesis,https://www.mexicanbeef.org/members/,unqualified,,,,,,verify_supplier_requirements_and_lot_traceability',
     'Grupo GANFER,protected_agriculture_producer,Querétaro,second_wave_account,https://www.google.com/maps/search/?api=1&query=Grupo+GANFER+Queretaro,unqualified,,,,,,verify_operating_site_and_regional_decision_maker'
   )
+  $evidenceGuide = @"
+# Captura de evidencia predictiva — NO usar datos inventados
+
+## Límite de parcela
+- Capturar un polígono GeoJSON EPSG:4326 del lote agrícola, no dibujar un rectángulo aproximado.
+- Guardar coordenadas longitude/latitude, anillo cerrado y geometría real del predio. La API valida formato/rango; un administrador debe verificar la evidencia antes de habilitar extracción satelital.
+- El área declarada y el área del polígono son dos campos diferentes. Registrar cómo se midió cada uno.
+
+## Suelo
+- Registrar cada muestra y profundidad por separado (por ejemplo, 0–30 cm y 30–60 cm).
+- Campo, laboratorio y SoilGrids se identifican con source_class distinto; una estimación de SoilGrids nunca es un análisis de laboratorio.
+- No completar capacidad de campo, punto de marchitez, densidad aparente o conductividad hidráulica sin medición/fuente.
+
+## Cosecha
+- Medir kg/t, cosecha bruta, comercializable, rechazada y perdida por lote; conservar fecha, método de pesaje, humedad/calidad y evidencia.
+- Ausencia de registro no significa cero merma ni cero producción.
+
+## Pecuario
+- Pesar el mismo lote/animal con identificador estable y registrar fecha/método.
+- Diferenciar alimento ofrecido, consumido y devuelto; conservar humedad/materia seca y evidencia del producto.
+- Hacer censo físico de cabezas y registrar entradas, salidas, nacimientos y muertes en intervalos definidos.
+- No calcular FCR sin consumo real de materia seca y ganancia de peso del mismo lote/periodo. No emitir diagnóstico o tratamiento veterinario.
+"@
+  $guidePath = Join-Path $folder "field-evidence-capture.md"
+  if (-not (Test-Path $guidePath)) {
+    [System.IO.File]::WriteAllText($guidePath, $evidenceGuide, [System.Text.UTF8Encoding]::new($false))
+  }
   $prospectHeader = 'organization,segment,municipality,role_fit,source_url,qualification_status,confirmed_products,actual_volume,decision_maker,consent_to_contact,last_touch,next_action'
   $prospectPath = Join-Path $folder "prospect-pipeline.csv"
   if (-not (Test-Path $prospectPath)) {
