@@ -169,7 +169,8 @@ function spectralIndices({blue,green,red,nir,redEdge,narrowNir}){
 }
 async function processItem(item,{geometryProjected,sasToken,maxCloudPct,minValidPixelPct}){
   const cloudCover=Number(item.properties?.["eo:cloud_cover"]);
-  if(Number.isFinite(cloudCover)&&cloudCover>maxCloudPct)return {status:"skipped_cloud_cover",itemId:item.id,cloudCoverPct:cloudCover};
+  if(!Number.isFinite(cloudCover))return {status:"skipped_missing_cloud_cover_metadata",itemId:item.id};
+  if(cloudCover>maxCloudPct)return {status:"skipped_cloud_cover",itemId:item.id,cloudCoverPct:cloudCover};
   const baseline=itemBaseline(item);
   if(!baseline)return {status:"skipped_missing_processing_baseline",itemId:item.id};
   const offset=baseline.major>=4?-1000:0;
