@@ -21,7 +21,7 @@ test("SIAP livestock dictionary URL is explicit and versionable",()=>{
 });
 
 test("SIAP livestock CSV rejects HTML and accepts delimited tabular rows",()=>{
-  assert.throws(()=>validateSiapLivestockCsvBytes(Buffer.from("<html>error</html>"),"text/html"),/HTML/);
+  assert.throws(()=>validateSiapLivestockCsvBytes(Buffer.from("<html>"+ "x".repeat(600)),"text/html"),/HTML/);
   const csv=Buffer.from("Estado,Municipio,Año,Producto,Volumen\nQuerétaro,Querétaro,2025,Bovino,10\n"+"x".repeat(600));
   const result=validateSiapLivestockCsvBytes(csv,"text/csv");
   assert.ok(result.headers.includes("Producto"));
