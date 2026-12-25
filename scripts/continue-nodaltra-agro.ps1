@@ -10,6 +10,8 @@ param(
   [switch]$IncludeLivestockData,
   [switch]$SkipDeployment,
   [switch]$BootstrapOwner,
+  [switch]$CreatePilotFieldSeason,
+  [switch]$ProcessSentinel2,
   [switch]$SkipPilotTemplates
 )
 
@@ -308,6 +310,269 @@ function Invoke-FirstWorkspaceBootstrap([string]$WorkerUrl) {
   Write-Host "Workspace creado: $($result.tenant.name) · $($result.tenant.slug)" -ForegroundColor Green
   Write-Host ("Municipios disponibles en el motor: " + @($catalog.municipalities).Count)
   return @{ Session = $session; Tenant = $result.tenant }
+}
+
+function Invoke-NodaltraSessionApi(
+  [string]$WorkerUrl,
+  $Session,
+  [string]$Method,
+  [string]$Path,
+  $Body = $null
+) {
+  $uri = $WorkerUrl.TrimEnd("/") + $Path
+  $parameters = @{
+    Uri = $uri
+    Method = $Method
+    ErrorAction = "Stop"
+    WebSession = $Session
+  }
+  if ($Method -in @("POST","PATCH","PUT","DELETE")) {
+    $parameters.Headers = @{ Origin = $WorkerUrl.TrimEnd("/") }
+    $parameters.ContentType = "application/json"
+    if ($null -ne $Body) {
+      $parameters.Body = $Body | ConvertTo-Json -Depth 15 -Compress
+    }
+  }
+  return Invoke-RestMethod @parameters
+}
+function Convert-UserNumber([string]$Value, [string]$Field, [switch]$Required) {
+  if ([string]::IsNullOrWhiteSpace($Value)) {
+    if ($Required) { throw "El campo $Field es obligatorio." }
+    return $null
+  }
+  $parsed = 0.0
+  $style = [Globalization.NumberStyles]::Float
+  $culture = [Globalization.CultureInfo]::InvariantCulture
+  if (-not [double]::TryParse($Value,$style,$culture,[ref]$parsed) -or [double]::IsNaN($parsed) -or [double]::IsInfinity($parsed)) {
+    throw "$Field debe ser un número decimal válido usando punto decimal."
+  }
+  return $parsed
+}
+function Convert-UserDate([string]$Value, [string]$Field, [switch]$Required) {
+  if ([string]::IsNullOrWhiteSpace($Value)) {
+    if ($Required) { throw "$Field es obligatorio." }
+    return $null
+  }
+  $parsed = [datetime]::MinValue
+  $culture = [Globalization.CultureInfo]::InvariantCulture
+  if (-not [datetime]::TryParseExact($Value,"yyyy-MM-dd",$culture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$parsed)) {
+    throw "$Field debe tener formato YYYY-MM-DD."
+  }
+  return $parsed.ToUniversalTime().ToString("yyyy-MM-dd")
+}
+function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [switch]$RunSentinel2) {
+  Write-Step "Alta guiada del primer productor, predio, temporada y lote"
+  Write-Host "Registra datos reales autorizados por el cliente. Los campos desconocidos se dejan vacíos; nunca inventes superficie, fechas o coordenadas." -ForegroundColor Yellow
+
+  $producerLegalName = Read-Host "Razón social/nombre legal del productor"
+  $producerDisplayName = Read-Host "Nombre operativo del productor"
+  if (-not $producerLegalName) { throw "La razón social/nombre legal del productor es obligatorio." }
+  if (-not $producerDisplayName) { $producerDisplayName = $producerLegalName }
+  $producerType = Read-Host "Tipo de productor: agricultural / livestock / mixed [agricultural]"
+  if (-not $producerType) { $producerType = "agricultural" }
+  if ($producerType -notin @("agricultural","livestock","mixed")) { throw "producerType inválido." }
+  $municipality = Read-Host "Municipio real del predio en Querétaro"
+  $locality = Read-Host "Localidad (opcional)"
+  $producerEmail = Read-Host "Correo de contacto autorizado (opcional)"
+  $producerPhone = Read-Host "Teléfono de contacto autorizado (opcional)"
+  if (-not $municipality) { throw "El municipio del predio es obligatorio." }
+
+  $producerBody = @{
+    legalName = $producerLegalName
+    displayName = $producerDisplayName
+    producerType = $producerType
+    state = "Querétaro"
+    municipality = $municipality
+    locality = if ($locality) { $locality } else { $null }
+    email = if ($producerEmail) { $producerEmail } else { $null }
+    phone = if ($producerPhone) { $producerPhone } else { $null }
+    notes = "Alta inicial de piloto; pendiente de validación documental."
+  }
+  $producerResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/producers" -Body $producerBody
+  $producerId = [string]$producerResponse.producer.id
+  if (-not $producerId) { throw "NODALTRA no devolvió el ID del productor." }
+  Write-Host "Productor creado: $producerId" -ForegroundColor Green
+
+  $siteName = Read-Host "Nombre identificador del predio/unidad de producción"
+  if (-not $siteName) { throw "El nombre del predio es obligatorio." }
+  $siteType = Read-Host "Tipo de sitio: field / greenhouse / ranch / barn / apiary / other [field]"
+  if (-not $siteType) { $siteType = "field" }
+  if ($siteType -notin @("field","greenhouse","ranch","barn","apiary","packing","cold_storage","warehouse","other")) { throw "siteType inválido." }
+  $latitudeInput = Read-Host "Latitud GPS real del predio (opcional; decimal)"
+  $longitudeInput = Read-Host "Longitud GPS real del predio (opcional; decimal)"
+  $elevationInput = Read-Host "Altitud medida en metros sobre el nivel del mar (opcional)"
+  $latitude = Convert-UserNumber $latitudeInput "latitude"
+  $longitude = Convert-UserNumber $longitudeInput "longitude"
+  $elevation = $null
+  if ($elevationInput) {
+    $elevationValue = Convert-UserNumber $elevationInput "elevationM" -Required
+    if ($elevationValue -ne [math]::Truncate($elevationValue)) { throw "elevationM debe ser entero." }
+    $elevation = [int]$elevationValue
+  }
+  if (($null -eq $latitude) -xor ($null -eq $longitude)) { throw "Captura latitud y longitud juntas o deja ambas vacías." }
+  $siteBody = @{
+    producerId = $producerId
+    name = $siteName
+    siteType = $siteType
+    state = "Querétaro"
+    municipality = $municipality
+    locality = if ($locality) { $locality } else { $null }
+    latitude = $latitude
+    longitude = $longitude
+    elevationM = $elevation
+  }
+  $siteResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/production-sites" -Body $siteBody
+  $siteId = [string]$siteResponse.site.id
+  if (-not $siteId) { throw "NODALTRA no devolvió el ID del predio." }
+  Write-Host "Predio creado: $siteId" -ForegroundColor Green
+
+  $crop = Read-Host "Cultivo/especie real de la temporada"
+  if (-not $crop) { throw "Cultivo/especie es obligatorio." }
+  $variety = Read-Host "Variedad/cultivar/raza (opcional)"
+  $seasonCode = Read-Host "Código de temporada o ciclo (identificador interno)"
+  if (-not $seasonCode) { $seasonCode = "PILOT-" + (Get-Date -Format "yyyyMMdd-HHmm") }
+  $cycle = Read-Host "Ciclo: spring_summer / autumn_winter / perennial / protected (opcional)"
+  if ($cycle -and $cycle -notin @("spring_summer","autumn_winter","perennial","protected")) { throw "Cycle inválido." }
+  $productionSystem = Read-Host "Sistema: open_field / greenhouse / shade_house / hydroponic / orchard / other [open_field]"
+  if (-not $productionSystem) { $productionSystem = "open_field" }
+  $areaInput = Read-Host "Superficie REAL sembrada del lote en hectáreas"
+  $area = Convert-UserNumber $areaInput "areaHectares" -Required
+  if ($area -le 0) { throw "areaHectares debe ser mayor que cero." }
+  $irrigation = Read-Host "Modalidad: rainfed / gravity / drip / sprinkler / micro_sprinkler / other (opcional)"
+  if ($irrigation -and $irrigation -notin @("rainfed","gravity","drip","sprinkler","micro_sprinkler","other")) { throw "irrigationMethod inválido." }
+  $soilType = Read-Host "Tipo de suelo observado o reportado (opcional)"
+  $plantedAt = Convert-UserDate (Read-Host "Fecha REAL de siembra YYYY-MM-DD (obligatoria para Sentinel-2)") "plantedAt" -Required:$RunSentinel2
+  $harvestStart = Convert-UserDate (Read-Host "Fecha prevista de inicio de cosecha YYYY-MM-DD (opcional)") "expectedHarvestStart"
+  $harvestEnd = Convert-UserDate (Read-Host "Fecha prevista de fin de cosecha YYYY-MM-DD (opcional)") "expectedHarvestEnd"
+  $status = Read-Host "Estado: planned / planted / growing / harvesting / closed / cancelled [growing]"
+  if (-not $status) { $status = "growing" }
+  if ($status -notin @("planned","planted","growing","harvesting","closed","cancelled")) { throw "Status de temporada inválido." }
+
+  $seasonBody = @{
+    producerId = $producerId
+    siteId = $siteId
+    seasonCode = $seasonCode
+    crop = $crop
+    variety = if ($variety) { $variety } else { $null }
+    cycle = if ($cycle) { $cycle } else { $null }
+    productionSystem = $productionSystem
+    areaHectares = $area
+    irrigationMethod = if ($irrigation) { $irrigation } else { $null }
+    soilType = if ($soilType) { $soilType } else { $null }
+    plantedAt = $plantedAt
+    expectedHarvestStart = $harvestStart
+    expectedHarvestEnd = $harvestEnd
+    status = $status
+  }
+  $seasonResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/field-seasons" -Body $seasonBody
+  $seasonId = [string]$seasonResponse.season.id
+  if (-not $seasonId) { throw "NODALTRA no devolvió el ID de la temporada." }
+  Write-Host "Temporada creada: $seasonId" -ForegroundColor Green
+
+  $lotCode = Read-Host "Código del lote de producción (Enter para generar uno)"
+  if (-not $lotCode) { $lotCode = $seasonCode + "-LOT-01" }
+  $lotBody = @{
+    producerId = $producerId
+    siteId = $siteId
+    lotCode = $lotCode
+    productionKind = "crop"
+    commodity = $crop
+    varietyOrBreed = if ($variety) { $variety } else { $null }
+    unit = "kg"
+    plannedQuantity = $null
+    actualQuantity = 0
+    availableQuantity = 0
+    reservedQuantity = 0
+    notes = "Lote inicial de temporada; las cantidades reales se registran con cosecha verificada."
+  }
+  $lotResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/lots" -Body $lotBody
+  $lotId = [string]$lotResponse.lot.id
+  if (-not $lotId) { throw "NODALTRA no devolvió el ID del lote." }
+  Write-Host "Lote de producción creado: $lotId (sin rendimiento ni inventario inventados)." -ForegroundColor Green
+
+  Write-Step "Geometría real del predio — registro y revisión"
+  Write-Host "Usa un GeoJSON Polygon/MultiPolygon EPSG:4326 capturado con GPS o levantamiento real. No dibujes un rectángulo aproximado para llenar este paso." -ForegroundColor Yellow
+  $geoJsonPath = Read-Host "Ruta al archivo GeoJSON real del polígono"
+  if (-not (Test-Path $geoJsonPath -PathType Leaf)) { throw "No existe el archivo GeoJSON especificado." }
+  $geoDocument = Get-Content -Raw $geoJsonPath | ConvertFrom-Json
+  $geometry = if ($geoDocument.type -eq "Feature") { $geoDocument.geometry } else { $geoDocument }
+  if (-not $geometry -or $geometry.type -notin @("Polygon","MultiPolygon")) { throw "El GeoJSON debe contener Polygon o MultiPolygon." }
+  $boundaryAreaInput = Read-Host "Área real del polígono en hectáreas (según levantamiento/GPS)"
+  $boundaryArea = Convert-UserNumber $boundaryAreaInput "boundaryAreaHectares" -Required
+  if ($boundaryArea -le 0) { throw "El área del polígono debe ser mayor que cero." }
+  $sourceReference = Read-Host "Fuente del levantamiento/archivo (referencia, folio o URL; opcional)"
+  $boundaryBody = @{
+    fieldSeasonId = $seasonId
+    areaHectares = $boundaryArea
+    geometryGeojson = $geometry
+    sourceClass = "producer_geojson"
+    sourceReference = if ($sourceReference) { $sourceReference } else { $null }
+  }
+  $boundaryResponse = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/predictive/field-boundaries" -Body $boundaryBody
+  $boundaryId = [string]$boundaryResponse.boundary.id
+  if (-not $boundaryId) { throw "NODALTRA no devolvió el ID de la geometría." }
+  Write-Host "Polígono guardado como PENDING: $boundaryId" -ForegroundColor Yellow
+  Write-Host "Revisa el archivo original y confirma que corresponde al predio y superficie del cliente." -ForegroundColor Yellow
+  $boundaryReview = Read-Host "Para verificar la geometría real como propietario, escribe VERIFICAR-POLIGONO"
+  if ($boundaryReview -cne "VERIFICAR-POLIGONO") {
+    throw "El polígono permanece pendiente de revisión. No se consultarán escenas satelitales."
+  }
+  $reviewBody = @{
+    status = "verified"
+    evidenceConfirmed = $true
+    reviewNote = "El propietario confirmó el archivo y la evidencia original durante la incorporación del piloto."
+  }
+  $verifiedBoundary = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "PATCH" -Path ("/api/v1/predictive/field-boundaries/" + $boundaryId + "/review") -Body $reviewBody
+  if ($verifiedBoundary.boundary.review_status -ne "verified") { throw "La API no confirmó la verificación del polígono." }
+  Write-Host "Polígono verificado por el propietario. El satélite puede procesarse en modo dry-run." -ForegroundColor Green
+
+  if ($RunSentinel2) {
+    Invoke-Sentinel2ParcelProcessing -TenantId ([string]$BootstrapResult.Tenant.id) -SeasonId $seasonId
+  }
+  return @{
+    ProducerId = $producerId
+    SiteId = $siteId
+    SeasonId = $seasonId
+    LotId = $lotId
+    BoundaryId = $boundaryId
+    Municipality = $municipality
+    Crop = $crop
+  }
+}
+function Invoke-Sentinel2ParcelProcessing([string]$TenantId,[string]$SeasonId) {
+  Write-Step "Sentinel-2 L2A — procesamiento por polígono con control de calidad"
+  if (-not $env:SUPABASE_ACCESS_TOKEN) {
+    $secureToken = Read-Host "Pega el PAT EXISTENTE de Supabase (Database Read/Write) para el ingestador satelital." -AsSecureString
+    $env:SUPABASE_ACCESS_TOKEN = Convert-SecureStringToPlainText $secureToken
+  }
+  $env:NODALTRA_SUPABASE_PROJECT_REF = "xsiwxnjrfnnlujgfctsn"
+  $env:NODALTRA_TENANT_ID = $TenantId
+  $env:NODALTRA_FIELD_SEASON_ID = $SeasonId
+  $dryOutput = & node.exe "scripts/ingest-sentinel2-field-evidence.mjs" --max-items 20 --max-cloud-pct 30 --min-valid-pixel-pct 50 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "Sentinel-2 dry-run falló. No se escribieron observaciones." }
+  $dryText = ($dryOutput | Out-String).Trim()
+  try { $dry = $dryText | ConvertFrom-Json } catch { throw "El ingestador satelital no devolvió JSON válido: $dryText" }
+  Write-Host ("Escenas recibidas: " + $dry.scenesReturned + " | Procesadas: " + $dry.scenesProcessed + " | Escrituras: " + $dry.databaseWrites)
+  foreach ($item in @($dry.results)) {
+    Write-Host ("  " + $item.status + " | " + $item.itemId + " | píxel válido " + $item.validPixelPct + "% | NDVI " + $item.ndviMean)
+  }
+  if ([int]$dry.scenesProcessed -le 0) {
+    Write-Warning "No hay escenas con cobertura suficiente. No se escriben índices."
+    return
+  }
+  $confirmation = Read-Host "Para guardar sólo los índices agregados y metadatos de estas escenas, escribe IMPORTAR-INDICES-SATELITALES"
+  if ($confirmation -cne "IMPORTAR-INDICES-SATELITALES") {
+    Write-Warning "Importación satelital cancelada. El dry-run no modificó la base."
+    return
+  }
+  Invoke-External "node.exe" @(
+    "scripts/ingest-sentinel2-field-evidence.mjs",
+    "--max-items","20",
+    "--max-cloud-pct","30",
+    "--min-valid-pixel-pct","50",
+    "--write"
+  )
+  Write-Host "Observaciones Sentinel-2 guardadas de manera idempotente. Son señales espectrales, no pronósticos de rendimiento." -ForegroundColor Green
 }
 
 function Invoke-BetaAssessment($Session, [string]$WorkerUrl) {
