@@ -4,6 +4,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const WRITE_ROLES=new Set(["owner","admin","operator"]);
 const ADMIN_ROLES=new Set(["owner","admin"]);
 const SOURCE_CLASSES=new Set(["measured","verified_external_record","producer_report","estimated"]);
+const FEED_SOURCE_CLASSES=new Set(["measured","feed_label","supplier_certificate","producer_report","estimated"]);
+const CENSUS_SOURCE_CLASSES=new Set(["physical_count","verified_register","producer_report","estimated"]);
 const fail=(send,res,status,message)=>send(res,status,{error:message});
 const finite=value=>value!==null&&value!==undefined&&String(value).trim()!==""&&Number.isFinite(Number(value));
 const bounded=(value,min,max)=>finite(value)&&Number(value)>=min&&Number(value)<=max;
@@ -203,7 +205,7 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
     if(input.crudeProteinPct!==undefined&&input.crudeProteinPct!==null&&!bounded(input.crudeProteinPct,0,100))return fail(send,res,400,"crudeProteinPct must be between 0 and 100."),true;
     if(input.metabolizableEnergyMjKgDm!==undefined&&input.metabolizableEnergyMjKgDm!==null&&!bounded(input.metabolizableEnergyMjKgDm,0,100))return fail(send,res,400,"metabolizableEnergyMjKgDm must be between 0 and 100."),true;
     if(input.totalCostMxn!==undefined&&input.totalCostMxn!==null&&!bounded(input.totalCostMxn,0,1000000000))return fail(send,res,400,"totalCostMxn must be a non-negative value."),true;
-    if(!SOURCE_CLASSES.has(String(input.sourceClass||"")))return fail(send,res,400,"Unsupported sourceClass."),true;
+    if(!FEED_SOURCE_CLASSES.has(String(input.sourceClass||"")))return fail(send,res,400,"Unsupported feed sourceClass."),true;
     const inserted=await client.query(
       "INSERT INTO nodaltra_livestock_feed_events(tenant_id,production_lot_id,occurred_at,event_type,feed_name,feed_batch_number,quantity_kg,dry_matter_pct,crude_protein_pct,metabolizable_energy_mj_kg_dm,total_cost_mxn,source_class,evidence_url,operator_user_id,notes) "+
       "SELECT $1,l.id,COALESCE($3::timestamptz,now()),$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 FROM production_lots l "+
@@ -223,7 +225,7 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
     for(const field of ["headCount","deathsSincePrevious","birthsSincePrevious","entriesSincePrevious","exitsSincePrevious"]){
       if(input[field]!==undefined&&(!Number.isInteger(Number(input[field]))||Number(input[field])<0))return fail(send,res,400,field+" must be a non-negative integer."),true;
     }
-    if(input.headCount===undefined||!SOURCE_CLASSES.has(String(input.sourceClass||"")))return fail(send,res,400,"headCount and valid sourceClass are required."),true;
+    if(input.headCount===undefined||!CENSUS_SOURCE_CLASSES.has(String(input.sourceClass||"")))return fail(send,res,400,"headCount and valid census sourceClass are required."),true;
     const inserted=await client.query(
       "INSERT INTO nodaltra_livestock_census_observations(tenant_id,production_lot_id,observed_at,head_count,deaths_since_previous,births_since_previous,entries_since_previous,exits_since_previous,source_class,evidence_url,operator_user_id,notes) "+
       "SELECT $1,l.id,COALESCE($3::timestamptz,now()),$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM production_lots l "+
