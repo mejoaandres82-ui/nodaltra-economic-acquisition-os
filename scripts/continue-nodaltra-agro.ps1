@@ -346,6 +346,114 @@ function Invoke-NodaltraSessionApi(
   }
   return Invoke-RestMethod @parameters
 }
+function Invoke-CreateBuyerRequirement(
+  [string]$WorkerUrl,
+  $Session,
+  [string]$DefaultCommodity,
+  [string]$ProductionKind,
+  [string]$DefaultMunicipality
+) {
+  Write-Step "Demanda B2B — sólo comprador real y autorizado"
+  $choice = Read-Host "¿Hay un comprador real que haya confirmado este requerimiento y autorizó compartirlo? Escribe S para registrar o Enter para omitir"
+  if ($choice -notin @("S","s","SI","Si","sí","Sí")) {
+    Write-Host "No se creó demanda. Los prospectos no se consideran compradores ni pedidos." -ForegroundColor Yellow
+    return $null
+  }
+
+  $legalName = Read-Host "Razón social/nombre legal del comprador"
+  $displayName = Read-Host "Nombre visible del comprador"
+  if (-not $legalName) { throw "La razón social del comprador es obligatoria." }
+  if (-not $displayName) { $displayName = $legalName }
+  $buyerType = Read-Host "Tipo: processor / wholesaler / retailer / distributor / exporter / institution / other [processor]"
+  if (-not $buyerType) { $buyerType = "processor" }
+  if ($buyerType -notin @("processor","wholesaler","retailer","distributor","exporter","institution","other")) { throw "buyerType inválido." }
+  $buyerState = Read-Host "Estado del comprador/destino [Querétaro]"
+  if (-not $buyerState) { $buyerState = "Querétaro" }
+  $buyerMunicipality = Read-Host "Municipio del comprador/destino (Enter para usar $DefaultMunicipality)"
+  if (-not $buyerMunicipality) { $buyerMunicipality = $DefaultMunicipality }
+  $contactName = Read-Host "Contacto autorizado (opcional)"
+  $email = Read-Host "Correo autorizado (opcional)"
+  $phone = Read-Host "Teléfono autorizado (opcional)"
+  $buyerResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "POST" -Path "/api/v1/buyers" -Body @{
+    legalName = $legalName
+    displayName = $displayName
+    buyerType = $buyerType
+    state = $buyerState
+    municipality = $buyerMunicipality
+    contactName = if ($contactName) { $contactName } else { $null }
+    email = if ($email) { $email } else { $null }
+    phone = if ($phone) { $phone } else { $null }
+  }
+  $buyerId = [string]$buyerResult.buyer.id
+  if (-not $buyerId) { throw "NODALTRA no devolvió el ID del comprador." }
+
+  $evidenceUrl = Read-Host "URL HTTPS de evidencia para verificar al comprador (Enter mantiene buyer unverified)"
+  $verified = $false
+  if ($evidenceUrl) {
+    if ($evidenceUrl -notmatch "^https://") { throw "La evidencia de comprador debe ser una URL HTTPS." }
+    $verifyChoice = Read-Host "Tras revisar la evidencia original y confirmar identidad, escribe VERIFICAR-COMPRADOR"
+    if ($verifyChoice -ceq "VERIFICAR-COMPRADOR") {
+      $verifiedResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "POST" -Path ("/api/v1/buyers/" + $buyerId + "/verify") -Body @{
+        evidenceConfirmed = $true
+        evidenceUrl = $evidenceUrl
+      }
+      $verified = ($verifiedResult.buyer.verification_status -eq "verified")
+    }
+  }
+  if (-not $verified) {
+    Write-Warning "El comprador quedó sin verificar. No se publicará ningún requerimiento."
+  }
+
+  $commodity = Read-Host "Producto/especie requerido [$DefaultCommodity]"
+  if (-not $commodity) { $commodity = $DefaultCommodity }
+  $quantity = Convert-UserNumber (Read-Host "Cantidad requerida confirmada por el comprador") "quantity" -Required
+  if ($quantity -le 0) { throw "La cantidad requerida debe ser mayor que cero." }
+  $unit = Read-Host "Unidad: kg / ton / piece / head / liter / box / crate / dozen / hive"
+  if ($unit -notin @("kg","ton","piece","head","liter","box","crate","dozen","hive")) { throw "Unidad del requerimiento inválida." }
+  $qualityInput = Read-Host "Calidad mínima 1–5 (opcional)"
+  $minimumQuality = $null
+  if ($qualityInput) {
+    $qualityNumber = Convert-UserNumber $qualityInput "minimumQuality" -Required
+    if ($qualityNumber -lt 1 -or $qualityNumber -gt 5 -or $qualityNumber -ne [math]::Truncate($qualityNumber)) { throw "minimumQuality debe ser entero de 1 a 5." }
+    $minimumQuality = [int]$qualityNumber
+  }
+  $priceInput = Read-Host "Precio objetivo MXN/unidad confirmado (opcional)"
+  $targetPrice = Convert-UserNumber $priceInput "targetPriceMxn"
+  $neededFrom = Convert-UserDate (Read-Host "Fecha inicial requerida YYYY-MM-DD (opcional)") "neededFrom"
+  $neededUntil = Convert-UserDate (Read-Host "Fecha final requerida YYYY-MM-DD (opcional)") "neededUntil"
+  if ($neededFrom -and $neededUntil -and $neededUntil -lt $neededFrom) { throw "La fecha final del requerimiento es anterior a la inicial." }
+
+  $requirementResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "POST" -Path "/api/v1/demand" -Body @{
+    buyerId = $buyerId
+    commodity = $commodity
+    productionKind = $ProductionKind
+    quantity = $quantity
+    unit = $unit
+    minimumQuality = $minimumQuality
+    targetPriceMxn = $targetPrice
+    neededFrom = $neededFrom
+    neededUntil = $neededUntil
+    destinationState = $buyerState
+    destinationMunicipality = $buyerMunicipality
+  }
+  $requirementId = [string]$requirementResult.requirement.id
+  if (-not $requirementId) { throw "NODALTRA no devolvió el ID del requerimiento comprador." }
+  $published = $false
+  if ($verified) {
+    $publication = Read-Host "Para publicar este requerimiento verificado en la red B2B, escribe PUBLICAR-REQUERIMIENTO"
+    if ($publication -ceq "PUBLICAR-REQUERIMIENTO") {
+      $publishedResult = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $Session -Method "POST" -Path "/api/v1/marketplace/demands" -Body @{ requirementId = $requirementId }
+      $published = ($publishedResult.demand.publication_status -eq "published")
+    }
+  }
+  if ($published) {
+    Write-Host "Demanda pública creada: $($publishedResult.demand.id). No equivale a orden ni compra confirmada." -ForegroundColor Green
+  } else {
+    Write-Host "Requerimiento guardado en el workspace, sin publicación pública." -ForegroundColor Yellow
+  }
+  return @{ BuyerId=$buyerId; RequirementId=$requirementId; Published=$published }
+}
+
 function Convert-UserNumber([string]$Value, [string]$Field, [switch]$Required) {
   if ([string]::IsNullOrWhiteSpace($Value)) {
     if ($Required) { throw "El campo $Field es obligatorio." }
@@ -501,6 +609,7 @@ function Invoke-CreatePilotFieldSeason($BootstrapResult, [string]$WorkerUrl, [sw
   if (-not $lotId) { throw "NODALTRA no devolvió el ID del lote." }
   $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path ("/api/v1/lots/" + $lotId + "/production-update") -Body @{ actualQuantity = 0; availableQuantity = 0; status = "in_production" }
   Write-Host "Lote de producción creado: $lotId (sin rendimiento ni inventario inventados)." -ForegroundColor Green
+  $null = Invoke-CreateBuyerRequirement -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -DefaultCommodity $crop -ProductionKind "crop" -DefaultMunicipality $municipality
 
   Write-Step "Geometría real del predio — registro y revisión"
   Write-Host "Usa un GeoJSON Polygon/MultiPolygon EPSG:4326 capturado con GPS o levantamiento real. No dibujes un rectángulo aproximado para llenar este paso." -ForegroundColor Yellow
@@ -693,6 +802,7 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
     $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/feed-events" -Body $feedBody
   }
   Write-Host "Lote pecuario creado: $lotId. Pesos, alimento y censo quedan como evidencia; crecimiento/FCR siguen sin calibrar." -ForegroundColor Green
+  $null = Invoke-CreateBuyerRequirement -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -DefaultCommodity $commodity -ProductionKind "livestock" -DefaultMunicipality $municipality
   return @{ ProducerId=$producerId; SiteId=$siteId; LotId=$lotId; Municipality=$municipality; Species=$species; Crop=$null; SeasonId=$null }
 }
 
