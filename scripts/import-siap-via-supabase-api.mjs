@@ -33,8 +33,10 @@ const fileSha=createHash("sha256").update(bytes).digest("hex");
 const delimiter=mapping.delimiter==="auto"||!mapping.delimiter?detectDelimiter(csvText):mapping.delimiter==="TAB"?"\t":mapping.delimiter;
 const {headers,records}=rowsToObjects(parseDelimited(csvText,delimiter));
 const sourceCode=String(mapping.sourceCode||"");
-if(sourceCode!=="SIAP_AGRICULTURA")throw new Error("This first-release importer is limited to municipal agricultural SIAP records. Livestock requires its own dictionary mapping and import validation.");
-if(mapping.productionKind!=="crop")throw new Error("productionKind must be crop.");
+const allowedSources=new Set(["SIAP_AGRICULTURA","SIAP_PECUARIO"]);
+if(!allowedSources.has(sourceCode))throw new Error("sourceCode must be SIAP_AGRICULTURA or SIAP_PECUARIO.");
+if(sourceCode==="SIAP_AGRICULTURA"&&mapping.productionKind!=="crop")throw new Error("SIAP_AGRICULTURA requires productionKind=crop.");
+if(sourceCode==="SIAP_PECUARIO"&&!["livestock","animal_product"].includes(mapping.productionKind))throw new Error("SIAP_PECUARIO requires productionKind=livestock or animal_product.");
 if(!mapping.sourceUrl||!/^https:\/\//i.test(mapping.sourceUrl))throw new Error("An official HTTPS sourceUrl is required.");
 if(!mapping.datasetVersion)throw new Error("datasetVersion is required.");
 if(!mapping.columns?.referenceYear||!mapping.columns?.commodityName)throw new Error("Map referenceYear and commodityName to exact CSV headers.");
@@ -71,7 +73,7 @@ const fieldsFor=row=>({
   municipalityCode:clean(get(row,"municipalityCode")),municipalityName:clean(get(row,"municipalityName")),
   commodityCode:clean(get(row,"commodityCode")),commodityName:String(get(row,"commodityName")||"").trim(),
   varietyOrSpecies:clean(get(row,"varietyOrSpecies")),
-  productionKind:"crop",cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
+  productionKind:mapping.productionKind,cropCycle:clean(get(row,"cropCycle")),waterModality:clean(get(row,"waterModality"))
 });
 const numericFields=["plantedAreaHa","harvestedAreaHa","damagedAreaHa","yieldValue","productionVolume","producerPriceMxn","productionValueMxn","headcount","slaughterCount"];
 const sourceFields=["referenceYear","geographyLevel","stateCode","stateName","municipalityCode","municipalityName","commodityCode","commodityName","varietyOrSpecies","productionKind","cropCycle","waterModality"];
@@ -162,7 +164,7 @@ if(errors.length){
   const now=new Date().toISOString();
   const importRun=resultRows(await query(
     "INSERT INTO source_import_runs(tenant_id,source_code,source_url,dataset_name,geography,period,file_sha256,record_count,status,started_at) "+
-    "VALUES(NULL,'SIAP_AGRICULTURA',"+sqlString(mapping.sourceUrl)+","+sqlString(mapping.datasetVersion)+",'municipality',"+
+    "VALUES(NULL,"+sqlString(sourceCode)+","+sqlString(mapping.sourceUrl)+","+sqlString(mapping.datasetVersion)+",'municipality',"+
     sqlString([...years].join(","))+","+sqlString(fileSha)+","+records.length+",'running',now()) RETURNING id"
   ))[0];
   if(!importRun?.id)throw new Error("Could not create source_import_runs audit record.");
@@ -174,9 +176,9 @@ if(errors.length){
       const tuples=batch.map(item=>{
         const f=item.f,v=item.values;
         const values=[
-          "NULL",sqlString("SIAP_AGRICULTURA"),sqlString(mapping.datasetVersion),String(f.referenceYear),sqlString(f.geographyLevel),
+          "NULL",sqlString(sourceCode),sqlString(mapping.datasetVersion),String(f.referenceYear),sqlString(f.geographyLevel),
           sqlValue(f.stateCode),sqlValue(f.stateName),sqlValue(f.municipalityCode),sqlValue(f.municipalityName),
-          sqlValue(f.commodityCode),sqlString(f.commodityName),sqlValue(f.varietyOrSpecies),sqlString("crop"),
+          sqlValue(f.commodityCode),sqlString(f.commodityName),sqlValue(f.varietyOrSpecies),sqlString(f.productionKind),
           sqlValue(f.cropCycle),sqlValue(f.waterModality),
           sqlValue(v.plantedAreaHa),sqlValue(v.harvestedAreaHa),sqlValue(v.damagedAreaHa),sqlValue(v.yieldValue),
           sqlValue(item.yieldUnit),sqlValue(v.productionVolume),sqlValue(get(item.raw,"productionUnit")||null),
