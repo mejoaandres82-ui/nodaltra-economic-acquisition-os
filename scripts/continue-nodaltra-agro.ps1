@@ -35,10 +35,10 @@ function Invoke-External([string]$Command, [string[]]$Arguments) {
     throw "$Command terminó con código $LASTEXITCODE. No se continuará al siguiente gate."
   }
 }
-function Convert-SecureStringToPlainText([Security.SecureString]$Value) {
-  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
-  try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
-  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+function Convert-SecureStringToPlainText([System.Security.SecureString]$Value) {
+  $pointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+  try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+  finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
 }
 function Read-Secret([string]$Prompt) {
   $secure = Read-Host -Prompt $Prompt -AsSecureString
@@ -327,7 +327,11 @@ try {
     Invoke-External "npm.cmd" @("audit","--audit-level=high")
     Invoke-External "npm.cmd" @("run","check")
     Invoke-External "npm.cmd" @("test")
-    Invoke-External "npm.cmd" @("run","test:postgres")
+    if ($env:DATABASE_URL) {
+      Invoke-External "npm.cmd" @("run","test:postgres")
+    } else {
+      Write-Host "Prueba PostgreSQL local omitida: GitHub CI ya ejecuta PostgreSQL/RLS real. No se inventará una DATABASE_URL." -ForegroundColor Yellow
+    }
     Invoke-External "npm.cmd" @("run","build:worker")
   } else {
     Write-Warning "Se omitieron pruebas por -SkipTests."
