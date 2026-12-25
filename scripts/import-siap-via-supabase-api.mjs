@@ -58,7 +58,7 @@ const number=(row,key)=>{
   if(raw===null||raw===undefined||String(raw).trim()==="")return null;
   const value=parseLocaleNumber(raw,{
     decimalSeparator:mapping.decimalSeparator||".",
-    thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===", "?".":",")
+    thousandsSeparator:mapping.thousandsSeparator??(mapping.decimalSeparator===","?".":",")
   });
   if(value===null||!Number.isFinite(value))throw new Error(key+" is not a valid numeric value.");
   return value;
