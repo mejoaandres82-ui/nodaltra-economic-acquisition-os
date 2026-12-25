@@ -122,7 +122,7 @@ const summary={
   queretaroMunicipalityCount:municipalities.size,
   predictiveReadyRows:prepared.filter(item=>{
     const unit=normalized(item.yieldUnit).replace(/\s+/g,"");
-    return item.f.geographyLevel==="municipality"&&item.f.commodityCode&&item.f.varietyOrSpecies&&item.f.cropCycle&&item.f.waterModality&&item.values.yieldValue>0&&supportedYieldUnits.has(unit);
+    return sourceCode==="SIAP_AGRICULTURA"&&item.f.geographyLevel==="municipality"&&item.f.commodityCode&&item.f.varietyOrSpecies&&item.f.cropCycle&&item.f.waterModality&&item.values.yieldValue>0&&supportedYieldUnits.has(unit);
   }).length,
   distinctCohorts:cohorts.size,
   rowErrors:errors
@@ -168,7 +168,7 @@ if(errors.length){
     sqlString([...years].join(","))+","+sqlString(fileSha)+","+records.length+",'running',now()) RETURNING id"
   ))[0];
   if(!importRun?.id)throw new Error("Could not create source_import_runs audit record.");
-  let imported=0,skipped=0,lastError=null;
+  let imported=0,skipped=Math.max(0,records.length-prepared.length),lastError=null;
   const columnsSql="tenant_id,source_code,dataset_version,reference_year,geography_level,state_code,state_name,municipality_code,municipality_name,commodity_code,commodity_name,variety_or_species,production_kind,crop_cycle,water_modality,planted_area_ha,harvested_area_ha,damaged_area_ha,yield_value,yield_unit,production_volume,production_unit,producer_price_mxn,production_value_mxn,headcount,slaughter_count,raw_payload,source_url,source_file_sha256,row_key";
   try{
     for(let offset=0;offset<prepared.length;offset+=batchSize){
