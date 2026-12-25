@@ -204,7 +204,7 @@ function New-SiapMapping([string]$CsvPath, [string]$ManifestPath, [string]$Targe
   $verified = $verification -ceq "DICTIONARY-VERIFIED"
   $mapping = [ordered]@{
     sourceCode = "SIAP_AGRICULTURA"
-    datasetVersionTemplate = "SIAP Cierre agrícola {year}"
+    datasetVersion = "SIAP Cierre agrícola municipal 2003-2025"
     sourceUrlTemplate = "https://nube.agricultura.gob.mx/index.php?ANIO={year}&view=10AE434F-A2158368-A120BC5A-EDF4AFAA"
     sourceUrl = "https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php"
     geography = "municipal"
