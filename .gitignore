@@ -8,3 +8,4 @@ coverage/
 data/official/
 dist/
 .wrangler/
+data/pilot-intake/
