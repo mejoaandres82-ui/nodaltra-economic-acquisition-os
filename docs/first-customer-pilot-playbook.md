@@ -118,30 +118,29 @@ Los umbrales pueden cambiar antes del piloto, pero no después de observar resul
 
 ## Prospección inicial verificada en Querétaro
 
-La lista está basada en información pública revisada el **26 de diciembre de 2026**. Son prospectos no calificados: no hay relación con NODALTRA, interés confirmado, piloto aceptado ni compras comprometidas. Antes de contactar, confirma actividad, persona responsable, proceso actual, permiso para usar sus datos y problema prioritario.
+Revisión de fuentes públicas: **26 de diciembre de 2026**. Son prospectos no calificados; no existe relación con NODALTRA, aceptación de piloto ni compras comprometidas. El encaje público sólo sirve para iniciar discovery; confirmar actividad, autoridad, dolor y presupuesto antes de ofertar.
 
-| Organización | Rol posible | Evidencia pública de encaje | Primer paso de calificación |
+| Organización | Rol posible | Evidencia pública | Calificación pendiente |
 |---|---|---|---|
-| **Hortigen Produce** (Querétaro/Tlacote) | Primer productor agrícola candidato; cuenta de mayor valor y complejidad | La empresa indica 48 ha productivas de pimiento morrón, invernadero/hidroponía y control de la cadena desde semilla hasta cosecha, selección, empaque y exportación. <https://hortigen.mx/nosotros/> | Contactar recepción/ventas para conseguir al responsable de producción/operaciones. Preguntar cómo reconcilian superficie, cosecha comercializable, rechazos, merma, lotes y entregas; ofrecer un diagnóstico de un ciclo, no un reemplazo de su sistema completo. |
-| **AGLOQ + Granja La Irreverencia** (Cadereyta) | Canal de entrada y piloto pecuario individual | AGLOQ publica un directorio de socios ovinos; Granja La Irreverencia aparece con Black Belly, Charollais y Romanov en Cadereyta. <https://agloq.mx/> | Solicitar a AGLOQ una introducción autorizada. Con el productor, validar si dispone de pesajes repetidos, consumo de alimento por lote y censo/mortalidad. Ofrecer primero trazabilidad y captura; no vender FCR/growth prediction. |
-| **GRAMOSA Agroalimentos** (Colón) | Comprador/procesador y contraparte para validar demanda de granos/forrajes | Su sitio declara comercialización de materias primas y semiprocesados; refiere alianzas con agricultores nacionales y lista maíz, sorgo y otros insumos. <https://gramosaagroalimentos.com/> | Contactar para entender alta de proveedores, productos/spec, volúmenes mínimos, humedad/calidad, calendario, origen y recepción. No asumir que comprará producto de un piloto. |
-| **Los Fertres** (Ezequiel Montes) | Comprador/procesador y posible socio de trazabilidad bovina | La empresa describe una cadena que incluye criadero, engorda/corral, procesamiento y distribución; menciona trabajo con ganaderos/proveedores. <https://losfertres.com/procesos/> | Preguntar qué necesita de sus proveedores de ganado: peso/edad, trazabilidad de lote, condición sanitaria, documentación, calendario y recepción. No ofrecer un pronóstico veterinario ni sustituir sistemas sanitarios. |
-| **Grupo Agropecuario DAF** (El Marqués) | Cuenta alternativa / posible integrador agropecuario | Su sitio describe producción, transformación, comercialización, distribución y almacenamiento agrícola y pecuario, además de maquila/cribado. <https://grupoagropecuariodaf.com/> | Confirmar qué líneas opera actualmente, una sola necesidad concreta y si tiene autoridad presupuestal para un piloto. |
+| **Hortigen Produce** (Querétaro/Tlacote) | Productor agrícola candidato de mayor valor | Declara 48 ha productivas de pimiento morrón y una cadena integrada desde semilla y cultivo hasta cosecha, selección, empaque y exportación. Su sitio publica recepción y contactos separados de compras/ventas. | Preguntar por su actual sistema de captura, conciliación de cosecha comercializable, rechazo/merma, empaque y entregas. Probablemente requiera proceso comercial más largo y no debe asumirse que carece de software. |
+| **Granja La Irreverencia** (Cadereyta) mediante **AGLOQ** | Productor ovino para piloto pequeño | El directorio de AGLOQ la lista con Black Belly, Charollais y Romanov, ubicada en Cadereyta. | Obtener una introducción con consentimiento de AGLOQ. Verificar si existe lote activo y pesajes repetidos, consumo de alimento y censo/mortalidad. Primer servicio: trazabilidad/captura; no vender crecimiento/FCR predictivo. |
+| **AGLOQ** (Santiago de Querétaro) | Canal de adquisición/introducción de productores | Su sitio describe una asociación ovina con productores de registro y comerciales, directorio de socios, guías de tránsito/certificados zoosanitarios y monitoreo mensual de precios. | Solicitar 20 minutos para entender qué registros de producción/comercialización coordinan y una introducción a un socio voluntario. |
+| **GRAMOSA Agroalimentos** (Colón) | Comprador/procesador y contraparte de demanda | Declara comercializar materias primas y semiprocesados, alianzas con agricultores nacionales y productos como maíz y sorgo. | Validar alta de proveedores, especificaciones, humedad/calidad, tamaños de lote, calendario y recepción. No dar por hecho que comprará volúmenes del piloto. |
+| **Los Fertres** (Ezequiel Montes) | Comprador/procesador y contraparte pecuaria | Su página de procesos describe criadero, pastoreo, corral, procesamiento y distribución, y colaboración con ganaderos/proveedores. | Preguntar por datos de proveedor, pesajes, documentos, trazabilidad, condición sanitaria y requisitos de recepción. No ofrecer automatización veterinaria. |
+| **Grupo Agropecuario DAF** (El Marqués) | Cuenta alternativa multiservicio | Su sitio lista producción, transformación, comercialización, distribución y almacenamiento de productos agrícolas y pecuarios. | Confirmar líneas operativas actuales, una necesidad acotada y responsable con presupuesto. |
 
-### Prioridad de contacto
+### Prioridad comercial
 
-1. **Hortigen**, para validar el caso agrícola de mayor valor: registro por lote, cosecha, clasificación, rechazo, empaque y cumplimiento de ventanas de entrega. Su tamaño hace que pueda requerir más integración y aprobación; no asumir que sea el ciclo de venta más corto.
-2. **AGLOQ**, para conseguir una introducción a un productor ovino dispuesto a registrar peso, alimento, inventario y movimientos durante un lote real. Esto puede dar el piloto pecuario más acotado.
-3. **GRAMOSA**, para mapear un requerimiento comprador real de maíz/sorgo/forraje y entender especificaciones/recepción; no crear oferta ni demanda ficticia.
-4. **Los Fertres**, como interlocutor más exigente de la cadena bovina; validar su proceso y sólo después proponer colaboración.
-5. **Grupo Agropecuario DAF**, como cuenta alternativa multiservicio.
+1. **Dos rutas en paralelo:** Hortigen para una oportunidad agrícola de mayor valor; Granja La Irreverencia por medio de AGLOQ para un piloto pecuario acotado y con productor accesible. No hay evidencia para afirmar cuál firmará antes.
+2. **GRAMOSA** como comprador para validar especificación y demanda de grano/forraje, sin presumir una orden de compra.
+3. **Los Fertres** como interlocutor de la cadena bovina, y **DAF** como alternativa de cuenta multiservicio.
 
-### Contactos publicados (no son permiso de contacto ni confirmación de compra)
+### Contactos comerciales publicados (no implican permiso de contacto)
 
-- Hortigen recepción: **442 500 0200**; página de contacto también publica teléfonos separados de compras y ventas. Usa el formulario oficial si no se publica una dirección de correo legible: <https://hortigen.mx/contacto/>.
-- AGLOQ: **442 213 9892**, **contacto@agloq.mx**, Químicos 310, El Marqués, Querétaro. <https://agloq.mx/>.
-- GRAMOSA: **442 278 1600**, **contacto@gramosa.com**, Ferroparque, Carretera Estatal 100, km 3.6, Colón. <https://gramosaagroalimentos.com/contacto/>.
-- Los Fertres: **+52 833 217 8810 / +52 833 213 2584**, **info@losfertres.com**, Ezequiel Montes. <https://losfertres.com/contacto/>.
-- Grupo Agropecuario DAF: **contacto@grupoagropecuariodaf.com**, Av. Monte Miranda 17-506 5, El Marqués (según su sitio). <https://grupoagropecuariodaf.com/>.
+- Hortigen recepción: **442 500 0200**; contacto oficial: https://hortigen.mx/contacto/.
+- AGLOQ: **442 213 98 92**, **contacto@agloq.mx**, Químicos 310, El Marqués, Querétaro. https://agloq.mx/.
+- Gramosa: **442 278 16 00**, **contacto@gramosa.com**, Carretera Estatal 100, km 3.6, Colón. https://gramosaagroalimentos.com/contacto/.
+- Los Fertres: **+52 833 217 8810 / +52 833 213 2584**, **info@losfertres.com**, Ezequiel Montes. https://losfertres.com/contacto/.
+- Grupo Agropecuario DAF: **contacto@grupoagropecuariodaf.com** (dirección publicada en su sitio: Av. Monte Miranda 17-506 5, El Marqués). https://grupoagropecuariodaf.com/.
 
-La evidencia pública apoya el encaje del segmento, no la calidad de sus datos, su disposición a pagar o la idoneidad final. El primer contacto debe ser una conversación de diagnóstico de 20 minutos, con un proceso/temporada real y un responsable operativo identificado.
+El primer contacto es una conversación de diagnóstico de 20 minutos, no una demo genérica. Debe salir con un problema y una temporada/lote concretos, responsable operativo, alcance del servicio, disponibilidad de datos y autorización para usarlos.
