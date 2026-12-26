@@ -118,21 +118,30 @@ Los umbrales pueden cambiar antes del piloto, pero no después de observar resul
 
 ## Prospección inicial verificada en Querétaro
 
-Estos registros son **prospectos no calificados**, no clientes ni compradores confirmados. La fuente pública permite identificar una hipótesis de encaje; antes de presentar una oferta hay que confirmar que mantienen actividad, producto, capacidad, necesidad, responsable y disposición para un piloto.
+La lista está basada en información pública revisada el **26 de diciembre de 2026**. Son prospectos no calificados: no hay relación con NODALTRA, interés confirmado, piloto aceptado ni compras comprometidas. Antes de contactar, confirma actividad, persona responsable, proceso actual, permiso para usar sus datos y problema prioritario.
 
-| Organización | Papel potencial | Por qué entra en la lista | Calificación pendiente |
+| Organización | Rol posible | Evidencia pública de encaje | Primer paso de calificación |
 |---|---|---|---|
-| AgroProductores de Querétaro SPR de CL (San Juan del Río) | Primer cliente candidato / organización productora | Directorio local la identifica como organización de producción/servicios agropecuarios y cooperativa. | Confirmar cultivos o especies actuales, número de productores activos, lotes, temporadas, problemas de captura y quién decide compras. |
-| Asociación Ganadera Local de Ovinocultores de Querétaro (AGLOQ) | Canal de entrada a productores | Su sitio presenta una organización ovina con directorio de socios de distintas razas y productores comerciales/registrados. | No vender un "modelo de rendimiento ovino": ofrecer primero trazabilidad por lote, registros de peso/alimentación/eventos y conexión comercial; identificar un productor dispuesto a medir. |
-| GRAMOSA Agroalimentos (Colón) | Comprador/procesador de materias primas | Su sitio describe comercialización de materias primas y semiprocesados para fabricantes de alimento balanceado, pet food y alimentos. | Validar si compra directamente a productores regionales, cultivos/especificaciones, volúmenes mínimos, calendario, calidad y procedimiento de alta de proveedores. |
-| Los Fertres (Querétaro) | Comprador/procesador pecuario | Directorio de Mexican Beef lo identifica como productor/procesador de carne bovina con establecimiento TIF 338 y mercados de exportación. | Confirmar categoría de compra, especificación de lote, requisitos de proveedor, trazabilidad y si existe un problema que NODALTRA pueda resolver. |
-| Grupo GANFER (Querétaro) | Productor / cuenta de segunda ola | Registro empresarial local lo describe como grupo agroempresarial de agricultura protegida y comercialización hortícola. | Confirmar sitio operativo y responsable regional; es una cuenta probablemente más compleja que el primer piloto. |
+| **Hortigen Produce** (Querétaro/Tlacote) | Primer productor agrícola candidato; cuenta de mayor valor y complejidad | La empresa indica 48 ha productivas de pimiento morrón, invernadero/hidroponía y control de la cadena desde semilla hasta cosecha, selección, empaque y exportación. <https://hortigen.mx/nosotros/> | Contactar recepción/ventas para conseguir al responsable de producción/operaciones. Preguntar cómo reconcilian superficie, cosecha comercializable, rechazos, merma, lotes y entregas; ofrecer un diagnóstico de un ciclo, no un reemplazo de su sistema completo. |
+| **AGLOQ + Granja La Irreverencia** (Cadereyta) | Canal de entrada y piloto pecuario individual | AGLOQ publica un directorio de socios ovinos; Granja La Irreverencia aparece con Black Belly, Charollais y Romanov en Cadereyta. <https://agloq.mx/> | Solicitar a AGLOQ una introducción autorizada. Con el productor, validar si dispone de pesajes repetidos, consumo de alimento por lote y censo/mortalidad. Ofrecer primero trazabilidad y captura; no vender FCR/growth prediction. |
+| **GRAMOSA Agroalimentos** (Colón) | Comprador/procesador y contraparte para validar demanda de granos/forrajes | Su sitio declara comercialización de materias primas y semiprocesados; refiere alianzas con agricultores nacionales y lista maíz, sorgo y otros insumos. <https://gramosaagroalimentos.com/> | Contactar para entender alta de proveedores, productos/spec, volúmenes mínimos, humedad/calidad, calendario, origen y recepción. No asumir que comprará producto de un piloto. |
+| **Los Fertres** (Ezequiel Montes) | Comprador/procesador y posible socio de trazabilidad bovina | La empresa describe una cadena que incluye criadero, engorda/corral, procesamiento y distribución; menciona trabajo con ganaderos/proveedores. <https://losfertres.com/procesos/> | Preguntar qué necesita de sus proveedores de ganado: peso/edad, trazabilidad de lote, condición sanitaria, documentación, calendario y recepción. No ofrecer un pronóstico veterinario ni sustituir sistemas sanitarios. |
+| **Grupo Agropecuario DAF** (El Marqués) | Cuenta alternativa / posible integrador agropecuario | Su sitio describe producción, transformación, comercialización, distribución y almacenamiento agrícola y pecuario, además de maquila/cribado. <https://grupoagropecuariodaf.com/> | Confirmar qué líneas opera actualmente, una sola necesidad concreta y si tiene autoridad presupuestal para un piloto. |
 
-### Prioridad comercial recomendada
+### Prioridad de contacto
 
-1. **Primero: AgroProductores de Querétaro SPR de CL.** Es la hipótesis más directa de organización cliente porque el posible contrato puede incluir varios productores y consolidar un ciclo productivo. No calificar como lead hasta verificar su operación real.
-2. **En paralelo: AGLOQ.** Solicitar una conversación de diagnóstico con la asociación y, con su autorización, una introducción a un productor miembro que tenga un lote/ciclo activo.
-3. **Comprador de contraste:** GRAMOSA para requisitos de materias primas o Los Fertres para el flujo pecuario. No afirmar que comprarán volúmenes de los productores del piloto.
-4. **Segunda ola:** Grupo GANFER, por posible mayor complejidad de procurement, integración y requisitos operativos.
+1. **Hortigen**, para validar el caso agrícola de mayor valor: registro por lote, cosecha, clasificación, rechazo, empaque y cumplimiento de ventanas de entrega. Su tamaño hace que pueda requerir más integración y aprobación; no asumir que sea el ciclo de venta más corto.
+2. **AGLOQ**, para conseguir una introducción a un productor ovino dispuesto a registrar peso, alimento, inventario y movimientos durante un lote real. Esto puede dar el piloto pecuario más acotado.
+3. **GRAMOSA**, para mapear un requerimiento comprador real de maíz/sorgo/forraje y entender especificaciones/recepción; no crear oferta ni demanda ficticia.
+4. **Los Fertres**, como interlocutor más exigente de la cadena bovina; validar su proceso y sólo después proponer colaboración.
+5. **Grupo Agropecuario DAF**, como cuenta alternativa multiservicio.
 
-Fuentes de identificación: [directorio de AGLOQ](https://agloq.mx/), [GRAMOSA Agroalimentos](https://gramosaagroalimentos.com/), [directorio de miembros Mexican Beef](https://www.mexicanbeef.org/members/), y resultados de directorio local para AgroProductores de Querétaro y Grupo GANFER. Las fuentes no demuestran interés comercial, compras, relación con NODALTRA ni idoneidad definitiva. Las referencias y datos de contacto se deben volver a verificar antes de contactar.
+### Contactos publicados (no son permiso de contacto ni confirmación de compra)
+
+- Hortigen recepción: **442 500 0200**; página de contacto también publica teléfonos separados de compras y ventas. Usa el formulario oficial si no se publica una dirección de correo legible: <https://hortigen.mx/contacto/>.
+- AGLOQ: **442 213 9892**, **contacto@agloq.mx**, Químicos 310, El Marqués, Querétaro. <https://agloq.mx/>.
+- GRAMOSA: **442 278 1600**, **contacto@gramosa.com**, Ferroparque, Carretera Estatal 100, km 3.6, Colón. <https://gramosaagroalimentos.com/contacto/>.
+- Los Fertres: **+52 833 217 8810 / +52 833 213 2584**, **info@losfertres.com**, Ezequiel Montes. <https://losfertres.com/contacto/>.
+- Grupo Agropecuario DAF: **contacto@grupoagropecuariodaf.com**, Av. Monte Miranda 17-506 5, El Marqués (según su sitio). <https://grupoagropecuariodaf.com/>.
+
+La evidencia pública apoya el encaje del segmento, no la calidad de sus datos, su disposición a pagar o la idoneidad final. El primer contacto debe ser una conversación de diagnóstico de 20 minutos, con un proceso/temporada real y un responsable operativo identificado.
