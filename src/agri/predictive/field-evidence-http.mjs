@@ -228,14 +228,27 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
     );
     const boundaryIds=boundaries.rows.map(row=>row.id);
     if(!boundaryIds.length)return send(res,200,{fieldSeason:season.rows[0],boundaries:[],soilProfiles:[],satelliteObservations:[]}),true;
-    const [soil,satellite]=await Promise.all([
-      client.query("SELECT id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url FROM nodaltra_field_soil_profiles WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY sampled_at DESC,layer_top_cm",[identity.tenantId,boundaryIds]),
-      client.query("SELECT id,boundary_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,created_at FROM nodaltra_satellite_observations WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY acquired_at DESC",[identity.tenantId,boundaryIds])
+    const [soil,satellite,harvests,observations]=await Promise.all([
+      client.query("SELECT id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,texture_class,sand_pct,silt_pct,clay_pct,bulk_density_g_cm3,field_capacity_v_v,wilting_point_v_v,saturated_hydraulic_conductivity_mm_day,organic_matter_pct,salinity_ec_ds_m,sampling_method,source_class,evidence_url,submitted_by FROM nodaltra_field_soil_profiles WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY sampled_at DESC,layer_top_cm",[identity.tenantId,boundaryIds]),
+      client.query("SELECT id,boundary_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,ndvi_median,evi_mean,ndre_mean,ndwi_mean,source_uri,processing_version,index_definitions,source_metadata,created_at FROM nodaltra_satellite_observations WHERE tenant_id=$1 AND boundary_id=ANY($2::uuid[]) ORDER BY acquired_at DESC",[identity.tenantId,boundaryIds]),
+      client.query("SELECT id,production_lot_id,harvested_at,gross_quantity,saleable_quantity,rejected_quantity,lost_quantity,unit,harvest_method,evidence_url,created_at FROM harvest_events WHERE tenant_id=$1 AND season_id=$2 ORDER BY harvested_at,id",[identity.tenantId,seasonId]),
+      client.query("SELECT id,observed_at,observation_type,rainfall_mm,min_temperature_c,max_temperature_c,soil_moisture_pct,irrigation_volume_m3,pest_or_symptom,severity,affected_area_pct,source_class,source_url,evidence_url FROM field_observations WHERE tenant_id=$1 AND season_id=$2 ORDER BY observed_at,id",[identity.tenantId,seasonId])
     ]);
-    return send(res,200,{fieldSeason:season.rows[0],boundaries:boundaries.rows,soilProfiles:soil.rows,satelliteObservations:satellite.rows,modelReadiness:{
-      parcelYieldPrediction:"blocked_until_harvest_outcomes_and_temporal_validation",
+    const measuredHarvests=harvests.rows.filter(row=>row.evidence_url);
+    const sourceClasses=[...new Set(observations.rows.map(row=>row.source_class))];
+    return send(res,200,{fieldSeason:season.rows[0],boundaries:boundaries.rows,soilProfiles:soil.rows,satelliteObservations:satellite.rows,harvestOutcomes:harvests.rows,fieldObservations:observations.rows,captureReadiness:{
+      verifiedBoundaryCount:boundaries.rows.filter(row=>row.review_status==="verified").length,
+      soilProfileCount:soil.rows.length,
+      satelliteSceneCount:satellite.rows.length,
+      harvestOutcomeCount:harvests.rows.length,
+      harvestOutcomesWithEvidence:measuredHarvests.length,
+      fieldObservationCount:observations.rows.length,
+      observationSourceClasses:sourceClasses,
+      status:harvests.rows.length>0?"evidence_captured_pending_temporal_validation":"awaiting_measured_harvest_outcomes"
+    },modelReadiness:{
+      parcelYieldPrediction:"blocked_until_repeated_field_seasons_and_temporal_spatial_validation",
       satelliteEvidence:"available_only_after_verified_boundary_and_external_ingestion",
-      note:"A verified polygon and satellite indices do not by themselves calibrate a yield model."
+      note:"A verified polygon, soil profile and satellite indices do not by themselves calibrate a yield model. Measured harvests from multiple comparable field seasons are required."
     }}),true;
   }
 
@@ -246,16 +259,35 @@ export async function handleLivestockEvidenceApi({method,path,client,identity,re
   if(method==="GET"&&path==="/api/v1/livestock/evidence"){
     const lotId=String(new URLSearchParams(req?.url?.split("?")[1]||"").get("productionLotId")||"");
     if(!UUID.test(lotId))return fail(send,res,400,"Use /api/v1/livestock/evidence?productionLotId=<uuid>."),true;
-    const lot=await client.query("SELECT id FROM production_lots WHERE id=$1 AND tenant_id=$2 AND production_kind='livestock'",[lotId,identity.tenantId]);
+    const lot=await client.query(
+      "SELECT id,producer_id,site_id,lot_code,commodity,variety_or_breed,unit,actual_quantity,available_quantity,reserved_quantity,status "+
+      "FROM production_lots WHERE id=$1 AND tenant_id=$2 AND production_kind='livestock'",
+      [lotId,identity.tenantId]
+    );
     if(!lot.rows[0])return fail(send,res,404,"Livestock lot not found in this workspace."),true;
     const [weights,feed,census]=await Promise.all([
       client.query("SELECT id,subject_type,animal_id,observed_at,weight_kg,measurement_method,source_class,evidence_url FROM nodaltra_livestock_weight_observations WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY observed_at",[identity.tenantId,lotId]),
       client.query("SELECT id,occurred_at,event_type,feed_name,feed_batch_number,quantity_kg,dry_matter_pct,dry_matter_kg,crude_protein_pct,metabolizable_energy_mj_kg_dm,total_cost_mxn,source_class FROM nodaltra_livestock_feed_events WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY occurred_at",[identity.tenantId,lotId]),
       client.query("SELECT id,observed_at,head_count,deaths_since_previous,births_since_previous,entries_since_previous,exits_since_previous,source_class FROM nodaltra_livestock_census_observations WHERE tenant_id=$1 AND production_lot_id=$2 ORDER BY observed_at",[identity.tenantId,lotId])
     ]);
-    return send(res,200,{weightObservations:weights.rows,feedEvents:feed.rows,censusObservations:census.rows,modelReadiness:{
-      weightObservationCount:weights.rowCount,feedEventCount:feed.rowCount,censusObservationCount:census.rowCount,
-      fcrEligibleFeedEvents:feed.rows.filter(row=>row.event_type==="consumed"&&row.dry_matter_kg!==null).length,
+    const weightDates=weights.rows.map(row=>new Date(row.observed_at).getTime()).filter(Number.isFinite).sort((a,b)=>a-b);
+    const consumedFeed=feed.rows.filter(row=>row.event_type==="consumed");
+    const totalDryMatterKg=consumedFeed.reduce((sum,row)=>sum+(row.dry_matter_kg===null?0:Number(row.dry_matter_kg)),0);
+    const sourceClasses=[...new Set([...weights.rows,...feed.rows,...census.rows].map(row=>row.source_class))];
+    return send(res,200,{productionLot:lot.rows[0],weightObservations:weights.rows,feedEvents:feed.rows,censusObservations:census.rows,captureReadiness:{
+      weightObservationCount:weights.rowCount,
+      weightObservationSpanDays:weightDates.length>1?Math.round((weightDates.at(-1)-weightDates[0])/86400000):0,
+      feedEventCount:feed.rowCount,
+      consumedFeedEventCount:consumedFeed.length,
+      totalRecordedDryMatterKg:Number(totalDryMatterKg.toFixed(3)),
+      censusObservationCount:census.rowCount,
+      totalRecordedDeaths:census.rows.reduce((sum,row)=>sum+Number(row.deaths_since_previous||0),0),
+      sourceClasses,
+      status:weights.rowCount>1&&consumedFeed.length>0&&census.rowCount>1?"longitudinal_evidence_captured_pending_validation":"collecting_longitudinal_lot_measurements"
+    },modelReadiness:{
+      growthPrediction:"blocked_until_repeated_comparable_weights_and_prospectively_validated_lots",
+      feedConversion:"blocked_until_consumed_dry_matter_and_weight_gain_cover_the_same_lot_period",
+      mortalityPrediction:"blocked_until_longitudinal_census_and_health_events",
       status:"not_calibrated",
       note:"These histories support a later lot-level model. No growth, FCR, health or mortality prediction is currently promoted."
     }}),true;
