@@ -147,6 +147,9 @@ try {
     await client.query("SAVEPOINT recovery_mass_balance");
     let badBalanceBlocked=false;
     try {
+      // Align the quarantined output lot with the intentionally wrong output quantity
+      // so the INSERT reaches the mass-balance CHECK instead of the output-lot guard.
+      await client.query("UPDATE production_lots SET actual_quantity=4 WHERE id=$1",[recoveredLotId]);
       await client.query(
         "INSERT INTO agri_recovery_transformations(tenant_id,material_stream_id,assessment_id,output_lot_id,input_quantity,added_inputs_quantity,output_quantity,residual_quantity,unit,process_code,process_description,created_by) "+
         "VALUES($1,$2,$3,$4,10,0,4,5,'kg','drying','Prueba de balance deliberadamente incorrecta',$5)",
