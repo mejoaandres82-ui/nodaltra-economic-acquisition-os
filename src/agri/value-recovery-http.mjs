@@ -307,12 +307,14 @@ async function createBuyerLead(client,input,identity) {
   const publicEmail=String(input.publicEmail||"").trim().toLowerCase().slice(0,180)||null;
   const addressText=String(input.addressText||"").trim().slice(0,600)||null;
   const {rows}=await client.query(
-    "INSERT INTO agri_buyer_sourcing_leads(tenant_id,company_name,country_code,country_name,region_name,city_name,buyer_segment,industry,commodities,hs_codes,website_url,source_type,source_name,source_url,source_external_id,denue_clee,public_phone,public_email,address_text,source_checked_at,next_review_at,verification_status,commercial_readiness,status,notes,created_by) "+
-    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,$14,$15,$16,$17,$18,$19,now(),now()+interval '90 days','unverified','identity_only','identified',$20,$21) "+
+    "INSERT INTO agri_buyer_sourcing_leads(tenant_id,company_name,country_code,country_name,region_name,city_name,buyer_segment,industry,commodities,hs_codes,website_url,source_type,source_name,source_url,source_external_id,source_data_period,source_published_on,source_license,denue_clee,public_phone,public_email,address_text,source_checked_at,next_review_at,verification_status,commercial_readiness,status,notes,created_by) "+
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,now(),now()+interval '90 days','unverified','identity_only','identified',$23,$24) "+
     "ON CONFLICT (tenant_id,source_type,source_external_id) WHERE source_external_id IS NOT NULL DO NOTHING RETURNING *",
     [identity.tenantId,companyName,countryCode,countryName,String(input.regionName||"").trim()||null,
       String(input.cityName||"").trim()||null,segment,String(input.industry||"").trim().slice(0,160)||null,
-      commodities,hsCodes,websiteUrl,sourceType,sourceName,sourceUrl,sourceExternalId,denueClee,publicPhone,publicEmail,addressText,
+      commodities,hsCodes,websiteUrl,sourceType,sourceName,sourceUrl,sourceExternalId,
+      String(input.sourceDataPeriod||"").trim().slice(0,80)||null,input.sourcePublishedOn||null,
+      String(input.sourceLicense||"").trim().slice(0,180)||null,denueClee,publicPhone,publicEmail,addressText,
       String(input.notes||"").trim().slice(0,2000)||null,identity.userId]
   );
   if(!rows[0]&&sourceExternalId) {
