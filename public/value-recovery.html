@@ -168,6 +168,19 @@
         </form>
       </section>
 
+      <section class="panel writer-only">
+        <div class="panel-heading"><div><div class="eyebrow">08 / MEXICO BUYER DISCOVERY</div><h2>Prospectar establecimientos en DENUE</h2><p class="muted">Directorio público de INEGI por actividad y entidad. Los resultados son establecimientos potenciales, no compradores confirmados. Requiere <code>DENUE_API_TOKEN</code> configurado como secreto del Worker.</p></div></div>
+        <form id="denue-form" class="form-grid">
+          <label>Actividad / palabra clave<input name="condition" required maxlength="100" placeholder="molinos, empacadoras, rastros, fabricantes de alimento animal..."></label>
+          <label>Entidad federativa<select name="stateCode"><option value="22">Querétaro</option><option value="09">Ciudad de México</option><option value="14">Jalisco</option><option value="19">Nuevo León</option><option value="15">Estado de México</option><option value="30">Veracruz</option><option value="08">Chihuahua</option><option value="02">Baja California</option><option value="26">Sonora</option><option value="31">Yucatán</option><option value="00">Todo México</option></select></label>
+          <label>Registro inicial<input name="from" type="number" min="1" value="1" required></label>
+          <label>Registro final (máx. 100 resultados)<input name="to" type="number" min="1" max="100" value="50" required></label>
+          <div class="form-actions"><button class="button primary">Buscar establecimientos</button></div>
+        </form>
+        <div id="denue-status" class="micro">No se han consultado fuentes de DENUE en esta sesión.</div>
+        <div class="table-wrap"><table><thead><tr><th>Establecimiento / razón social</th><th>Actividad y tamaño</th><th>Ubicación</th><th>Contacto público</th><th>Acción</th></tr></thead><tbody id="denue-rows"></tbody></table></div>
+      </section>
+
       <div class="grid-two">
         <section class="panel">
           <div class="panel-heading"><div><div class="eyebrow">08 / BUYER REVIEW PIPELINE</div><h2>Verificar y calificar comprador</h2><p class="muted">Identity verification y commercial qualification son aprobaciones diferentes.</p></div></div>
