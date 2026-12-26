@@ -3,7 +3,7 @@ import {
   validateRecoveryTransformation,validateRecoveredProductReview,
   isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence,validateLossRecoveryAllocation
 } from "./value-recovery.mjs";
-import {searchDenueEstablishments,fetchDenueEstablishment} from "./denue.mjs";
+import {searchDenueEstablishments,fetchDenueEstablishment,validateDenueSearchQuery} from "./denue.mjs";
 
 const writers=new Set(["owner","admin","operator"]);
 const admins=new Set(["owner","admin"]);
@@ -21,6 +21,42 @@ function buyerTypeForSegment(segment) {
   })[segment]||"other";
 }
 function requiredUuid(value,name){const id=String(value||"").trim();if(!uuid.test(id))throw new Error(name+" must be a valid UUID.");return id;}
+
+async function searchDenueWithCache(client,input,token) {
+  const q=validateDenueSearchQuery(input);
+  const cacheKey=["DENUE","v1",q.stateCode,q.condition.toLocaleLowerCase("es-MX"),q.from,q.to].join(":");
+  const {rows:cached}=await client.query(
+    "SELECT payload,expires_at,stale_until FROM agri_directory_search_cache WHERE cache_key=$1 AND tenant_id IS NULL",
+    [cacheKey]
+  );
+  const current=cached[0];
+  const now=new Date();
+  if(current&&new Date(current.expires_at).getTime()>now.getTime()) {
+    return {...current.payload,cacheStatus:"fresh_cache",cacheExpiresAt:new Date(current.expires_at).toISOString()};
+  }
+  try {
+    const payload=await searchDenueEstablishments(q,{token});
+    const saved=await client.query(
+      "INSERT INTO agri_directory_search_cache(cache_key,tenant_id,payload,fetched_at,expires_at,stale_until,source_url,last_error) "+
+      "VALUES($1,NULL,$2::jsonb,$3,$3+interval '24 hours',$3+interval '7 days',$4,NULL) "+
+      "ON CONFLICT(cache_key) DO UPDATE SET tenant_id=NULL,payload=EXCLUDED.payload,fetched_at=EXCLUDED.fetched_at,"+
+      "expires_at=EXCLUDED.expires_at,stale_until=EXCLUDED.stale_until,source_url=EXCLUDED.source_url,last_error=NULL "+
+      "RETURNING expires_at",
+      [cacheKey,JSON.stringify(payload),now.toISOString(),payload.sourceUrl]
+    );
+    return {...payload,cacheStatus:"refreshed",cacheExpiresAt:new Date(saved.rows[0].expires_at).toISOString()};
+  } catch(error) {
+    if(current&&new Date(current.stale_until).getTime()>now.getTime()) {
+      await client.query("UPDATE agri_directory_search_cache SET last_error=$2 WHERE cache_key=$1",[cacheKey,String(error?.message||error).slice(0,500)]).catch(()=>{});
+      return {
+        ...current.payload,cacheStatus:"stale_fallback",
+        cacheExpiresAt:new Date(current.expires_at).toISOString(),
+        upstreamError:"DENUE no respondió; se muestran los últimos establecimientos guardados y su fecha de consulta original."
+      };
+    }
+    throw error;
+  }
+}
 
 async function audit(client,identity,action,type,id,details={}) {
   await client.query(
@@ -369,12 +405,12 @@ export async function handleValueRecoveryApi({method,path,url,client,identity,re
   if(path==="/api/v1/buyer-sourcing/denue/search"&&method==="GET") {
     if(!requireRole(identity,writers,send,res))return true;
     if(!process.env.DENUE_API_TOKEN)return fail(send,res,503,"DENUE_API_TOKEN is not configured. Add the INEGI-issued token as a secret; it is never stored in Git."),true;
-    const result=await searchDenueEstablishments({
+    const result=await searchDenueWithCache(client,{
       condition:url.searchParams.get("condition"),
       stateCode:url.searchParams.get("stateCode")||"22",
       from:url.searchParams.get("from")||"1",
       to:url.searchParams.get("to")||"50"
-    },{token:process.env.DENUE_API_TOKEN});
+    },process.env.DENUE_API_TOKEN);
     return send(res,200,result);
   }
   if(path==="/api/v1/buyer-sourcing/denue/import"&&method==="POST") {
