@@ -187,6 +187,39 @@ UN Comtrade's no-key public preview is limited to 500 rows; it is appropriate fo
 - A company source URL is recorded; aggregate trade statistics are never treated as the company's procurement proof.
 - The buyer record and buyer requirement remain tenant-scoped.
 
+### Country-specific named importer sources
+
+A country-level trade signal and a named importer directory are different evidence classes. NODALTRA must use country-specific adapters and keep the source vintage on every lead.
+
+**Mexico — INEGI DENUE live API**
+- Query by establishment name, economic activity and Mexican state. The official API returns establishment ID/CLEE, legal/business name, activity, workforce-size band, location, public phone/email and website.
+- The token is a server-side secret. Search results are cached for 24 hours with a visible 7-day stale fallback; importing a selected establishment re-reads its official Ficha by ID.
+- DENUE establishes that an establishment exists and what activity it reports. It does not prove that it purchases agricultural inputs or raw materials.
+- Lead starts `identity_only`, segment `other`, and remains unverified until legal identity and purchasing authority are checked.
+
+Official reference: [INEGI DENUE API](https://www.inegi.org.mx/servicios/api-denue.html).
+
+**Canada — ISED Canadian Importers Database (CID), 2024 vintage**
+- Official open dataset: [Canadian Importers Database (2024)](https://open.canada.ca/data/en/dataset/e5eae1d4-687c-4db2-9273-a8d2d711144c).
+- Separate resources list major importers by HS6, HS10, HS6/country, city and country. The dataset has 2024 CBSA customs reference data and was published in September 2026.
+- Preserve the HS6/HS10 values as strings because leading zeros may be significant.
+- The Canadian source states the listed organizations include both customs brokers and their clients, plus non-resident importers; the “major importer” list covers businesses collectively accounting for up to 80% of imports for a product or city. This makes it a high-value prospect source, not proof that every listed company is a direct buyer.
+- The current product flow supports operator-reviewed capture from the official ISED resource into the buyer-lead form, retaining `source_data_period`, `source_published_on`, `source_license`, source URL and an optional source external ID. It is **not** represented as an automated ISED API integration or bulk spreadsheet parser.
+- Lead country is CA; buyer segment remains unqualified until the actual importing entity, customs-broker/client relationship, procurement contact, requirements and payment capacity are checked.
+
+Official references: [ISED Canadian Importers Database](https://ised-isde.canada.ca/site/ised/en/research-and-business-intelligence/canadian-importers-database) and [Open Government Portal 2024 dataset](https://open.canada.ca/data/en/dataset/e5eae1d4-687c-4db2-9273-a8d2d711144c).
+
+### Buyer-lead source lineage
+
+Every external lead should retain:
+- `source_type`, `source_name`, `source_url`, `source_external_id`
+- `source_checked_at`, `source_data_period`, `source_published_on`, `source_license`
+- `country_code`, `country_name`, `buyer_segment`, `industry`, `commodities`, `hs_codes`
+- Public contact fields only when the publisher makes them available and the applicable use terms permit retaining them.
+- `verification_status` and `commercial_readiness` separately; never infer the second from the first.
+
+Do not scrape websites in bulk or guess private contacts. Use official open sources, source-specific access rules, limited requests, caching and visible freshness. If a country has only aggregate trade statistics and no named-importer dataset, use the trade signal to prioritize research and do not manufacture company leads.
+
 ### Market signal contract
 
 | Field | Meaning |
