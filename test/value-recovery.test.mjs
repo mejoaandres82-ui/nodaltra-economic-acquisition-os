@@ -159,7 +159,7 @@ test("generic production-lot intake cannot create a recovered-material lot outsi
 test("buyer legal identity and commercial procurement evidence are distinct required proofs",()=>{
   assert.throws(()=>validateBuyerIdentityEvidence({
     evidenceConfirmed:false,evidenceUrl:"https://registry.example/company/1"
-  }),/independent source/i);
+  }),/independent legal or official source/i);
   const identity=validateBuyerIdentityEvidence({
     evidenceConfirmed:true,evidenceUrl:"https://registry.example/company/1"
   });
