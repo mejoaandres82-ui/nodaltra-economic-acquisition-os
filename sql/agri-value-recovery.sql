@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS agri_material_streams (
   safety_status text NOT NULL DEFAULT 'pending_review' CHECK (safety_status IN (
     'not_assessed','pending_review','approved_food','approved_feed','approved_industrial','rejected'
   )),
+  reviewed_quality_class text CHECK (reviewed_quality_class IS NULL OR reviewed_quality_class IN (
+    'unknown','food_grade_candidate','feed_grade_candidate','industrial_candidate','non_food','contaminated'
+  )),
+  safety_reviewed_by uuid,
+  safety_reviewed_at timestamptz,
+  safety_review_note text,
   measurement_method text NOT NULL DEFAULT 'producer_report' CHECK (measurement_method IN (
     'producer_report','operator_weighing','calibrated_scale','laboratory_analysis','sensor','imported_record'
   )),
@@ -194,6 +200,7 @@ CREATE TABLE IF NOT EXISTS agri_recovery_transformations (
   FOREIGN KEY (tenant_id,material_stream_id) REFERENCES agri_material_streams(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,assessment_id) REFERENCES agri_recovery_assessments(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,output_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  UNIQUE (tenant_id,assessment_id),
   CHECK (input_quantity + added_inputs_quantity = output_quantity + residual_quantity)
 );
 
