@@ -1,3 +1,5 @@
+import { benchmarkRegionalYieldModels } from "./yield-benchmark.mjs";
+
 const DAY_MS = 86400000;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const average = values => values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
@@ -8,7 +10,7 @@ const quantile = (values, q) => {
   const lower=Math.floor(position), upper=Math.ceil(position);
   return lower===upper?sorted[lower]:sorted[lower]+(sorted[upper]-sorted[lower])*(position-lower);
 };
-const validNumber = value => Number.isFinite(Number(value)) && value !== null && value !== undefined;
+const validNumber = value => value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
 const toUtcDate = value => new Date(String(value)+"T00:00:00Z");
 const dayOfYear = date => Math.floor((Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-Date.UTC(date.getUTCFullYear(),0,0))/DAY_MS);
 
@@ -307,7 +309,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   if(cropCycles.length!==1||cropCycles[0]==="unspecified"||waterModalities.length!==1||waterModalities[0]==="unspecified"||
      commodityCodes.length!==1||varieties.length!==1){
     return {
-      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      status:"insufficient_data",method:"nested_expanding_window_model_benchmark_v2",releaseState:"beta",
       trainingRows:0,distinctYears:0,prediction:null,
       availableCohorts:{cropCycles,waterModalities,commodityCodes,varieties},
       reason:"Las observaciones oficiales mezclan o no identifican ciclo, modalidad hídrica, código de cultivo o variedad. Selecciona una cohorte agronómicamente comparable; no se agregan variedades o productos distintos."
@@ -315,7 +317,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   }
   if(!["spring_summer","autumn_winter"].includes(cropCycles[0])){
     return {
-      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      status:"insufficient_data",method:"nested_expanding_window_model_benchmark_v2",releaseState:"beta",
       trainingRows:0,distinctYears:0,prediction:null,
       availableCohorts:{cropCycles,waterModalities},
       reason:"Este modelo sólo tiene ventanas fenológicas definidas para ciclos primavera–verano y otoño–invierno. Cultivos perennes/protegidos requieren un calendario y modelo específico; no se extrapola mayo–octubre."
@@ -366,7 +368,7 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
   }
   if(conflictingYears.length) {
     return {
-      status:"insufficient_data",method:"ridge_regression_climate_yield_v1",
+      status:"insufficient_data",method:"nested_expanding_window_model_benchmark_v2",releaseState:"beta",
       sourceRows:sourceRows.length,validSourceRows,distinctYears:annualGroups.size,
       prediction:null,conflictingYears,
       cohort,
@@ -386,58 +388,12 @@ export function validateRegionalYieldModel(rawRows, climateRows) {
     });
   }
   usable.sort((a,b)=>a.year-b.year);
-  const years=[...new Set(usable.map(x=>x.year))];
-  if (usable.length<20||years.length<12) {
-    return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",sourceRows:sourceRows.length,
-      validSourceRows,trainingRows:usable.length,deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
-      distinctYears:years.length,prediction:null,reason:"Se requieren al menos 20 observaciones anuales municipales válidas después de deduplicar fuentes y 12 años distintos con unidades de rendimiento verificadas."};
-  }
-  const validationStartYear=years[Math.max(1,Math.floor(years.length*0.8))];
-  const training=usable.filter(row=>row.year<validationStartYear);
-  const holdout=usable.filter(row=>row.year>=validationStartYear);
-  if (holdout.length<3) return {status:"insufficient_data",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,distinctYears:years.length,prediction:null,reason:"No hay suficientes años independientes para validar fuera de muestra."};
-  const model=fitRidge(training);
-  if (!model) return {status:"not_promoted",method:"ridge_regression_climate_yield_v1",trainingRows:usable.length,distinctYears:years.length,prediction:null,reason:"La matriz de entrenamiento no pudo resolverse."};
-  const errors=holdout.map(row=>row.yieldKgHa-predictRidge(model,row.features));
-  const mae=average(errors.map(Math.abs));
-  const rmse=Math.sqrt(average(errors.map(e=>e*e)));
-  const baseline=quantile(training.map(x=>x.yieldKgHa),0.5);
-  const baselineMae=average(holdout.map(row=>Math.abs(row.yieldKgHa-baseline)));
-  const observedMean=average(holdout.map(x=>x.yieldKgHa));
-  const ssTot=holdout.reduce((sum,row)=>sum+Math.pow(row.yieldKgHa-observedMean,2),0);
-  const ssRes=errors.reduce((sum,e)=>sum+e*e,0);
-  const r2=ssTot>0?1-ssRes/ssTot:null;
-  const meanBiasPct=observedMean>0?Math.abs(average(errors))/observedMean*100:null;
-  const promoted=mae<baselineMae*0.9&&r2!==null&&r2>0&&meanBiasPct!==null&&meanBiasPct<=20;
-  if (!promoted) return {
-    status:"not_promoted",method:"ridge_regression_climate_yield_v1",sourceRows:sourceRows.length,validSourceRows,trainingRows:training.length,
-    validationRows:holdout.length,deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
-    distinctYears:years.length,validationStartYear,cohort,metrics:{maeKgHa:Number(mae.toFixed(1)),
-      rmseKgHa:Number(rmse.toFixed(1)),baselineMaeKgHa:Number(baselineMae.toFixed(1)),
-      r2:Number(r2?.toFixed(3)??"NaN"),meanBiasPct:Number(meanBiasPct?.toFixed(2)??"NaN")},
-    prediction:null,reason:"El modelo no superó el baseline de mediana histórica con el margen de seguridad requerido; no se publica una predicción de rendimiento."
-  };
-  const finalModel=fitRidge(usable);
-  const lastFiveYears=years.slice(-5);
-  const recentSeasonRows=usable.filter(row=>lastFiveYears.includes(row.year));
-  const nextFeatures=[0,1,2,3].map(index=>average(recentSeasonRows.map(row=>row.features[index])));
-  const prediction=Math.max(0,predictRidge(finalModel,nextFeatures));
-  const residualP80=quantile(errors.map(Math.abs),0.8)||mae;
-  return {
-    status:"validated_experimental",method:"ridge_regression_climate_yield_v1",
-    sourceRows:sourceRows.length,validSourceRows,trainingRows:usable.length,validationRows:holdout.length,
+  return benchmarkRegionalYieldModels(usable,{
+    sourceRows:sourceRows.length,
+    validSourceRows,
     deduplicatedRows:Math.max(0,validSourceRows-annualObservations.length),
-    distinctYears:years.length,validationStartYear,cohort,
-    metrics:{maeKgHa:Number(mae.toFixed(1)),rmseKgHa:Number(rmse.toFixed(1)),
-      baselineMaeKgHa:Number(baselineMae.toFixed(1)),r2:Number(r2.toFixed(3)),meanBiasPct:Number(meanBiasPct.toFixed(2))},
-    prediction:{expectedYieldKgHa:Number(prediction.toFixed(1)),
-      lowerYieldKgHa:Number(Math.max(0,prediction-residualP80).toFixed(1)),
-      upperYieldKgHa:Number((prediction+residualP80).toFixed(1)),
-      scenarioBasis:"mean_climate_features_of_last_five_complete_years",
-      horizon:"municipal_climatology_scenario_not_a_weather_forecast",
-      intervalMethod:"holdout_absolute_error_p80_not_a_formal_probability_interval"},
-    reason:"La regresión superó el baseline en validación cronológica por años completos. La salida es un escenario municipal bajo clima histórico reciente, no un pronóstico meteorológico de la próxima temporada ni una predicción parcelaria."
-  };
+    cohort
+  });
 }
 
 export function buildRegionalClimateProfile({records,location,now=new Date()}) {

@@ -26,8 +26,8 @@ export function siapDictionaryUrl(){
 }
 export function validateSiapCsvBytes(bytes,contentType=""){
   const buffer=Buffer.from(bytes);
-  if(buffer.length<MIN_CSV_BYTES)throw new Error("Official SIAP CSV response is unexpectedly small.");
   if(/text\/html/i.test(contentType))throw new Error("Official SIAP CSV URL returned HTML instead of a CSV file.");
+  if(buffer.length<MIN_CSV_BYTES)throw new Error("Official SIAP CSV response is unexpectedly small.");
   const text=buffer.toString("utf8").replace(/^\uFEFF/,"");
   if(/^\s*<(?:!doctype|html|head|body)/i.test(text))throw new Error("Official SIAP CSV response appears to be an HTML page.");
   const firstLine=text.split(/\r?\n/,1)[0]||"";

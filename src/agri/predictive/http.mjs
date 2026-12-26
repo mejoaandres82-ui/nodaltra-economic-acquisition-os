@@ -8,6 +8,7 @@ import {
 } from "./repository.mjs";
 import { buildYieldBaseline } from "../forecast.mjs";
 import { getMetNoForecastCached } from "./forecast-repository.mjs";
+import { handleFieldEvidenceApi } from "./field-evidence-http.mjs";
 
 const writeRoles=new Set(["owner","admin","operator"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +48,8 @@ async function localYieldBaseline(client,{tenantId,season}) {
 }
 
 export async function handlePredictiveApi({method,path,url,client,identity,readBody,req,send,res}) {
+  const fieldEvidenceHandled=await handleFieldEvidenceApi({method,path,url,client,identity,readBody,req,send,res});
+  if(fieldEvidenceHandled)return true;
   if (method==="GET" && path==="/api/v1/predictive/municipalities") {
     return send(res,200,{municipalities,coordinateDisclaimer:"Referencias operativas de cabeceras municipales sembradas por NODALTRA; no son centroides oficiales de polígonos ni coordenadas de parcelas. Los predios con GPS registrado usan su propio punto."});
   }
@@ -181,7 +184,7 @@ export async function handlePredictiveApi({method,path,url,client,identity,readB
         officialRows:officialYieldRows,
         sourceFiles:officialSourceFiles,
         result:officialYieldModel,
-        warning:"Modelo municipal experimental; no sustituye un pronóstico de parcela. Sólo se expone si supera validación cronológica frente al baseline. Se bloquea ante rendimientos discordantes por año."
+        warning:"MODELO BETA. Compara Ridge climático, Ridge con rendimiento anterior, Random Forest superficial y KNN mediante ventanas temporales expansivas. La selección se realiza antes de un bloque cronológico final; sólo se publica si mejora al menos 10% el error frente a la mediana móvil de tres observaciones, con R² positivo y sesgo absoluto <=20%. No es un pronóstico parcelario ni un intervalo probabilístico garantizado."
       };
     }
     if (season) {

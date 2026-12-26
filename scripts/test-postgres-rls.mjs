@@ -96,10 +96,80 @@ try {
     [buyer.id,buyerRecord.rows[0].id]
   );
 
+  const site=await client.query(
+    "INSERT INTO production_sites(tenant_id,producer_id,name,site_type,state,municipality,latitude,longitude) "+
+    "VALUES($1,$2,'Predio CI','field','Querétaro','Colón',20.78,-100.05) RETURNING id",
+    [seller.id,producer.rows[0].id]
+  );
+  const season=await client.query(
+    "INSERT INTO field_seasons(tenant_id,producer_id,site_id,season_code,crop,production_system,area_hectares,status) "+
+    "VALUES($1,$2,$3,$4,'Maíz','open_field',4.8,'growing') RETURNING id",
+    [seller.id,producer.rows[0].id,site.rows[0].id,"CI-2026-"+suffix]
+  );
+  const boundaryGeometry={type:"Polygon",coordinates:[[[-100.4,20.7],[-100.39,20.7],[-100.39,20.71],[-100.4,20.71],[-100.4,20.7]]]};
+  const boundary=await client.query(
+    "INSERT INTO nodaltra_field_boundaries(tenant_id,site_id,season_id,geometry_geojson,boundary_area_ha,boundary_sha256,source_class,review_status,reviewed_by,reviewed_at) "+
+    "VALUES($1,$2,$3,$4::jsonb,4.8,$5,'producer_geojson','verified',$6,now()) RETURNING id",
+    [seller.id,site.rows[0].id,season.rows[0].id,JSON.stringify(boundaryGeometry),"a".repeat(64),actorUserId]
+  );
+  const soil=await client.query(
+    "INSERT INTO nodaltra_field_soil_profiles(tenant_id,boundary_id,sample_code,sampled_at,layer_top_cm,layer_bottom_cm,sand_pct,silt_pct,clay_pct,field_capacity_v_v,wilting_point_v_v,sampling_method,source_class) "+
+    "VALUES($1,$2,$3,'2026-09-01',0,30,40,35,25,0.32,0.16,'laboratory','official_lab') RETURNING id",
+    [seller.id,boundary.rows[0].id,"CI-SOIL-"+suffix]
+  );
+  const satellite=await client.query(
+    "INSERT INTO nodaltra_satellite_observations(tenant_id,boundary_id,season_id,provider_code,provider_item_id,acquired_at,cloud_cover_pct,valid_pixel_pct,pixel_size_m,ndvi_mean,evi_mean,source_uri,processing_version,index_definitions) "+
+    "VALUES($1,$2,$3,'sentinel_2_l2a',$4,'2026-09-15T10:00:00Z',5,90,10,0.62,0.38,'https://example.org/sentinel/item','ci-test-v1','{}'::jsonb) RETURNING id",
+    [seller.id,boundary.rows[0].id,season.rows[0].id,"CI-S2-"+suffix]
+  );
+  const livestockProducer=await client.query(
+    "INSERT INTO producers(tenant_id,legal_name,display_name,producer_type,state,municipality,verification_status) "+
+    "VALUES($1,'Ganadería CI SA','Ganadería CI','livestock','Querétaro','Colón','verified') RETURNING id",
+    [seller.id]
+  );
+  const livestockLot=await client.query(
+    "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,planned_quantity,actual_quantity,available_quantity,status) "+
+    "VALUES($1,$2,$3,'livestock','Bovino','head',20,20,20,'in_production') RETURNING id",
+    [seller.id,livestockProducer.rows[0].id,"CI-LIV-"+suffix]
+  );
+  const weight=await client.query(
+    "INSERT INTO nodaltra_livestock_weight_observations(tenant_id,production_lot_id,subject_type,observed_at,weight_kg,measurement_method,source_class) "+
+    "VALUES($1,$2,'batch_average','2026-09-01T12:00:00Z',380,'platform_scale','measured') RETURNING id",
+    [seller.id,livestockLot.rows[0].id]
+  );
+  const feed=await client.query(
+    "INSERT INTO nodaltra_livestock_feed_events(tenant_id,production_lot_id,occurred_at,event_type,feed_name,quantity_kg,dry_matter_pct,source_class) "+
+    "VALUES($1,$2,'2026-09-01T12:00:00Z','consumed','Ración CI',100,90,'measured') RETURNING id,dry_matter_kg",
+    [seller.id,livestockLot.rows[0].id]
+  );
+  assert.equal(Number(feed.rows[0].dry_matter_kg),90);
+  await client.query(
+    "INSERT INTO nodaltra_livestock_census_observations(tenant_id,production_lot_id,observed_at,head_count,source_class) "+
+    "VALUES($1,$2,'2026-09-01T12:00:00Z',20,'physical_count')",
+    [seller.id,livestockLot.rows[0].id]
+  );
+
   let publicOffer, publicDemand, order, shipment, settlement, payment;
   await tenantTransaction(seller.id,async()=>{
     const ownProducer=await client.query("SELECT id FROM producers WHERE tenant_id=$1",[seller.id]);
-    assert.equal(ownProducer.rowCount,1,"Seller tenant must read its own producer record.");
+    assert.equal(ownProducer.rowCount,2,"Seller tenant must read its own producer records.");
+    const ownBoundary=await client.query("SELECT id FROM nodaltra_field_boundaries WHERE id=$1",[boundary.rows[0].id]);
+    assert.equal(ownBoundary.rowCount,1,"Producer tenant can read its own verified boundary.");
+    const ownSoil=await client.query("SELECT id FROM nodaltra_field_soil_profiles WHERE id=$1",[soil.rows[0].id]);
+    assert.equal(ownSoil.rowCount,1,"Producer tenant can read its own soil profile.");
+    const ownSatellite=await client.query("SELECT id FROM nodaltra_satellite_observations WHERE id=$1",[satellite.rows[0].id]);
+    assert.equal(ownSatellite.rowCount,1,"Producer tenant can read its own Sentinel-2 observation.");
+    const ownWeight=await client.query("SELECT id FROM nodaltra_livestock_weight_observations WHERE id=$1",[weight.rows[0].id]);
+    assert.equal(ownWeight.rowCount,1,"Producer tenant can read its own weight observation.");
+    const ownFeed=await client.query("SELECT id,dry_matter_kg FROM nodaltra_livestock_feed_events WHERE id=$1",[feed.rows[0].id]);
+    assert.equal(ownFeed.rowCount,1,"Producer tenant can read its own feed record.");
+    assert.equal(Number(ownFeed.rows[0].dry_matter_kg),90);
+    await client.query("SAVEPOINT evidence_append_only");
+    await assert.rejects(
+      client.query("UPDATE nodaltra_livestock_weight_observations SET weight_kg=999 WHERE id=$1",[weight.rows[0].id]),
+      /append-only/
+    );
+    await client.query("ROLLBACK TO SAVEPOINT evidence_append_only");
     publicOffer=await publishMarketplaceOffer(client,offer.rows[0].id,seller.id,actorUserId,"owner");
     assert.equal(publicOffer.publication_status,"published");
     assert.equal(Number(publicOffer.available_quantity),100);
@@ -452,8 +522,21 @@ try {
     assert.equal(hidden.rowCount,0,"Unrelated tenant must not read private harvest-planning scenarios.");
   });
 
+  await tenantTransaction(outsider.id,async()=>{
+    for(const [table,id] of [
+      ["nodaltra_field_boundaries",boundary.rows[0].id],
+      ["nodaltra_field_soil_profiles",soil.rows[0].id],
+      ["nodaltra_satellite_observations",satellite.rows[0].id],
+      ["nodaltra_livestock_weight_observations",weight.rows[0].id],
+      ["nodaltra_livestock_feed_events",feed.rows[0].id]
+    ]){
+      const hidden=await client.query("SELECT id FROM "+table+" WHERE id=$1",[id]);
+      assert.equal(hidden.rowCount,0,"Outsider tenant must not read "+table+" evidence.");
+    }
+  });
+
   process.stdout.write(
-    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS, tenant-isolated predictive cache/model ledger, tenant-private contacts and follow-ups, tenant-private harvest scenarios.\n"
+    "PostgreSQL integration passed: 3-tenant RLS, B2B marketplace, settlements, Accountant outbox, shared Network OS, tenant-isolated predictive cache/model ledger, field boundary/soil/Sentinel-2 evidence, immutable livestock weights/feed/census and tenant-private harvest scenarios.\n"
   );
 } finally {
   await client.end().catch(()=>{});

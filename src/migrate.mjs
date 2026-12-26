@@ -8,6 +8,7 @@ const schemaFiles = [
   "../sql/agri-accounting-connector.sql",
   "../sql/agri-network-schema.sql",
   "../sql/agri-predictive-intelligence.sql",
+  "../sql/agri-predictive-field-evidence.sql",
   "../sql/agri-harvest-scenarios.sql"
 ];
 const isProduction = process.env.NODE_ENV === "production";

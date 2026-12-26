@@ -150,6 +150,7 @@ export default {
         return await withRequestDatabase(env.HYPERDRIVE.connectionString, async () => {
           const req = {
             method: request.method,
+            url: request.url,
             headers: Object.fromEntries(request.headers.entries())
           };
           if (!req.headers.host) req.headers.host = url.host;
