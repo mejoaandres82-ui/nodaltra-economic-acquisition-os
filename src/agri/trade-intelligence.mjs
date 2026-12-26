@@ -105,7 +105,7 @@ export async function getCachedImportDemandSignal(client,query,{fetcher=fetch,no
     return {...row.payload,cacheStatus:"fresh_cache",cacheExpiresAt:new Date(row.expires_at).toISOString()};
   }
   try {
-    const payload=await fetchImportDemandSignal(q,{fetcher,now});
+    const payload=await fetchImportDemandSignal({country:q.destinationCountryCode,hsCode:q.hsCode,year:q.year},{fetcher,now});
     const saved=await client.query(
       "INSERT INTO agri_trade_signal_cache(cache_key,tenant_id,payload,fetched_at,expires_at,stale_until,source_url,last_error) " +
       "VALUES($1,NULL,$2::jsonb,$3,$3+($4||' hours')::interval,$3+($5||' days')::interval,$6,NULL) " +
