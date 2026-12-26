@@ -269,6 +269,9 @@ CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
 
 -- Public business-directory evidence is kept as a sourcing lead, never as a verified buyer.
 ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS source_external_id text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS source_data_period text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS source_published_on date;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS source_license text;
 ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS denue_clee text;
 ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS public_phone text;
 ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS public_email text;
