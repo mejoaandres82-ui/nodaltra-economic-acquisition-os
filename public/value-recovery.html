@@ -35,7 +35,7 @@
         <div class="panel-heading">
           <div><div class="eyebrow">01 / MATERIAL INTAKE</div><h2>Registrar materia prima recuperable</h2><p class="muted">Captura volumen real, unidad, origen, método y evidencia. No declares aptitud alimentaria, de pienso o industrial desde el alta.</p></div>
         </div>
-        <form id="stream-form" class="form-grid">
+        <form id="stream-form" class="form-grid writer-only">
           <label>Productor<select name="producerId" id="stream-producer" required></select></label>
           <label>Lote de origen (opcional)<select name="productionLotId" id="stream-lot"></select></label>
           <label>Merma física de origen (opcional)<select name="sourceLossIncidentId" id="stream-loss"></select></label>
@@ -68,7 +68,7 @@
       <div class="grid-two">
         <section class="panel">
           <div class="panel-heading"><div><div class="eyebrow">03 / RECOVERY BUSINESS CASE</div><h2>Evaluar una ruta</h2><p class="muted">El valor neto sólo se calcula con todos los costos informados.</p></div></div>
-          <form id="assessment-form" class="form-grid">
+          <form id="assessment-form" class="form-grid writer-only">
             <label class="span-two">Stream<select name="streamId" id="assessment-stream" required></select></label>
             <label>Ruta<select name="routeCode" required><option value="direct_food_sale">Venta directa (alimento aprobado)</option><option value="food_processing">Procesamiento alimentario</option><option value="animal_feed">Alimento animal aprobado</option><option value="industrial_ingredient">Ingrediente industrial</option><option value="compost_soil_amendment">Compost / mejorador de suelo</option><option value="anaerobic_digestion">Digestión anaerobia</option><option value="bioenergy">Bioenergía</option><option value="material_recycling">Reciclaje de material</option><option value="controlled_disposal">Disposición controlada</option></select></label>
             <label>Volumen esperado<input name="expectedOutputQuantity" type="number" min="0" step="0.001"></label>
@@ -114,7 +114,7 @@
 
       <section class="panel">
         <div class="panel-heading"><div><div class="eyebrow">05 / EXECUTION</div><h2>Registrar transformación</h2><p class="muted">Sólo evaluaciones aprobadas. Entrada + insumos añadidos = producto + residuo.</p></div></div>
-        <form id="transformation-form" class="form-grid">
+        <form id="transformation-form" class="form-grid writer-only">
           <label>Stream<select name="streamId" id="transform-stream" required></select></label>
           <label>Evaluación aprobada<select name="assessmentId" id="transform-assessment" required></select></label>
           <label>Código de lote de salida<input name="lotCode" required></label>
@@ -149,7 +149,7 @@
 
       <section class="panel">
         <div class="panel-heading"><div><div class="eyebrow">07 / GLOBAL BUYER SOURCING</div><h2>Registrar empresa compradora potencial</h2><p class="muted">El registro de empresa no equivale a comprador verificado ni a pedido. La fuente debe ser verificable.</p></div></div>
-        <form id="lead-form" class="form-grid">
+        <form id="lead-form" class="form-grid writer-only">
           <label>Nombre legal de empresa<input name="companyName" required></label>
           <label>Segmento<select name="buyerSegment"><option value="importer">Importador</option><option value="processor">Procesador</option><option value="manufacturer">Fabricante</option><option value="wholesaler">Mayorista</option><option value="distributor">Distribuidor</option><option value="retailer">Retail</option><option value="feed_mill">Planta de alimento animal</option><option value="ingredient_buyer">Comprador de ingredientes</option><option value="trader">Trader</option><option value="cooperative">Cooperativa</option><option value="institutional">Institucional</option><option value="other">Otro</option></select></label>
           <label>País (ISO alpha-2)<input name="countryCode" maxlength="2" minlength="2" required value="US"></label>
@@ -177,7 +177,7 @@
             <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Verifiqué la identidad con una fuente independiente.</label>
             <div class="form-actions"><button class="button secondary">Verificar identidad</button></div>
           </form>
-          <form id="lead-qualify-form" class="form-grid">
+          <form id="lead-qualify-form" class="form-grid writer-only">
             <label class="span-two">Lead con identidad verificada<select name="leadId" id="lead-qualify-select" required></select></label>
             <label class="span-two">Evidencia capacidad de compra / requerimiento HTTPS<input name="commercialEvidenceUrl" type="url" required></label>
             <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Verifiqué evidencia de capacidad de compra o requerimiento documentado.</label>
