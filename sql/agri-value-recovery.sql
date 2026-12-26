@@ -242,6 +242,8 @@ CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
   verification_status text NOT NULL DEFAULT 'unverified' CHECK (verification_status IN (
     'unverified','evidence_review','verified','rejected'
   )),
+  commercial_readiness text NOT NULL DEFAULT 'identity_only' CHECK (commercial_readiness IN ('identity_only','commercially_qualified')),
+  commercial_evidence_url text CHECK (commercial_evidence_url IS NULL OR commercial_evidence_url ~* '^https://'),
   status text NOT NULL DEFAULT 'identified' CHECK (status IN (
     'identified','researching','qualified','contacted','negotiating','onboarded','rejected','stale'
   )),
