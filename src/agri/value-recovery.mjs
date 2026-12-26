@@ -142,6 +142,7 @@ export function suggestRecoveryRoutes(stream) {
 }
 
 function routeSafetyGate(routeCode,streamOrSafetyStatus,reportedQualityClass) {
+  if(routeCode==="controlled_disposal")return true;
   const stream=streamOrSafetyStatus&&typeof streamOrSafetyStatus==="object"?streamOrSafetyStatus:null;
   const safetyStatus=stream?(stream.safety_status||stream.safetyStatus):streamOrSafetyStatus;
   const reviewedQuality=stream?(stream.reviewed_quality_class||stream.reviewedQualityClass):reportedQualityClass;
