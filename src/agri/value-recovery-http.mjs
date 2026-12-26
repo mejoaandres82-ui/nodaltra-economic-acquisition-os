@@ -434,7 +434,7 @@ export async function handleValueRecoveryApi({method,path,url,client,identity,re
         "Giro DENUE: "+(record.industry||"No disponible"),
         "Estrato de personal: "+(record.employeeBand||"No disponible"),
         "Ubicación DENUE: "+(record.locationText||"No disponible"),
-        record.listedWebsite?"Sitio listado: "+record.listedWebsite:null].filter(Boolean).join("\\n")
+        record.listedWebsite?"Sitio listado: "+record.listedWebsite:null].filter(Boolean).join("\n")
     },identity);
     return send(res,lead.alreadyImported?200:201,{lead,alreadyImported:Boolean(lead.alreadyImported),commercialStatus:"identity_only",nextStep:"Verificar la identidad legal y comprobar capacidad de compra por separado."});
   }
