@@ -80,12 +80,28 @@ export async function handleFieldEvidenceApi({method,path,url,client,identity,re
     const input=await readBody(req);
     if(!["verified","rejected","superseded"].includes(input.status))return fail(send,res,400,"Review status must be verified, rejected or superseded."),true;
     if(input.status==="verified"&&input.evidenceConfirmed!==true)return fail(send,res,400,"Confirm the original geospatial evidence before verification."),true;
+    const current=await client.query(
+      "SELECT id,season_id FROM nodaltra_field_boundaries WHERE id=$1 AND tenant_id=$2",
+      [review[1],identity.tenantId]
+    );
+    if(!current.rows[0])return fail(send,res,404,"Field boundary not found in this workspace."),true;
+    if(input.status==="verified"){
+      await client.query(
+        "UPDATE nodaltra_field_boundaries SET review_status='superseded',reviewed_by=$1,reviewed_at=now(),review_notes=COALESCE(review_notes,'') || E'\\nSuperseded by a newer owner-verified boundary.',updated_at=now() "+
+        "WHERE tenant_id=$2 AND season_id=$3 AND review_status='verified' AND id<>$4",
+        [identity.userId,identity.tenantId,current.rows[0].season_id,review[1]]
+      );
+    }
     const updated=await client.query(
       "UPDATE nodaltra_field_boundaries SET review_status=$1,reviewed_by=$2,reviewed_at=now(),review_notes=$3,updated_at=now() "+
       "WHERE id=$4 AND tenant_id=$5 RETURNING id,season_id,site_id,boundary_area_ha,boundary_sha256,review_status,reviewed_at",
       [input.status,identity.userId,text(input.reviewNote,1500),review[1],identity.tenantId]
     );
-    if(!updated.rows[0])return fail(send,res,404,"Field boundary not found in this workspace."),true;
+    if(!updated.rows[0])throw new Error("The field boundary review did not persist after the tenant-scoped lookup.");
+    await client.query(
+      "INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'reviewed','field_boundary',$3,$4::jsonb)",
+      [identity.tenantId,identity.userId,review[1],JSON.stringify({status:input.status,reviewNote:text(input.reviewNote,1500),supersededPrevious:input.status==="verified"})]
+    );
     return send(res,200,{boundary:updated.rows[0]}),true;
   }
 
