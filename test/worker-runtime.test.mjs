@@ -37,7 +37,7 @@ test("Worker reports missing Hyperdrive for API health without blocking static a
   assert.equal(await staticResponse.text(), "asset:/agro.html");
 });
 
-test("Worker serves Agro at / and Network OS at /network.html with security headers", async () => {
+test("Worker serves Agro, Network OS and Value Recovery with security headers", async () => {
   const paths = [];
   const env = envWithAssets(paths, false);
   const agro = await worker.fetch(new Request(origin + "/"), env, {});
@@ -46,7 +46,10 @@ test("Worker serves Agro at / and Network OS at /network.html with security head
   const network = await worker.fetch(new Request(origin + "/network.html"), env, {});
   assert.equal(network.status, 200);
   assert.equal(await network.text(), "asset:/network.html");
-  assert.deepEqual(paths, ["/agro.html", "/network.html"]);
+  const recovery = await worker.fetch(new Request(origin + "/value-recovery.html"), env, {});
+  assert.equal(recovery.status, 200);
+  assert.equal(await recovery.text(), "asset:/value-recovery.html");
+  assert.deepEqual(paths, ["/agro.html", "/network.html", "/value-recovery.html"]);
   assert.equal(agro.headers.get("x-content-type-options"), "nosniff");
   assert.equal(agro.headers.get("cache-control"), "public, max-age=3600");
 });
