@@ -1,11 +1,34 @@
--- NODALTRA Value Recovery & International Buyer Intelligence.
--- Records secondary material streams separately from primary lot inventory.
--- No stream is presumed safe for human food, animal feed or industrial use.
+-- NODALTRA Agro Value Recovery, Recovered Products and International Buyer Intelligence.
+-- This migration extends the existing Agro & Livestock OS. It does not create a parallel tenant model.
+-- Raw material is never assumed safe for food, feed or industrial use. Product outputs are quarantined
+-- until a second, output-specific review has been recorded.
+
+-- The loss record is the source of truth for an observed loss. A material stream may reference it.
+CREATE UNIQUE INDEX IF NOT EXISTS loss_incidents_tenant_id_unique_idx
+  ON loss_incidents(tenant_id,id);
+
+ALTER TABLE buyers ADD COLUMN IF NOT EXISTS country_code char(2) NOT NULL DEFAULT 'MX';
+ALTER TABLE buyers ADD COLUMN IF NOT EXISTS country_name text NOT NULL DEFAULT 'Mexico';
+ALTER TABLE buyers ADD COLUMN IF NOT EXISTS commercial_readiness text NOT NULL DEFAULT 'identity_only';
+ALTER TABLE buyers DROP CONSTRAINT IF EXISTS buyers_buyer_type_check;
+ALTER TABLE buyers ADD CONSTRAINT buyers_buyer_type_check CHECK (buyer_type IN (
+  'processor','manufacturer','wholesaler','retailer','distributor','exporter','importer',
+  'feed_mill','ingredient_buyer','institution','other'
+));
+ALTER TABLE buyers DROP CONSTRAINT IF EXISTS buyers_country_code_check;
+ALTER TABLE buyers ADD CONSTRAINT buyers_country_code_check CHECK (country_code ~ '^[A-Z]{2}$');
+ALTER TABLE buyers DROP CONSTRAINT IF EXISTS buyers_commercial_readiness_check;
+ALTER TABLE buyers ADD CONSTRAINT buyers_commercial_readiness_check CHECK (
+  commercial_readiness IN ('identity_only','commercially_qualified','transaction_ready')
+);
+
+-- A material stream is a separately weighed/estimated stream, not merely a risk score or an accounting write-off.
 CREATE TABLE IF NOT EXISTS agri_material_streams (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
   producer_id uuid NOT NULL,
   production_lot_id uuid,
+  source_loss_incident_id uuid,
   material_name text NOT NULL CHECK (length(trim(material_name)) BETWEEN 2 AND 180),
   material_category text NOT NULL CHECK (material_category IN (
     'primary_product','off_spec_product','surplus','byproduct','agricultural_residue',
@@ -23,6 +46,14 @@ CREATE TABLE IF NOT EXISTS agri_material_streams (
   safety_status text NOT NULL DEFAULT 'pending_review' CHECK (safety_status IN (
     'not_assessed','pending_review','approved_food','approved_feed','approved_industrial','rejected'
   )),
+  measurement_method text NOT NULL DEFAULT 'producer_report' CHECK (measurement_method IN (
+    'producer_report','operator_weighing','calibrated_scale','laboratory_analysis','sensor','imported_record'
+  )),
+  source_class text NOT NULL DEFAULT 'producer_report' CHECK (source_class IN (
+    'producer_report','operator_verified','calibrated_instrument','laboratory','public_dataset','external_system'
+  )),
+  confidence_score smallint CHECK (confidence_score IS NULL OR confidence_score BETWEEN 0 AND 100),
+  observed_at timestamptz NOT NULL DEFAULT now(),
   moisture_pct numeric(6,3) CHECK (moisture_pct IS NULL OR moisture_pct BETWEEN 0 AND 100),
   temperature_c numeric(7,3),
   expires_at timestamptz,
@@ -32,7 +63,8 @@ CREATE TABLE IF NOT EXISTS agri_material_streams (
   storage_requirements text,
   evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~* '^https://'),
   status text NOT NULL DEFAULT 'identified' CHECK (status IN (
-    'identified','assessed','available','reserved','partially_sold','sold','processed','recovered','disposed','closed'
+    'identified','assessed','available','reserved','partially_sold','partially_processed',
+    'sold','processed','recovered','disposed','closed'
   )),
   notes text,
   created_by uuid,
@@ -42,9 +74,16 @@ CREATE TABLE IF NOT EXISTS agri_material_streams (
   UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,producer_id) REFERENCES producers(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,production_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
-  CHECK (available_quantity <= quantity),
-  CHECK (available_from IS NULL OR available_from >= generated_at - interval '365 days')
+  FOREIGN KEY (tenant_id,source_loss_incident_id) REFERENCES loss_incidents(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (available_quantity <= quantity)
 );
+
+CREATE INDEX IF NOT EXISTS agri_material_streams_tenant_status_idx
+  ON agri_material_streams(tenant_id,status,observed_at DESC);
+CREATE INDEX IF NOT EXISTS agri_material_streams_lot_idx
+  ON agri_material_streams(tenant_id,production_lot_id) WHERE production_lot_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS agri_material_streams_loss_idx
+  ON agri_material_streams(tenant_id,source_loss_incident_id) WHERE source_loss_incident_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS agri_recovery_assessments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -77,7 +116,9 @@ CREATE TABLE IF NOT EXISTS agri_recovery_assessments (
       - certification_cost_mxn - other_cost_mxn
     ELSE NULL END
   ) STORED,
-  cost_basis text NOT NULL DEFAULT 'incomplete' CHECK (cost_basis IN ('incomplete','operator_quote','supplier_quote','historical_actual','verified_offer')),
+  cost_basis text NOT NULL DEFAULT 'incomplete' CHECK (cost_basis IN (
+    'incomplete','operator_quote','supplier_quote','historical_actual','verified_offer'
+  )),
   assumptions jsonb NOT NULL DEFAULT '{}'::jsonb,
   evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~* '^https://'),
   reviewed_by uuid,
@@ -87,6 +128,91 @@ CREATE TABLE IF NOT EXISTS agri_recovery_assessments (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   FOREIGN KEY (tenant_id,material_stream_id) REFERENCES agri_material_streams(tenant_id,id) ON DELETE RESTRICT
+);
+
+-- A stream can be converted to a traded lot only through a recorded transformation and a second output-safety review.
+ALTER TABLE production_lots ADD COLUMN IF NOT EXISTS recovered_from_material_stream_id uuid;
+ALTER TABLE production_lots DROP CONSTRAINT IF EXISTS production_lots_production_kind_check;
+ALTER TABLE production_lots ADD CONSTRAINT production_lots_production_kind_check
+  CHECK (production_kind IN ('crop','livestock','animal_product','recovered_material'));
+
+ALTER TABLE buyer_requirements DROP CONSTRAINT IF EXISTS buyer_requirements_production_kind_check;
+ALTER TABLE buyer_requirements ADD CONSTRAINT buyer_requirements_production_kind_check
+  CHECK (production_kind IN ('crop','livestock','animal_product','recovered_material'));
+
+ALTER TABLE public_marketplace_offers DROP CONSTRAINT IF EXISTS public_marketplace_offers_production_kind_check;
+ALTER TABLE public_marketplace_offers ADD CONSTRAINT public_marketplace_offers_production_kind_check
+  CHECK (production_kind IN ('crop','livestock','animal_product','recovered_material'));
+
+ALTER TABLE public_marketplace_demands DROP CONSTRAINT IF EXISTS public_marketplace_demands_production_kind_check;
+ALTER TABLE public_marketplace_demands ADD CONSTRAINT public_marketplace_demands_production_kind_check
+  CHECK (production_kind IN ('crop','livestock','animal_product','recovered_material'));
+
+ALTER TABLE marketplace_orders DROP CONSTRAINT IF EXISTS marketplace_orders_production_kind_check;
+ALTER TABLE marketplace_orders ADD CONSTRAINT marketplace_orders_production_kind_check
+  CHECK (production_kind IN ('crop','livestock','animal_product','recovered_material'));
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='production_lots_recovered_stream_fk') THEN
+    ALTER TABLE production_lots ADD CONSTRAINT production_lots_recovered_stream_fk
+      FOREIGN KEY (tenant_id,recovered_from_material_stream_id)
+      REFERENCES agri_material_streams(tenant_id,id) ON DELETE RESTRICT;
+  END IF;
+END $$;
+
+ALTER TABLE agri_material_streams DROP CONSTRAINT IF EXISTS agri_material_streams_status_check;
+ALTER TABLE agri_material_streams ADD CONSTRAINT agri_material_streams_status_check CHECK (status IN (
+  'identified','assessed','available','reserved','partially_sold','partially_processed',
+  'sold','processed','recovered','disposed','closed'
+));
+
+CREATE TABLE IF NOT EXISTS agri_recovery_transformations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  material_stream_id uuid NOT NULL,
+  assessment_id uuid NOT NULL,
+  output_lot_id uuid NOT NULL,
+  input_quantity numeric(16,3) NOT NULL CHECK (input_quantity > 0),
+  added_inputs_quantity numeric(16,3) NOT NULL DEFAULT 0 CHECK (added_inputs_quantity >= 0),
+  output_quantity numeric(16,3) NOT NULL CHECK (output_quantity > 0),
+  residual_quantity numeric(16,3) NOT NULL DEFAULT 0 CHECK (residual_quantity >= 0),
+  unit text NOT NULL,
+  process_code text NOT NULL CHECK (process_code IN (
+    'sorting_grading','cleaning','drying','milling','pressing','fermentation','composting',
+    'anaerobic_digestion','pelletizing','packing','other'
+  )),
+  process_description text NOT NULL CHECK (length(trim(process_description)) BETWEEN 5 AND 2000),
+  processor_name text,
+  processed_at timestamptz NOT NULL DEFAULT now(),
+  evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~* '^https://'),
+  status text NOT NULL DEFAULT 'completed' CHECK (status IN ('planned','completed','cancelled')),
+  created_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,output_lot_id),
+  FOREIGN KEY (tenant_id,material_stream_id) REFERENCES agri_material_streams(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,assessment_id) REFERENCES agri_recovery_assessments(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,output_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (input_quantity + added_inputs_quantity = output_quantity + residual_quantity)
+);
+
+CREATE TABLE IF NOT EXISTS agri_recovered_product_controls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  transformation_id uuid NOT NULL,
+  output_lot_id uuid NOT NULL,
+  intended_use text NOT NULL CHECK (intended_use IN ('food','feed','industrial')),
+  review_status text NOT NULL DEFAULT 'pending_review' CHECK (review_status IN ('pending_review','approved','rejected')),
+  evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~* '^https://'),
+  test_or_certificate_reference text,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  review_note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id,output_lot_id),
+  FOREIGN KEY (tenant_id,transformation_id) REFERENCES agri_recovery_transformations(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,output_lot_id) REFERENCES production_lots(tenant_id,id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
@@ -105,9 +231,14 @@ CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
   commodities text[] NOT NULL DEFAULT '{}',
   hs_codes text[] NOT NULL DEFAULT '{}',
   website_url text CHECK (website_url IS NULL OR website_url ~* '^https://'),
+  source_type text NOT NULL DEFAULT 'company_website' CHECK (source_type IN (
+    'public_registry','trade_association','company_website','trade_statistics_signal',
+    'licensed_directory','referral','other'
+  )),
   source_name text NOT NULL,
   source_url text NOT NULL CHECK (source_url ~* '^https://'),
   source_checked_at timestamptz NOT NULL DEFAULT now(),
+  next_review_at timestamptz NOT NULL DEFAULT (now() + interval '90 days'),
   verification_status text NOT NULL DEFAULT 'unverified' CHECK (verification_status IN (
     'unverified','evidence_review','verified','rejected'
   )),
@@ -126,21 +257,44 @@ CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
   FOREIGN KEY (tenant_id,converted_buyer_id) REFERENCES buyers(tenant_id,id) ON DELETE RESTRICT
 );
 
-CREATE INDEX IF NOT EXISTS agri_material_streams_tenant_status_idx
-  ON agri_material_streams(tenant_id,status,generated_at DESC);
-CREATE INDEX IF NOT EXISTS agri_material_streams_lot_idx
-  ON agri_material_streams(tenant_id,production_lot_id) WHERE production_lot_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS agri_trade_signal_cache (
+  cache_key text PRIMARY KEY,
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  payload jsonb NOT NULL,
+  fetched_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  stale_until timestamptz NOT NULL,
+  source_url text NOT NULL,
+  last_error text,
+  CHECK (expires_at >= fetched_at),
+  CHECK (stale_until >= expires_at)
+);
+
 CREATE INDEX IF NOT EXISTS agri_recovery_assessments_stream_idx
   ON agri_recovery_assessments(tenant_id,material_stream_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS agri_recovery_transformations_stream_idx
+  ON agri_recovery_transformations(tenant_id,material_stream_id,processed_at DESC);
 CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_country_status_idx
   ON agri_buyer_sourcing_leads(tenant_id,country_code,status,updated_at DESC);
 CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_hs_idx
   ON agri_buyer_sourcing_leads USING gin(hs_codes);
+CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_review_idx
+  ON agri_buyer_sourcing_leads(tenant_id,next_review_at,status);
+
+-- Material events extend the existing lot traceability ledger.
+ALTER TABLE traceability_events DROP CONSTRAINT IF EXISTS traceability_events_event_type_check;
+ALTER TABLE traceability_events ADD CONSTRAINT traceability_events_event_type_check CHECK (event_type IN (
+  'lot_created','production_update','harvested','graded','stored','offer_published','reserved',
+  'packed','dispatched','temperature_excursion','received','loss_recorded','corrected','material_recovered'
+));
 
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['agri_material_streams','agri_recovery_assessments','agri_buyer_sourcing_leads'] LOOP
+  FOREACH t IN ARRAY ARRAY[
+    'agri_material_streams','agri_recovery_assessments','agri_recovery_transformations',
+    'agri_recovered_product_controls','agri_buyer_sourcing_leads'
+  ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I',t);
@@ -150,3 +304,14 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+ALTER TABLE agri_trade_signal_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agri_trade_signal_cache FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS shared_or_tenant ON agri_trade_signal_cache;
+CREATE POLICY shared_or_tenant ON agri_trade_signal_cache
+  USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
+
+-- Preserve verified historic buyers and default new buyer records to identity-only until qualified.
+UPDATE buyers SET commercial_readiness='commercially_qualified'
+WHERE verification_status='verified' AND commercial_readiness='identity_only';
