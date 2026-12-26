@@ -263,3 +263,32 @@ export function validateRecoveredProductReview(input={},control) {
 
 export const isRouteSafetyGateSatisfied=routeSafetyGate;
 export const validateHttpsEvidence=httpsUrl;
+
+
+export function validateBuyerIdentityEvidence(input={}) {
+  if(input.evidenceConfirmed!==true) {
+    throw new Error("Buyer identity review requires confirmation against an independent legal or official source.");
+  }
+  return {
+    evidenceUrl:httpsUrl(input.evidenceUrl,"evidenceUrl"),
+    reviewNote:text(input.reviewNote,"reviewNote",1500,{optional:true})
+  };
+}
+
+export function validateBuyerCommercialEvidence(input={}) {
+  if(input.evidenceConfirmed!==true) {
+    throw new Error("Commercial qualification requires confirmation of procurement capability or a documented buyer requirement.");
+  }
+  return {
+    evidenceUrl:httpsUrl(input.commercialEvidenceUrl,"commercialEvidenceUrl"),
+    reviewNote:text(input.reviewNote,"reviewNote",1500,{optional:true})
+  };
+}
+
+export function buyerLeadCanBeConverted(lead={}) {
+  return lead.verification_status==="verified"
+    &&Boolean(lead.verification_evidence_url)
+    &&lead.commercial_readiness==="commercially_qualified"
+    &&Boolean(lead.commercial_evidence_url)
+    &&!lead.converted_buyer_id;
+}
