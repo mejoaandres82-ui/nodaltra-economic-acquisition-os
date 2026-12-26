@@ -95,7 +95,7 @@ export function validateMaterialStream(input={}) {
 
 export function suggestRecoveryRoutes(stream) {
   const category=stream.material_category||stream.materialCategory;
-  const quality=stream.quality_class||stream.qualityClass||"unknown";
+  const quality=stream.reviewed_quality_class||stream.reviewedQualityClass||stream.quality_class||stream.qualityClass||"unknown";
   const safety=stream.safety_status||stream.safetyStatus||"pending_review";
   const routesOut=[];
   const add=(routeCode,readiness,reason)=>routesOut.push({routeCode,readiness,reason});
