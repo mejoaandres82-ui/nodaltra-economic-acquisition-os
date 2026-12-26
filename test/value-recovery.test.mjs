@@ -35,7 +35,7 @@ test("primary stock and rejected inventory cannot be re-entered as a second mate
 
 test("laboratory and calibrated measurement evidence is explicit and timestamped",()=>{
   const input=validateMaterialStream({
-    producerId,materialName:"Grano",materialCategory:"surplus",sourceStage:"storage",
+    producerId,materialName:"Grano",materialCategory:"byproduct",sourceStage:"storage",
     quantity:100,unit:"kg",measurementMethod:"laboratory_analysis",sourceClass:"laboratory",
     evidenceUrl:"https://lab.example/report/1",observedAt:"2026-12-20T10:00:00-06:00"
   });
