@@ -175,6 +175,9 @@ function bindForms() {
   });
  },{booleanFields:["evidenceConfirmed"]});
 
+ const yearInput=$("trade-form").elements.year;
+ const latestCompletedYear=new Date().getUTCFullYear()-1;
+ yearInput.max=String(latestCompletedYear);yearInput.value=String(latestCompletedYear);
  $("trade-form").addEventListener("submit",async event=>{
   event.preventDefault();const p=payload(event.currentTarget,["year"]);
   const box=$("trade-result");box.textContent="Consultando UN Comtrade...";
