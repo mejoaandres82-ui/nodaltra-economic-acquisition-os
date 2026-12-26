@@ -16,7 +16,7 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 8. Logística: transportistas, cotizaciones, embarques, puntos de control, incidentes de temperatura y prueba de entrega.
 9. Inteligencia económica: SIAP (histórico de producción), SNIIM (referencias mayoristas), INEGI (contexto de inflación), cotizaciones reales de productores/compradores.
 10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.
-11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, seis recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.
+11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, seis recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.\n12. Recuperación de valor: streams materiales ligados a mermas físicas, evaluaciones por ruta, transformaciones con balance de materia y lotes recuperados en cuarentena hasta revisión de salida.\n13. Compradores globales: señales de importación UN Comtrade, leads con evidencia, verificación de identidad y calificación comercial separadas.
 
 ## Estado funcional de esta rama
 
@@ -41,7 +41,7 @@ Todavía requiere configuración y validación de campo:
 - Configurar token INEGI e IDs de series confirmados en el constructor oficial.
 - Alta real de productores, compradores y transportistas.
 - Validar los documentos oficiales con el emisor correspondiente.
-- Integraciones de carriers, clima, ruteo, mensajería, CFDI/Carta Porte y pagos. No se presentan como conectadas en esta versión.
+- Interfaz operativa para recuperación de materiales y buyer sourcing; en esta etapa las nuevas rutas son API y requieren una UI integrada.\n- Reglas de acceso a mercado/exportación por país/producto y expediente de cumplimiento SENASICA. La señal comercial no constituye autorización exportadora.\n- Órdenes y liquidaciones multi-moneda/FX, Incoterms, despacho aduanal, seguro y gestión de rechazo internacional. El marketplace transaccional actual liquida en MXN; no activar órdenes transfronterizas hasta completar este gate.\n- Integraciones de carriers, clima, ruteo, mensajería, CFDI/Carta Porte y pagos. No se presentan como conectadas en esta versión.
 
 ## Requisitos
 
@@ -117,9 +117,9 @@ Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bea
 | Buyers y marketplace interno | GET/POST /api/v1/buyers, POST /api/v1/demand, GET /api/v1/matches, GET/POST /api/v1/offers, POST /api/v1/orders, PATCH /api/v1/orders/:id |
 | Marketplace interempresa | GET/POST /api/v1/marketplace/offers, GET/POST /api/v1/marketplace/demands, GET /api/v1/marketplace/matches, GET/POST /api/v1/marketplace/orders, PATCH /api/v1/marketplace/orders/:id, POST /api/v1/marketplace/shipments, POST /api/v1/marketplace/shipments/:id/events, POST /api/v1/marketplace/shipments/:id/reconcile-delivery, GET/POST /api/v1/marketplace/settlements, POST /api/v1/marketplace/settlement-payments |
 | Logística y pagos | POST /api/v1/carriers, POST /api/v1/freight-quotes, POST /api/v1/shipments, POST /api/v1/shipments/:id/events, POST /api/v1/settlements, POST /api/v1/settlement-payments |
-| Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |
+| Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |\n| Recuperación material | GET/POST /api/v1/value-recovery/material-streams, POST /api/v1/value-recovery/material-streams/:id/assessments, PATCH /api/v1/value-recovery/material-streams/:id/safety-review, PATCH /api/v1/value-recovery/assessments/:id/review, POST /api/v1/value-recovery/material-streams/:id/transformations, GET /api/v1/value-recovery/recovered-products, PATCH /api/v1/value-recovery/recovered-products/:id/safety-review |\n| Compradores nacionales e internacionales | GET/POST /api/v1/buyer-sourcing/leads, PATCH /api/v1/buyer-sourcing/leads/:id/verify, PATCH /api/v1/buyer-sourcing/leads/:id/status, POST /api/v1/buyer-sourcing/leads/:id/convert |\n| Comercio internacional | GET /api/v1/trade-intelligence/import-demand?country=US&hsCode=080440&year=2025 (señal agregada, no buyer ni orden) |
 
-Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL capturada no sustituye la comprobación humana del documento original.
+Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL capturada no sustituye la comprobación humana del documento original. Para ver las decisiones de ingeniería, contratos, estados y aceptación, consulta [`docs/engineering-data-contracts-and-architecture.md`](docs/engineering-data-contracts-and-architecture.md).
 
 ## SIAP: inspección e importación de datos públicos
 
