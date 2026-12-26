@@ -71,7 +71,7 @@ function options() {
 }
 function render() {
  $("metric-streams").textContent=fmt(S.streams.length,0);
- $("metric-available").textContent=fmt(S.streams.reduce((sum,x)=>sum+Number(x.available_quantity||0),0),2);
+ $("metric-available").textContent=fmt(S.streams.filter(x=>Number(x.available_quantity||0)>0).length,0);
  $("metric-recovered").textContent=fmt(S.products.length,0);
  $("metric-leads").textContent=fmt(S.leads.length,0);
  table("stream-rows",S.streams,s=>'<tr><td><strong>'+esc(s.material_name)+"</strong><br><small>"+esc(s.producer_name||"")+(s.source_lot_commodity?" · "+esc(s.source_lot_commodity):"")+"</small><br>"+chip(s.material_category)+"</td><td>"+unitSummary(s.quantity,s.unit)+"</td><td>"+unitSummary(s.available_quantity,s.unit)+"</td><td>"+chip(s.safety_status)+"<br><small>"+esc(label(s.reviewed_quality_class||s.quality_class||"unknown"))+"</small></td><td>"+chip(s.status)+"</td><td>"+(s.suggestedRoutes||[]).slice(0,4).map(x=>chip(x.routeCode)).join(" ")+"</td></tr>");
