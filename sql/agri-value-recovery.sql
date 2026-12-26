@@ -352,6 +352,43 @@ CREATE POLICY shared_or_tenant ON agri_trade_signal_cache
   USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
 
+-- Safety approvals must have a reviewer, timestamp, evidence and matching intended-use class.
+ALTER TABLE agri_material_streams
+  DROP CONSTRAINT IF EXISTS agri_material_streams_safety_evidence_check;
+ALTER TABLE agri_material_streams
+  ADD CONSTRAINT agri_material_streams_safety_evidence_check CHECK (
+    safety_status NOT IN ('approved_food','approved_feed','approved_industrial')
+    OR (
+      safety_reviewed_by IS NOT NULL
+      AND safety_reviewed_at IS NOT NULL
+      AND evidence_url IS NOT NULL
+      AND (
+        (safety_status='approved_food' AND reviewed_quality_class='food_grade_candidate')
+        OR (safety_status='approved_feed' AND reviewed_quality_class='feed_grade_candidate')
+        OR (safety_status='approved_industrial' AND reviewed_quality_class IN ('industrial_candidate','non_food'))
+      )
+    )
+  );
+
+ALTER TABLE agri_recovered_product_controls
+  DROP CONSTRAINT IF EXISTS agri_recovered_product_controls_approval_evidence_check;
+ALTER TABLE agri_recovered_product_controls
+  ADD CONSTRAINT agri_recovered_product_controls_approval_evidence_check CHECK (
+    review_status<>'approved'
+    OR (
+      quality_class IS NOT NULL
+      AND evidence_url IS NOT NULL
+      AND test_or_certificate_reference IS NOT NULL
+      AND reviewed_by IS NOT NULL
+      AND reviewed_at IS NOT NULL
+      AND (
+        (intended_use='food' AND quality_class='food_grade_candidate')
+        OR (intended_use='feed' AND quality_class='feed_grade_candidate')
+        OR (intended_use='industrial' AND quality_class IN ('industrial_candidate','non_food'))
+      )
+    )
+  );
+
 -- Preserve verified historic buyers and default new buyer records to identity-only until qualified.
 UPDATE buyers SET commercial_readiness='commercially_qualified'
 WHERE verification_status='verified' AND commercial_readiness='identity_only';
