@@ -163,12 +163,147 @@ function New-PilotTemplates {
     }
   }
   $prospects = @(
-    'AgroProductores de Querétaro SPR DE CL,producer_organization,San Juan del Río,candidate_first_client,https://www.google.com/maps/search/?api=1&query=AgroProductores+de+Queretaro+SPR+DE+CL,unqualified,,,,,,verify_current_operation_and_products',
-    'Asociación Ganadera Local de Ovinocultores de Querétaro,producer_association,Santiago de Querétaro,producer_channel,https://agloq.mx/,unqualified,,,,,,request_diagnostic_meeting_and_member_introduction',
-    'GRAMOSA Agroalimentos,buyer_processor,Colón,buyer_hypothesis,https://gramosaagroalimentos.com/,unqualified,,,,,,verify_direct_procurement_and_specifications',
-    'Los Fertres,buyer_processor,Querétaro,livestock_buyer_hypothesis,https://www.mexicanbeef.org/members/,unqualified,,,,,,verify_supplier_requirements_and_lot_traceability',
-    'Grupo GANFER,protected_agriculture_producer,Querétaro,second_wave_account,https://www.google.com/maps/search/?api=1&query=Grupo+GANFER+Queretaro,unqualified,,,,,,verify_operating_site_and_regional_decision_maker'
+    [pscustomobject]@{
+      organization = "Hortigen Produce"
+      segment = "protected_agriculture_producer"
+      municipality = "Querétaro"
+      role_fit = "candidate_first_customer_high_value"
+      source_url = "https://hortigen.mx/nosotros/"
+      public_phone = "+52 442 500 0200"
+      public_email = ""
+      source_basis = "48 productive ha of bell pepper; hydroponic greenhouses; seed-to-harvest, grading, packing and export chain publicly described."
+      qualification_status = "unqualified"
+      confirmed_products = ""
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Request production-operations discovery; map harvest grading, rejected loss, packing and delivery reconciliation."
+    },
+    [pscustomobject]@{
+      organization = "Granja La Irreverencia"
+      segment = "ovine_producer"
+      municipality = "Cadereyta"
+      role_fit = "candidate_first_customer_small_pilot"
+      source_url = "https://agloq.mx/"
+      public_phone = "+52 419 120 68 91"
+      public_email = "cepi_ar@hotmail.com"
+      source_basis = "Listed in AGLOQ producer directory with Black Belly, Charollais and Romanov breeds."
+      qualification_status = "unqualified"
+      confirmed_products = "Ovine; breeds listed by AGLOQ"
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Only via AGLOQ introduction/consent; ask whether one active flock/batch has repeatable weights, feed and census records."
+    },
+    [pscustomobject]@{
+      organization = "Asociación Ganadera Local de Ovinocultores de Querétaro (AGLOQ)"
+      segment = "producer_association"
+      municipality = "Santiago de Querétaro"
+      role_fit = "producer_channel"
+      source_url = "https://agloq.mx/"
+      public_phone = "+52 442 213 98 92"
+      public_email = "contacto@agloq.mx"
+      source_basis = "Official association site and member directory; sheep producers, services and monthly price-monitoring sections."
+      qualification_status = "unqualified"
+      confirmed_products = "Ovine members"
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Request a 20-minute diagnostic and an authorized introduction to one member producer."
+    },
+    [pscustomobject]@{
+      organization = "GRAMOSA Agroalimentos"
+      segment = "agroindustrial_buyer_processor"
+      municipality = "Colón"
+      role_fit = "buyer_and_sourcing_hypothesis"
+      source_url = "https://gramosaagroalimentos.com/"
+      public_phone = "+52 442 278 16 00"
+      public_email = "contacto@gramosa.com"
+      source_basis = "Official site describes trading of raw and semi-processed inputs, partnerships with national farmers and grain/sorghum catalog."
+      qualification_status = "unqualified"
+      confirmed_products = "Maize, sorghum, grains and feed-input products listed"
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Validate supplier onboarding, specifications, moisture/quality, minimum lots, delivery windows and procurement contact."
+    },
+    [pscustomobject]@{
+      organization = "Los Fertres"
+      segment = "bovine_buyer_processor"
+      municipality = "Ezequiel Montes"
+      role_fit = "livestock_buyer_and_traceability_hypothesis"
+      source_url = "https://losfertres.com/procesos/"
+      public_phone = "+52 833 217 8810"
+      public_email = "info@losfertres.com"
+      source_basis = "Official process page describes breeding, pasture, feedlot, processing and distribution; collaboration with cattle suppliers."
+      qualification_status = "unqualified"
+      confirmed_products = "Bovine chain"
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Validate live-animal supplier requirements, traceability, weights, health evidence and receiving criteria."
+    },
+    [pscustomobject]@{
+      organization = "Grupo Agropecuario DAF"
+      segment = "agri_livestock_integrator"
+      municipality = "El Marqués"
+      role_fit = "alternative_integrator_account"
+      source_url = "https://grupoagropecuariodaf.com/"
+      public_phone = ""
+      public_email = "contacto@grupoagropecuariodaf.com"
+      source_basis = "Official site lists agricultural/livestock production, processing, distribution and storage services."
+      qualification_status = "unqualified"
+      confirmed_products = "Agri/livestock services listed"
+      actual_volume = ""
+      decision_maker = ""
+      consent_to_contact = ""
+      last_touch = ""
+      next_action = "Confirm active business lines, one current data/traceability problem and budget authority."
+    }
   )
+  $prospectHeader = 'organization,segment,municipality,role_fit,source_url,public_phone,public_email,source_basis,qualification_status,confirmed_products,actual_volume,decision_maker,consent_to_contact,last_touch,next_action'
+  $prospectPath = Join-Path $folder "prospect-pipeline.csv"
+  $prospectRows = [System.Collections.Generic.List[object]]::new()
+  if (Test-Path $prospectPath) {
+    foreach ($oldRow in @(Import-Csv -LiteralPath $prospectPath)) {
+      $prospectRows.Add([pscustomobject]@{
+        organization = [string]$oldRow.organization
+        segment = [string]$oldRow.segment
+        municipality = [string]$oldRow.municipality
+        role_fit = [string]$oldRow.role_fit
+        source_url = [string]$oldRow.source_url
+        public_phone = [string]$oldRow.public_phone
+        public_email = [string]$oldRow.public_email
+        source_basis = [string]$oldRow.source_basis
+        qualification_status = if ($oldRow.qualification_status) { [string]$oldRow.qualification_status } else { "unqualified" }
+        confirmed_products = [string]$oldRow.confirmed_products
+        actual_volume = [string]$oldRow.actual_volume
+        decision_maker = [string]$oldRow.decision_maker
+        consent_to_contact = [string]$oldRow.consent_to_contact
+        last_touch = [string]$oldRow.last_touch
+        next_action = [string]$oldRow.next_action
+      })
+    }
+  }
+  $knownProspects = @{}
+  foreach ($existingProspect in $prospectRows) {
+    $knownProspects[[string]$existingProspect.organization] = $true
+  }
+  foreach ($prospect in $prospects) {
+    if (-not $knownProspects.ContainsKey([string]$prospect.organization)) {
+      $prospectRows.Add($prospect)
+      $knownProspects[[string]$prospect.organization] = $true
+    }
+  }
+  $csvLines = @($prospectRows | ConvertTo-Csv -NoTypeInformation)
+  $csvText = $csvLines -join [Environment]::NewLine
+  if ($csvLines.Count -gt 0) { $csvText += [Environment]::NewLine }
+  [System.IO.File]::WriteAllText($prospectPath,$csvText,[System.Text.UTF8Encoding]::new($false))
   $evidenceGuide = @"
 # Captura de evidencia predictiva — NO usar datos inventados
 
