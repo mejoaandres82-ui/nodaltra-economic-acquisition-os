@@ -222,6 +222,9 @@ async function reviewRecoveredProduct(client,lotId,input,identity) {
   );
   const control=found[0];
   if(!control)return null;
+  if(control.review_status!=="pending_review") {
+    throw new Error("The recovered-product review is immutable after its first decision; use a separate nonconformance/recall workflow for later issues.");
+  }
   const value=validateRecoveredProductReview(input,control);
   const expectedUse=intendedUseForRoute(control.route_code);
   if(value.status==="approved"&&expectedUse!==control.intended_use)throw new Error("Output review intended use does not match the approved recovery route.");
