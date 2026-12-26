@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   validateMaterialStream,suggestRecoveryRoutes,validateRecoveryAssessment,
   validateRecoveryTransformation,validateRecoveredProductReview,isRouteSafetyGateSatisfied,
-  validateLossRecoveryAllocation
+  validateLossRecoveryAllocation,validateBuyerIdentityEvidence,validateBuyerCommercialEvidence,buyerLeadCanBeConverted
 } from "../src/agri/value-recovery.mjs";
 import { validateProductionLot } from "../src/agri/domain.mjs";
 
@@ -154,4 +154,44 @@ test("generic production-lot intake cannot create a recovered-material lot outsi
     lotCode:"REC-MANUAL-01",productionKind:"recovered_material",commodity:"Pulpa recuperada",
     unit:"kg",actualQuantity:10,availableQuantity:10
   }),/only be created by an approved material transformation/i);
+});
+
+test("buyer legal identity and commercial procurement evidence are distinct required proofs",()=>{
+  assert.throws(()=>validateBuyerIdentityEvidence({
+    evidenceConfirmed:false,evidenceUrl:"https://registry.example/company/1"
+  }),/independent source/i);
+  const identity=validateBuyerIdentityEvidence({
+    evidenceConfirmed:true,evidenceUrl:"https://registry.example/company/1"
+  });
+  assert.equal(identity.evidenceUrl,"https://registry.example/company/1");
+
+  assert.throws(()=>validateBuyerCommercialEvidence({
+    evidenceConfirmed:true,commercialEvidenceUrl:"https://directory.example/company/1"
+  }),/procurement capability/i);
+  const commercial=validateBuyerCommercialEvidence({
+    evidenceConfirmed:true,commercialEvidenceUrl:"https://buyer.example/procurement-requirement/1"
+  });
+  assert.equal(commercial.evidenceUrl,"https://buyer.example/procurement-requirement/1");
+});
+
+test("a buyer lead cannot become a transaction buyer from identity-only or source-list evidence",()=>{
+  assert.equal(buyerLeadCanBeConverted({
+    verification_status:"verified",
+    verification_evidence_url:"https://registry.example/company/1",
+    commercial_readiness:"identity_only",
+    commercial_evidence_url:null
+  }),false);
+  assert.equal(buyerLeadCanBeConverted({
+    verification_status:"verified",
+    verification_evidence_url:"https://registry.example/company/1",
+    commercial_readiness:"commercially_qualified",
+    commercial_evidence_url:"https://buyer.example/procurement-requirement/1"
+  }),true);
+  assert.equal(buyerLeadCanBeConverted({
+    verification_status:"verified",
+    verification_evidence_url:"https://registry.example/company/1",
+    commercial_readiness:"commercially_qualified",
+    commercial_evidence_url:"https://buyer.example/procurement-requirement/1",
+    converted_buyer_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  }),false);
 });
