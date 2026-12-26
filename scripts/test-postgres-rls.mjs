@@ -79,6 +79,42 @@ try {
     "VALUES($1,$2,$3,'crop','Maíz','kg',100,100,100,4,'ready') RETURNING id",
     [seller.id,producer.rows[0].id,"CI-"+suffix]
   );
+  // Recovered material may exist as quarantined production, but cannot be made saleable
+  // by directly inserting/updating a lot without an independently approved output control.
+  await tenantTransaction(seller.id,async()=>{
+    const quarantined=await client.query(
+      "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,actual_quantity,available_quantity,status) "+
+      "VALUES($1,$2,$3,'recovered_material','Pulpa recuperada','kg',5,0,'in_production') RETURNING id",
+      [seller.id,producer.rows[0].id,"CI-REC-"+suffix]
+    );
+    await client.query("SAVEPOINT recovered_release_gate");
+    let updateBlocked=false;
+    try {
+      await client.query(
+        "UPDATE production_lots SET status='ready',available_quantity=5 WHERE id=$1",
+        [quarantined.rows[0].id]
+      );
+    } catch(error) {
+      updateBlocked=/independent output-quality approval/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovered_release_gate");
+    assert.equal(updateBlocked,true,"Recovered lot must not be released by direct status/quantity update.");
+
+    await client.query("SAVEPOINT recovered_insert_gate");
+    let insertBlocked=false;
+    try {
+      await client.query(
+        "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,actual_quantity,available_quantity,status) "+
+        "VALUES($1,$2,$3,'recovered_material','Pulpa recuperada sin QA','kg',5,5,'ready')",
+        [seller.id,producer.rows[0].id,"CI-REC-DIRECT-"+suffix]
+      );
+    } catch(error) {
+      insertBlocked=/independent output-quality approval/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovered_insert_gate");
+    assert.equal(insertBlocked,true,"Recovered lot cannot be created directly as saleable stock.");
+  });
+
   const offer=await client.query(
     "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,minimum_quality,status) " +
     "VALUES($1,$2,100,8.50,3,'published') RETURNING id",
