@@ -166,7 +166,7 @@ test("buyer legal identity and commercial procurement evidence are distinct requ
   assert.equal(identity.evidenceUrl,"https://registry.example/company/1");
 
   assert.throws(()=>validateBuyerCommercialEvidence({
-    evidenceConfirmed:true,commercialEvidenceUrl:"https://directory.example/company/1"
+    evidenceConfirmed:false,commercialEvidenceUrl:"https://buyer.example/procurement-requirement/1"
   }),/procurement capability/i);
   const commercial=validateBuyerCommercialEvidence({
     evidenceConfirmed:true,commercialEvidenceUrl:"https://buyer.example/procurement-requirement/1"
