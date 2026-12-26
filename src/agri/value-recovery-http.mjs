@@ -41,19 +41,34 @@ async function createStream(client,input,identity) {
   if(!producer.rows[0])throw new Error("Producer not found in this workspace.");
   if(v.sourceLossIncidentId) {
     const loss=await client.query(
-      "SELECT li.id,li.production_lot_id,l.producer_id FROM loss_incidents li "+
-      "JOIN production_lots l ON l.id=li.production_lot_id AND l.tenant_id=li.tenant_id "+
-      "WHERE li.id=$1",
+      "SELECT li.id,li.production_lot_id,li.quantity_lost,li.unit,li.inventory_impact,li.disposition,l.producer_id "+
+      "FROM loss_incidents li JOIN production_lots l ON l.id=li.production_lot_id AND l.tenant_id=li.tenant_id "+
+      "WHERE li.id=$1 FOR UPDATE OF li",
       [v.sourceLossIncidentId]
     );
     if(!loss.rows[0])throw new Error("Source loss incident not found in this workspace.");
     if(loss.rows[0].producer_id!==v.producerId)throw new Error("The loss incident does not belong to the selected producer.");
+    if(loss.rows[0].inventory_impact!=="on_hand")throw new Error("Only a physically on-hand loss incident can be converted into a recoverable material stream.");
+    if(["discarded","unknown"].includes(loss.rows[0].disposition))throw new Error("The loss disposition does not confirm recoverable physical material.");
+    if(loss.rows[0].unit!==v.unit)throw new Error("Material stream unit must match the source loss unit.");
+    if(v.quantity>Number(loss.rows[0].quantity_lost))throw new Error("Recovered stream quantity exceeds the source loss quantity.");
+    const existingStreams=await client.query(
+      "SELECT COALESCE(SUM(quantity),0)::numeric AS allocated_quantity FROM agri_material_streams "+
+      "WHERE source_loss_incident_id=$1 AND tenant_id=$2",
+      [v.sourceLossIncidentId,identity.tenantId]
+    );
+    if(Number(existingStreams.rows[0].allocated_quantity)+v.quantity>Number(loss.rows[0].quantity_lost)) {
+      throw new Error("Material streams already allocated from this loss incident exceed its confirmed quantity.");
+    }
     if(sourceLotId&&sourceLotId!==loss.rows[0].production_lot_id)throw new Error("The selected production lot does not match the source loss incident.");
     sourceLotId=loss.rows[0].production_lot_id;
   }
   if(sourceLotId) {
     const lot=await client.query("SELECT id,producer_id FROM production_lots WHERE id=$1",[sourceLotId]);
     if(!lot.rows[0]||lot.rows[0].producer_id!==v.producerId)throw new Error("The source lot must belong to the selected producer in this workspace.");
+  }
+  if(v.sourceClass!=="producer_report"&&!admins.has(identity.role)) {
+    throw new Error("Only an owner or administrator may attest operator, instrument or laboratory provenance.");
   }
   if(["laboratory","calibrated_instrument"].includes(v.sourceClass)&&!v.evidenceUrl) {
     throw new Error("Laboratory or calibrated-instrument measurements require an HTTPS evidence reference.");
@@ -103,12 +118,19 @@ async function verifySafety(client,id,input,identity) {
   const allowed=new Set(["approved_food","approved_feed","approved_industrial","rejected"]);
   if(!allowed.has(status))throw new Error("Safety review status must be approved_food, approved_feed, approved_industrial or rejected.");
   if(input.evidenceConfirmed!==true)throw new Error("An authorized reviewer must confirm the original test, certificate or technical evidence.");
+  const reviewedQualityClass=String(input.reviewedQualityClass||"");
+  const allowedQuality=new Set(["unknown","food_grade_candidate","feed_grade_candidate","industrial_candidate","non_food","contaminated"]);
+  if(!allowedQuality.has(reviewedQualityClass))throw new Error("A reviewer-assigned reviewedQualityClass is required.");
+  const expectedQuality={approved_food:"food_grade_candidate",approved_feed:"feed_grade_candidate",approved_industrial:["industrial_candidate","non_food"]};
+  if(status!=="rejected"&&!(Array.isArray(expectedQuality[status])?expectedQuality[status].includes(reviewedQualityClass):expectedQuality[status]===reviewedQualityClass)) {
+    throw new Error("Reviewed quality class does not match the selected safety approval.");
+  }
   const evidenceUrl=validateHttpsEvidence(input.evidenceUrl,"evidenceUrl");
   const existing=await client.query("SELECT id FROM agri_recovery_transformations WHERE material_stream_id=$1 LIMIT 1",[id]);
   if(existing.rows[0])throw new Error("Input safety cannot be changed after a recovery transformation has been recorded; create a new stream from the new material instead.");
   const {rows}=await client.query(
-    "UPDATE agri_material_streams SET safety_status=$1,evidence_url=$2,updated_by=$3,updated_at=now() WHERE id=$4 RETURNING *",
-    [status,evidenceUrl,identity.userId,id]
+    "UPDATE agri_material_streams SET safety_status=$1,reviewed_quality_class=$2,safety_reviewed_by=$3,safety_reviewed_at=now(),safety_review_note=$4,evidence_url=$5,updated_by=$3,updated_at=now() WHERE id=$6 RETURNING *",
+    [status,reviewedQualityClass,identity.userId,String(input.reviewNote||"").slice(0,1500),evidenceUrl,id]
   );
   if(!rows[0])return null;
   await audit(client,identity,"safety_review","agri_material_stream",id,{status,evidenceUrl,reviewNote:String(input.reviewNote||"").slice(0,1500)});
@@ -119,7 +141,7 @@ async function reviewAssessment(client,id,input,identity) {
   if(!["approved","rejected"].includes(status))throw new Error("Review status must be approved or rejected.");
   if(input.evidenceConfirmed!==true)throw new Error("Reviewer must confirm the original evidence before approving or rejecting a route.");
   const {rows:found}=await client.query(
-    "SELECT a.*,s.safety_status FROM agri_recovery_assessments a "+
+    "SELECT a.*,s.* FROM agri_recovery_assessments a "+
     "JOIN agri_material_streams s ON s.id=a.material_stream_id AND s.tenant_id=a.tenant_id "+
     "WHERE a.id=$1 FOR UPDATE OF a,s",[id]
   );
@@ -127,7 +149,7 @@ async function reviewAssessment(client,id,input,identity) {
   if(!row)return null;
   const transformation=await client.query("SELECT id FROM agri_recovery_transformations WHERE assessment_id=$1 LIMIT 1",[id]);
   if(transformation.rows[0])throw new Error("A recovery assessment cannot be changed after a transformation has been recorded.");
-  if(status==="approved"&&!isRouteSafetyGateSatisfied(row.route_code,row.safety_status)) {
+  if(status==="approved"&&!isRouteSafetyGateSatisfied(row.route_code,row)) {
     throw new Error("The stream does not have the required reviewed safety status for this recovery route.");
   }
   const evidenceUrl=input.evidenceUrl?validateHttpsEvidence(input.evidenceUrl,"evidenceUrl"):null;
@@ -206,9 +228,9 @@ async function reviewRecoveredProduct(client,lotId,input,identity) {
   const expectedUse=intendedUseForRoute(control.route_code);
   if(value.status==="approved"&&expectedUse!==control.intended_use)throw new Error("Output review intended use does not match the approved recovery route.");
   const {rows}=await client.query(
-    "UPDATE agri_recovered_product_controls SET review_status=$1,evidence_url=$2,test_or_certificate_reference=$3,reviewed_by=$4,reviewed_at=now(),review_note=$5 "+
-    "WHERE output_lot_id=$6 RETURNING *",
-    [value.status,value.evidenceUrl,value.testOrCertificateReference,identity.userId,value.reviewNote,lotId]
+    "UPDATE agri_recovered_product_controls SET review_status=$1,quality_class=$2,evidence_url=$3,test_or_certificate_reference=$4,reviewed_by=$5,reviewed_at=now(),review_note=$6 "+
+    "WHERE output_lot_id=$7 RETURNING *",
+    [value.status,value.qualityClass,value.evidenceUrl,value.testOrCertificateReference,identity.userId,value.reviewNote,lotId]
   );
   if(value.status==="approved") {
     await client.query(
@@ -273,14 +295,12 @@ async function createBuyerLead(client,input,identity) {
 async function listBuyerLeads(client,query) {
   const country=query.get("country");
   const status=query.get("status");
-  const {rows}=await client.query(
-    "UPDATE agri_buyer_sourcing_leads SET status='stale',updated_at=now() "+
-    "WHERE next_review_at<now() AND status IN ('identified','researching','qualified') AND verification_status<>'rejected'"
-  );
-  void rows;
   const result=await client.query(
-    "SELECT * FROM agri_buyer_sourcing_leads WHERE ($1::char(2) IS NULL OR country_code=$1) AND ($2::text IS NULL OR status=$2) "+
-    "ORDER BY updated_at DESC LIMIT 300",
+    "SELECT *,CASE WHEN next_review_at<now() AND status IN ('identified','researching','qualified') AND verification_status<>'rejected' "+
+    "THEN 'stale' ELSE status END AS effective_status "+
+    "FROM agri_buyer_sourcing_leads WHERE ($1::char(2) IS NULL OR country_code=$1) "+
+    "AND ($2::text IS NULL OR CASE WHEN next_review_at<now() AND status IN ('identified','researching','qualified') AND verification_status<>'rejected' "+
+    "THEN 'stale' ELSE status END=$2) ORDER BY updated_at DESC LIMIT 300",
     [country?checkedCountryCode(country):null,status||null]
   );
   return result.rows;
