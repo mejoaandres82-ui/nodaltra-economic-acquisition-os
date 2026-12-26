@@ -6,6 +6,9 @@ test("trade query validates country, HS6 and annual period",()=>{
   assert.deepEqual(validateTradeSignalQuery({country:"us",hsCode:"080440",year:"2025"}),{
     destinationCountryCode:"US",reporterCode:842,hsCode:"080440",year:2025
   });
+  assert.deepEqual(validateTradeSignalQuery({country:"mx",hsCode:"100590",year:"2025"}),{
+    destinationCountryCode:"MX",reporterCode:484,hsCode:"100590",year:2025
+  });
   assert.throws(()=>validateTradeSignalQuery({country:"XX",hsCode:"080440",year:2025}),/Unsupported destination/);
   assert.throws(()=>validateTradeSignalQuery({country:"US",hsCode:"8044",year:2025}),/six-digit/);
 });
@@ -75,4 +78,23 @@ test("trade signal cache does not invent a stale result after its stale horizon"
     }),
     /Provider outage/
   );
+});
+
+test("Mexico domestic import signal queries world imports only and does not invent Mexican partner share",async()=>{
+  const requested=[];
+  const result=await fetchImportDemandSignal({country:"MX",hsCode:"100590",year:2025},{
+    fetcher:async url=>{
+      const parsed=new URL(url);requested.push(parsed);
+      return {ok:true,json:async()=>({data:[{primaryValue:500000,netWgt:250000,cmdDesc:"Maize, other than seed"}]})};
+    },
+    now:new Date("2026-12-25T18:00:00.000Z")
+  });
+  assert.equal(requested.length,1);
+  assert.equal(requested[0].searchParams.get("partnerCode"),"0");
+  assert.equal(result.destinationCountryCode,"MX");
+  assert.equal(result.marketIntent,"domestic_import_substitution_signal");
+  assert.equal(result.worldImportsUsd,500000);
+  assert.equal(result.importsFromMexicoUsd,null);
+  assert.equal(result.mexicoSharePct,null);
+  assert.equal(result.importsFromMexicoNetWeightKg,null);
 });
