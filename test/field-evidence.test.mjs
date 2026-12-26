@@ -274,3 +274,28 @@ test("Authenticated field-evidence GET returns GeoJSON only for the caller's own
   assert.deepEqual(sender.get().body.boundaries[0].geometry_geojson,polygon);
   assert.equal(calls[0].includes("tenant_id=$2"),true);
 });
+
+
+test("Verifying a replacement parcel boundary supersedes the prior verified boundary and records an audit event",async()=>{
+  const sender=responseSender();
+  const calls=[];
+  const client={query:async(sql,params)=>{
+    calls.push({sql,params});
+    if(sql.includes("SELECT id,season_id FROM nodaltra_field_boundaries"))return {rows:[{id:boundaryId,season_id:seasonId}]};
+    if(sql.includes("review_status='superseded'"))return {rows:[]};
+    if(sql.includes("RETURNING id,season_id,site_id,boundary_area_ha"))return {rows:[{id:boundaryId,season_id:seasonId,review_status:"verified"}]};
+    if(sql.includes("INSERT INTO audit_log"))return {rows:[]};
+    throw new Error("Unexpected query: "+sql);
+  }};
+  await handleFieldEvidenceApi({
+    method:"PATCH",path:"/api/v1/predictive/field-boundaries/"+boundaryId+"/review",
+    url:new URL("https://staging.example"),
+    client,identity:{tenantId,userId,role:"owner"},
+    readBody:async()=>({status:"verified",evidenceConfirmed:true,reviewNote:"Levantamiento cotejado con el predio."}),
+    req:{},send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,200);
+  assert.equal(sender.get().body.boundary.review_status,"verified");
+  assert.ok(calls.some(call=>call.sql.includes("review_status='superseded'")&&call.params[1]===tenantId));
+  assert.ok(calls.some(call=>call.sql.includes("INSERT INTO audit_log")));
+});
