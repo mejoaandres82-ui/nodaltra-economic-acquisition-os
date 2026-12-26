@@ -352,6 +352,22 @@ CREATE POLICY shared_or_tenant ON agri_trade_signal_cache
   USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
 
+-- First output-quality decision is immutable. Later recalls/nonconformities require a
+-- separate hold/recall lifecycle rather than rewriting the evidence behind an offer.
+CREATE OR REPLACE FUNCTION nodaltra_guard_recovered_product_review_immutability() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+  IF OLD.review_status <> 'pending_review' THEN
+    RAISE EXCEPTION 'Recovered product quality decision is immutable; use the nonconformance/recall workflow for a later issue.';
+  END IF;
+  RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS nodaltra_recovered_product_review_immutable ON agri_recovered_product_controls;
+CREATE TRIGGER nodaltra_recovered_product_review_immutable
+  BEFORE UPDATE ON agri_recovered_product_controls
+  FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_recovered_product_review_immutability();
+
 -- Safety approvals must have a reviewer, timestamp, evidence and matching intended-use class.
 ALTER TABLE agri_material_streams
   DROP CONSTRAINT IF EXISTS agri_material_streams_safety_evidence_check;
