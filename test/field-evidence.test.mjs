@@ -304,3 +304,36 @@ test("Verifying a replacement parcel boundary supersedes the prior verified boun
   assert.ok(calls.some(call=>call.sql.includes("review_status='superseded'")&&call.params[1]===tenantId));
   assert.ok(calls.some(call=>call.sql.includes("INSERT INTO audit_log")));
 });
+
+
+test("Livestock dossier separates longitudinal measurements from model calibration",async()=>{
+  const sender=responseSender();
+  const client={query:async(sql)=>{
+    if(sql.includes("FROM production_lots WHERE id=$1"))return {rows:[{id:lotId,commodity:"Bovino",status:"in_production"}],rowCount:1};
+    if(sql.includes("FROM nodaltra_livestock_weight_observations"))return {
+      rows:[{id:"w1",observed_at:"2026-08-01T12:00:00Z",weight_kg:380,source_class:"measured"},
+            {id:"w2",observed_at:"2026-09-01T12:00:00Z",weight_kg:410,source_class:"measured"}],rowCount:2
+    };
+    if(sql.includes("FROM nodaltra_livestock_feed_events"))return {
+      rows:[{id:"f1",event_type:"consumed",dry_matter_kg:"90",source_class:"measured"}],rowCount:1
+    };
+    if(sql.includes("FROM nodaltra_livestock_census_observations"))return {
+      rows:[{id:"c1",deaths_since_previous:1,observed_at:"2026-08-01T12:00:00Z"},
+            {id:"c2",deaths_since_previous:0,observed_at:"2026-09-01T12:00:00Z"}],rowCount:2
+    };
+    throw new Error("Unexpected query: "+sql);
+  }};
+  await handleLivestockEvidenceApi({
+    method:"GET",path:"/api/v1/livestock/evidence",client,
+    identity:{tenantId,userId,role:"viewer"},
+    readBody:async()=>({}),
+    req:{url:"/api/v1/livestock/evidence?productionLotId="+lotId},
+    send:sender.send,res:{}
+  });
+  assert.equal(sender.get().status,200);
+  assert.equal(sender.get().body.captureReadiness.weightObservationCount,2);
+  assert.equal(sender.get().body.captureReadiness.totalRecordedDryMatterKg,90);
+  assert.equal(sender.get().body.captureReadiness.totalRecordedDeaths,1);
+  assert.equal(sender.get().body.modelReadiness.status,"not_calibrated");
+  assert.match(sender.get().body.modelReadiness.feedConversion,/blocked/);
+});
