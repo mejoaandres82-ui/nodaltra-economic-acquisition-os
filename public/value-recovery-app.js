@@ -186,11 +186,17 @@ function bindForms() {
    const query=new URLSearchParams({country:p.country,hsCode:p.hsCode,year:String(p.year)});
    const result=await api("/api/v1/trade-intelligence/import-demand?"+query.toString());
    const x=result.signal;
+   const isDomestic=x.destinationCountryCode==="MX";
+   const originLabel=isDomestic?"ORIGEN MÉXICO COMO SOCIO":"IMPORTACIONES DESDE MÉXICO";
+   const originValue=isDomestic?"No aplica":fmt(x.importsFromMexicoUsd,0)+" USD";
+   const shareValue=isDomestic?"No aplica":fmt(x.mexicoSharePct,2)+"%";
+   const weightLabel=isDomestic?"PESO NETO IMPORTADO POR MÉXICO":"PESO NETO DESDE MÉXICO";
+   const weightValue=isDomestic?fmt(x.worldImportsNetWeightKg,0):fmt(x.importsFromMexicoNetWeightKg,0);
    box.innerHTML=`<div class="metric-grid">
     <article class="metric-card"><span>IMPORTACIONES DEL DESTINO / MUNDO</span><strong>${fmt(x.worldImportsUsd,0)} USD</strong><small>Año ${esc(x.year)}</small></article>
-    <article class="metric-card"><span>IMPORTACIONES DESDE MÉXICO</span><strong>${fmt(x.importsFromMexicoUsd,0)} USD</strong><small>HS6 ${esc(x.hsCode)}</small></article>
-    <article class="metric-card"><span>PARTICIPACIÓN MÉXICO</span><strong>${fmt(x.mexicoSharePct,2)}%</strong><small>De las importaciones reportadas</small></article>
-    <article class="metric-card"><span>PESO NETO DESDE MÉXICO</span><strong>${fmt(x.importsFromMexicoNetWeightKg,0)} kg</strong><small>${esc(x.cacheStatus)}</small></article>
+    <article class="metric-card"><span>${originLabel}</span><strong>${originValue}</strong><small>HS6 ${esc(x.hsCode)}</small></article>
+    <article class="metric-card"><span>PARTICIPACIÓN MÉXICO</span><strong>${shareValue}</strong><small>${isDomestic?"No se calcula cuando México es el destino":"De las importaciones reportadas"}</small></article>
+    <article class="metric-card"><span>${weightLabel}</span><strong>${weightValue} kg</strong><small>${esc(x.cacheStatus)}</small></article>
    </div><p class="micro">${esc(x.productDescription||"Descripción no devuelta")} · Fuente: ${esc(x.source)} · Consultado: ${esc(x.retrievedAt)}</p>
    <p class="muted">${esc(x.caveat)}</p>`;
   } catch(error){box.textContent=error.message;}
