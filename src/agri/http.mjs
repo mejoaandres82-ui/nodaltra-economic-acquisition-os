@@ -17,6 +17,8 @@ import { handleNetworkApi } from "./network-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
 import { handlePredictiveApi } from "./predictive/http.mjs";
 import { listOfficialProductionStatistics } from "./operations-repository.mjs";
+import { handleValueRecoveryApi } from "./value-recovery-http.mjs";
+import { getCachedImportDemandSignal, validateTradeSignalQuery } from "./trade-intelligence.mjs";
 
 const sourceRegistry = [
   { code:"SIAP_AGRICULTURE_CLOSE", label:"SIAP — Cierre agrícola anual", publisher:"Secretaría de Agricultura / SIAP", class:"official_statistical", url:"https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php", cadence:"annual", caveat:"Historical production, area, yield, PMR and value. Not live farm inventory." },
@@ -25,7 +27,9 @@ const sourceRegistry = [
   { code:"INEGI_INPC", label:"INEGI — INPC and components", publisher:"INEGI", class:"official_statistical", url:"https://www.inegi.org.mx/temas/inpc/", cadence:"monthly_and_biweekly", caveat:"Consumer-price context, not a farmgate quote." },
   { code:"NASA_POWER_DAILY", label:"NASA POWER — Daily agroclimate", publisher:"NASA / POWER", class:"open_scientific_data", url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/", cadence:"daily_with_processing_lag", caveat:"Regional gridded/reanalysis variables; not parcel-level sensor observations." },
   { code:"PRODUCER_QUOTE", label:"Producer commercial quote", publisher:"Producer / verified operator", class:"producer_quote", url:null, cadence:"per_quote", caveat:"Requires evidence, observation date, unit, quantity and validity window." },
-  { code:"BUYER_QUOTE", label:"Buyer demand / target quote", publisher:"Buyer / verified operator", class:"buyer_quote", url:null, cadence:"per_quote", caveat:"Requires verified buyer, quantity, unit, destination and delivery window." }
+  { code:"BUYER_QUOTE", label:"Buyer demand / target quote", publisher:"Buyer / verified operator", class:"buyer_quote", url:null, cadence:"per_quote", caveat:"Requires verified buyer, quantity, unit, destination and delivery window." },
+  { code:"INEGI_DENUE_DIRECTORY", label:"INEGI — DENUE establishment directory", publisher:"INEGI", class:"public_business_directory", url:"https://www.inegi.org.mx/servicios/api_denue.html", cadence:"live_api_with_registered_token", caveat:"Identifies establishments and economic activity, not verified buyers or procurement demand. Save as a prospect; independently verify identity and purchasing capacity." },
+  { code:"ISED_CANADIAN_IMPORTERS_2024", label:"ISED — Canadian Importers Database (2024)", publisher:"Innovation, Science and Economic Development Canada / CBSA", class:"public_business_directory", url:"https://open.canada.ca/data/en/dataset/e5eae1d4-687c-4db2-9273-a8d2d711144c", cadence:"annual_historical_dataset", caveat:"2024 customs-derived major importer lists by HS6/HS10/country/city. Includes customs brokers and clients; not a buyer commitment or proof of direct procurement. Preserve HS leading zeros and source vintage." }
 ];
 const writeRoles = new Set(["owner","admin","operator"]);
 const adminRoles = new Set(["owner","admin"]);
@@ -99,7 +103,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   }
 
   if (method==="GET" && path==="/api/v1/data-sources") {
-    return send(res,200,{sources:sourceRegistry});
+    return send(res,200,{sources:sourceRegistry.map(source=>source.code==="INEGI_DENUE_DIRECTORY"?{...source,status:process.env.DENUE_API_TOKEN?"configured":"not_configured"}:source)});
   }
 
   if (method==="POST" && path==="/api/v1/auth/bootstrap") {
@@ -129,6 +133,33 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     return send(res,403,invalid("Cross-origin mutation rejected."));
   }
 
+  // Public country-level trade data is not tenant data. Validate membership, then query/cache
+  // outside the tenant transaction so a slow external provider never holds a tenant DB transaction.
+  if (method==="GET" && path==="/api/v1/trade-intelligence/import-demand") {
+    const client=getPool();
+    const membership=await client.query(
+      "SELECT m.role,t.status FROM saas_memberships m JOIN saas_tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
+      [identity.tenantId,identity.userId]
+    );
+    if (!membership.rows[0] || membership.rows[0].status!=="active") return sendAuthError(send,res);
+    identity.role=membership.rows[0].role;
+    const query={
+      country:url.searchParams.get("country"),
+      hsCode:url.searchParams.get("hsCode"),
+      year:url.searchParams.get("year")
+    };
+    try {
+      validateTradeSignalQuery(query);
+    } catch(error) {
+      return send(res,400,invalid(error.message));
+    }
+    try {
+      return send(res,200,{signal:await getCachedImportDemandSignal(client,query)});
+    } catch(error) {
+      return send(res,503,invalid("UN Comtrade is temporarily unavailable and no valid cached observation exists. Retry later."));
+    }
+  }
+
   return withTenant(identity,async client=>{
     const membership=await client.query(
       "SELECT m.role,t.status FROM saas_memberships m JOIN saas_tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
@@ -145,6 +176,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (networkHandled || res.writableEnded) return;
     const predictiveHandled=await handlePredictiveApi({method,path,url,client,identity,readBody,send,res,req});
     if (predictiveHandled || res.writableEnded) return;
+    const valueRecoveryHandled=await handleValueRecoveryApi({method,path,url,client,identity,readBody,req,send,res});
+    if (valueRecoveryHandled || res.writableEnded) return;
     const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
     if (operationsHandled || res.writableEnded) return;
 

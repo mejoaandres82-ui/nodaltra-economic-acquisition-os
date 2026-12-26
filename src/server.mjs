@@ -59,7 +59,8 @@ async function handler(req,res) {
       saasConfigured:settings.saasConfigured,
       bootstrapConfigured:settings.bootstrapConfigured,
       tenantRegistrationEnabled:settings.tenantRegistrationEnabled,
-      inegiConfigured:settings.inegiConfigured
+      inegiConfigured:settings.inegiConfigured,
+      denueConfigured:settings.denueConfigured
     });
   }
   try {

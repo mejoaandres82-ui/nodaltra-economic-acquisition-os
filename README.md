@@ -17,6 +17,8 @@ El producto activo no incluye la vertical de restaurantes. La rama conserva algu
 9. Inteligencia económica: SIAP (histórico de producción), SNIIM (referencias mayoristas), INEGI (contexto de inflación), cotizaciones reales de productores/compradores.
 10. SaaS multiempresa: usuarios, workspaces, roles, transacciones tenant-scoped, PostgreSQL Row Level Security (RLS) y auditoría.
 11. Inteligencia predictiva Querétaro: perfil agroclimático municipal NASA POWER/FAO-56, seis recomendaciones explicables y modelo municipal de rendimiento con compuertas de validación temporal.
+12. Recuperación de valor: streams materiales ligados a mermas físicas, evaluaciones por ruta, transformaciones con balance de materia y lotes recuperados en cuarentena hasta revisión de salida.
+13. Compradores globales: señales de importación UN Comtrade, leads con evidencia, verificación de identidad y calificación comercial separadas.
 
 ## Estado funcional de esta rama
 
@@ -41,6 +43,9 @@ Todavía requiere configuración y validación de campo:
 - Configurar token INEGI e IDs de series confirmados en el constructor oficial.
 - Alta real de productores, compradores y transportistas.
 - Validar los documentos oficiales con el emisor correspondiente.
+- Pantalla operativa `public/value-recovery.html` conectada a la sesión Agro existente para registrar streams, evaluar rutas, documentar seguridad, ejecutar transformaciones, revisar productos y administrar buyer leads.
+- Reglas de acceso a mercado/exportación por país/producto y expediente de cumplimiento SENASICA. La señal comercial no constituye autorización exportadora.
+- Órdenes y liquidaciones multi-moneda/FX, Incoterms, despacho aduanal, seguro y gestión de rechazo internacional. El marketplace transaccional actual liquida en MXN; no activar órdenes transfronterizas hasta completar este gate.
 - Integraciones de carriers, clima, ruteo, mensajería, CFDI/Carta Porte y pagos. No se presentan como conectadas en esta versión.
 
 ## Requisitos
@@ -118,8 +123,15 @@ Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bea
 | Marketplace interempresa | GET/POST /api/v1/marketplace/offers, GET/POST /api/v1/marketplace/demands, GET /api/v1/marketplace/matches, GET/POST /api/v1/marketplace/orders, PATCH /api/v1/marketplace/orders/:id, POST /api/v1/marketplace/shipments, POST /api/v1/marketplace/shipments/:id/events, POST /api/v1/marketplace/shipments/:id/reconcile-delivery, GET/POST /api/v1/marketplace/settlements, POST /api/v1/marketplace/settlement-payments |
 | Logística y pagos | POST /api/v1/carriers, POST /api/v1/freight-quotes, POST /api/v1/shipments, POST /api/v1/shipments/:id/events, POST /api/v1/settlements, POST /api/v1/settlement-payments |
 | Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |
+| Recuperación material | GET/POST /api/v1/value-recovery/material-streams, POST /api/v1/value-recovery/material-streams/:id/assessments, PATCH /api/v1/value-recovery/material-streams/:id/safety-review, PATCH /api/v1/value-recovery/assessments/:id/review, POST /api/v1/value-recovery/material-streams/:id/transformations, GET /api/v1/value-recovery/recovered-products, PATCH /api/v1/value-recovery/recovered-products/:id/safety-review |
+| Prospección nacional DENUE | GET /api/v1/buyer-sourcing/denue/search?condition=molinos&stateCode=22&from=1&to=50, POST /api/v1/buyer-sourcing/denue/import (vuelve a consultar la ficha oficial antes de guardar) |
+| Prospección exterior ISED Canadá | Captura de prospectos desde Canadian Importers Database 2024 con HS6, país, periodo de datos, fecha de publicación, licencia y fuente. La lista incluye brokers y clientes; requiere verificar quién compra directamente. |
+| Compradores nacionales e internacionales | GET/POST /api/v1/buyer-sourcing/leads, PATCH /api/v1/buyer-sourcing/leads/:id/verify, PATCH /api/v1/buyer-sourcing/leads/:id/status, POST /api/v1/buyer-sourcing/leads/:id/convert |
+| Comercio internacional | GET /api/v1/trade-intelligence/import-demand?country=US&hsCode=080440&year=2025 (señal agregada, no buyer ni orden) |
 
-Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL capturada no sustituye la comprobación humana del documento original.
+El adaptador DENUE requiere `DENUE_API_TOKEN` (token emitido por INEGI), configurado como Cloudflare/Worker Secret o variable segura del servidor. El token nunca se guarda en Git ni se expone al navegador. DENUE genera prospectos de establecimientos; éstos permanecen en `identity_only` hasta comprobar identidad y capacidad de compra por separado.
+
+Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL capturada no sustituye la comprobación humana del documento original. Para ver las decisiones de ingeniería, contratos, estados y aceptación, consulta [`docs/engineering-data-contracts-and-architecture.md`](docs/engineering-data-contracts-and-architecture.md).
 
 ## SIAP: inspección e importación de datos públicos
 

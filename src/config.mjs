@@ -14,6 +14,7 @@ export function readiness() {
     saasConfigured: jwtConfigured && bootstrapConfigured,
     tenantRegistrationEnabled: Boolean(process.env.SAAS_TENANT_REGISTRATION_SECRET),
     inegiConfigured: Boolean(process.env.INEGI_API_TOKEN),
+    denueConfigured: Boolean(process.env.DENUE_API_TOKEN),
     accountingConnectorConfigured: Boolean(process.env.ACCOUNTANT_API_BASE_URL && process.env.ACCOUNTING_CONNECTOR_ENCRYPTION_KEY)
   };
 }

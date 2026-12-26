@@ -121,7 +121,8 @@ async function health() {
     saasConfigured: settings.saasConfigured,
     bootstrapConfigured: settings.bootstrapConfigured,
     tenantRegistrationEnabled: settings.tenantRegistrationEnabled,
-    inegiConfigured: settings.inegiConfigured
+    inegiConfigured: settings.inegiConfigured,
+    denueConfigured: settings.denueConfigured
   }), {
     status: ready ? 200 : 503,
     headers: { "Content-Type": "application/json; charset=utf-8", ...SECURITY_HEADERS }

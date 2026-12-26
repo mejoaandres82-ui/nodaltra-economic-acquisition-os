@@ -79,16 +79,162 @@ try {
     "VALUES($1,$2,$3,'crop','Maíz','kg',100,100,100,4,'ready') RETURNING id",
     [seller.id,producer.rows[0].id,"CI-"+suffix]
   );
+  // Recovered material may exist as quarantined production, but cannot be made saleable
+  // by directly inserting/updating a lot without an independently approved output control.
+  await tenantTransaction(seller.id,async()=>{
+    const quarantined=await client.query(
+      "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,actual_quantity,available_quantity,status) "+
+      "VALUES($1,$2,$3,'recovered_material','Pulpa recuperada','kg',5,0,'in_production') RETURNING id",
+      [seller.id,producer.rows[0].id,"CI-REC-"+suffix]
+    );
+    await client.query("SAVEPOINT recovered_release_gate");
+    let updateBlocked=false;
+    try {
+      await client.query(
+        "UPDATE production_lots SET status='ready',available_quantity=5 WHERE id=$1",
+        [quarantined.rows[0].id]
+      );
+    } catch(error) {
+      updateBlocked=/independent output-quality approval/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovered_release_gate");
+    assert.equal(updateBlocked,true,"Recovered lot must not be released by direct status/quantity update.");
+
+    await client.query("SAVEPOINT recovered_insert_gate");
+    let insertBlocked=false;
+    try {
+      await client.query(
+        "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,actual_quantity,available_quantity,status) "+
+        "VALUES($1,$2,$3,'recovered_material','Pulpa recuperada sin QA','kg',5,5,'ready')",
+        [seller.id,producer.rows[0].id,"CI-REC-DIRECT-"+suffix]
+      );
+    } catch(error) {
+      insertBlocked=/independent output-quality approval/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovered_insert_gate");
+    assert.equal(insertBlocked,true,"Recovered lot cannot be created directly as saleable stock.");
+  });
+
+  // Full database-enforced recovered-material transaction: one source debit,
+  // one output control, an immutable transformation record and an auditable QA release.
+  let recoveredLotId, recoveredStreamId, recoveredAssessmentId, recoveredTransformationId;
+  await tenantTransaction(seller.id,async()=>{
+    const stream=await client.query(
+      "INSERT INTO agri_material_streams(tenant_id,producer_id,material_name,material_category,source_stage,"+
+      "quantity,available_quantity,unit,quality_class,safety_status,reviewed_quality_class,safety_reviewed_by,"+
+      "safety_reviewed_at,evidence_url,measurement_method,source_class,confidence_score,created_by,updated_by) "+
+      "VALUES($1,$2,'Pulpa CI','byproduct','processing',10,10,'kg','food_grade_candidate','approved_food',"+
+      "'food_grade_candidate',$3,now(),'https://lab.example/input-ci.pdf','laboratory_analysis','laboratory',100,$3,$3) RETURNING id",
+      [seller.id,producer.rows[0].id,actorUserId]
+    );
+    recoveredStreamId=stream.rows[0].id;
+
+    const assessment=await client.query(
+      "INSERT INTO agri_recovery_assessments(tenant_id,material_stream_id,route_code,suitability_status,rationale,reviewed_by,reviewed_at,evidence_url,created_by) "+
+      "VALUES($1,$2,'food_processing','approved','Proceso alimentario aprobado para prueba de integración',$3,now(),'https://lab.example/process-ci.pdf',$3) RETURNING id",
+      [seller.id,recoveredStreamId,actorUserId]
+    );
+    recoveredAssessmentId=assessment.rows[0].id;
+
+    const output=await client.query(
+      "INSERT INTO production_lots(tenant_id,producer_id,lot_code,production_kind,commodity,unit,actual_quantity,available_quantity,status,recovered_from_material_stream_id) "+
+      "VALUES($1,$2,$3,'recovered_material','Pulpa estabilizada','kg',5,0,'in_production',$4) RETURNING id",
+      [seller.id,producer.rows[0].id,"CI-REC-OUT-"+suffix,recoveredStreamId]
+    );
+    recoveredLotId=output.rows[0].id;
+
+    // Bad process balance must fail without consuming source stock or leaving a transformation.
+    await client.query("SAVEPOINT recovery_mass_balance");
+    let badBalanceBlocked=false;
+    try {
+      // Align the quarantined output lot with the intentionally wrong output quantity
+      // so the INSERT reaches the mass-balance CHECK instead of the output-lot guard.
+      await client.query("UPDATE production_lots SET actual_quantity=4 WHERE id=$1",[recoveredLotId]);
+      await client.query(
+        "INSERT INTO agri_recovery_transformations(tenant_id,material_stream_id,assessment_id,output_lot_id,input_quantity,added_inputs_quantity,output_quantity,residual_quantity,unit,process_code,process_description,created_by) "+
+        "VALUES($1,$2,$3,$4,10,0,4,5,'kg','drying','Prueba de balance deliberadamente incorrecta',$5)",
+        [seller.id,recoveredStreamId,recoveredAssessmentId,recoveredLotId,actorUserId]
+      );
+    } catch(error) {
+      badBalanceBlocked=/check constraint|material balance/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovery_mass_balance");
+    assert.equal(badBalanceBlocked,true,"Transformation must reject a non-conserving mass balance.");
+    const unchanged=await client.query("SELECT available_quantity FROM agri_material_streams WHERE id=$1",[recoveredStreamId]);
+    assert.equal(Number(unchanged.rows[0].available_quantity),10,"Failed transformation must not debit source material.");
+
+    const transformed=await client.query(
+      "INSERT INTO agri_recovery_transformations(tenant_id,material_stream_id,assessment_id,output_lot_id,input_quantity,added_inputs_quantity,output_quantity,residual_quantity,unit,process_code,process_description,processor_name,evidence_url,created_by) "+
+      "VALUES($1,$2,$3,$4,10,0,5,5,'kg','drying','Secado controlado de pulpa en instalación aprobada','Procesador CI','https://processor.example/process-ci.pdf',$5) RETURNING id",
+      [seller.id,recoveredStreamId,recoveredAssessmentId,recoveredLotId,actorUserId]
+    );
+    recoveredTransformationId=transformed.rows[0].id;
+
+    const balance=await client.query("SELECT available_quantity,status FROM agri_material_streams WHERE id=$1",[recoveredStreamId]);
+    assert.equal(Number(balance.rows[0].available_quantity),0,"Database trigger must debit input quantity exactly once.");
+    assert.equal(balance.rows[0].status,"processed");
+
+    const control=await client.query(
+      "SELECT intended_use,review_status FROM agri_recovered_product_controls WHERE output_lot_id=$1",[recoveredLotId]
+    );
+    assert.equal(control.rowCount,1,"Database trigger must create exactly one output-quality control.");
+    assert.equal(control.rows[0].intended_use,"food");
+    assert.equal(control.rows[0].review_status,"pending_review");
+
+    const event=await client.query(
+      "SELECT id FROM traceability_events WHERE production_lot_id=$1 AND event_type='material_recovered'",[recoveredLotId]
+    );
+    assert.equal(event.rowCount,1,"Database trigger must append exactly one material recovery traceability event.");
+    const audit=await client.query(
+      "SELECT id FROM audit_log WHERE entity_id=$1 AND action='recovery_transformation'",[recoveredLotId]
+    );
+    assert.equal(audit.rowCount,1,"Database trigger must append exactly one recovery audit record.");
+
+    await client.query(
+      "UPDATE agri_recovered_product_controls SET review_status='approved',quality_class='food_grade_candidate',"+
+      "evidence_url='https://lab.example/output-ci.pdf',test_or_certificate_reference='CI-OUTPUT-QA-001',"+
+      "reviewed_by=$2,reviewed_at=now() WHERE output_lot_id=$1",
+      [recoveredLotId,actorUserId]
+    );
+    await client.query(
+      "UPDATE production_lots SET status='ready',available_quantity=actual_quantity WHERE id=$1",
+      [recoveredLotId]
+    );
+    const released=await client.query(
+      "SELECT l.available_quantity,c.review_status FROM production_lots l "+
+      "JOIN agri_recovered_product_controls c ON c.output_lot_id=l.id WHERE l.id=$1",
+      [recoveredLotId]
+    );
+    assert.equal(Number(released.rows[0].available_quantity),5,"Only independently approved output becomes saleable.");
+    assert.equal(released.rows[0].review_status,"approved");
+
+    await client.query("SAVEPOINT recovered_review_immutable");
+    let immutableReviewBlocked=false;
+    try {
+      await client.query("UPDATE agri_recovered_product_controls SET review_status='rejected' WHERE output_lot_id=$1",[recoveredLotId]);
+    } catch(error) {
+      immutableReviewBlocked=/immutable/i.test(error.message);
+    }
+    await client.query("ROLLBACK TO SAVEPOINT recovered_review_immutable");
+    assert.equal(immutableReviewBlocked,true,"First recovered-product review decision must be immutable.");
+  });
+
   const offer=await client.query(
     "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,minimum_quality,status) " +
     "VALUES($1,$2,100,8.50,3,'published') RETURNING id",
     [seller.id,lot.rows[0].id]
   );
   const buyerRecord=await client.query(
-    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,verification_status) " +
-    "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified') RETURNING id",
-    [buyer.id]
+    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,verification_status,verification_evidence_url,verified_by,verified_at) " +
+    "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified','https://registry.example/buyer-ci',$2,now()) RETURNING id",
+    [buyer.id,actorUserId]
   );
+  const buyerQualification=await client.query(
+    "SELECT verification_status,commercial_readiness FROM buyers WHERE id=$1",[buyerRecord.rows[0].id]
+  );
+  assert.equal(buyerQualification.rows[0].verification_status,"verified");
+  assert.equal(buyerQualification.rows[0].commercial_readiness,"identity_only",
+    "Legacy buyer identity verification must not silently become commercial procurement qualification.");
   const requirement=await client.query(
     "INSERT INTO buyer_requirements(tenant_id,buyer_id,commodity,production_kind,quantity,unit,minimum_quality," +
     "target_price_mxn,needed_from,needed_until,destination_state,destination_municipality,status) " +

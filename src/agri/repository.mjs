@@ -296,7 +296,10 @@ export async function createOffer(client,input,tenantId) {
     "INSERT INTO offers(tenant_id,production_lot_id,quantity,unit_price_mxn,minimum_quality,available_from,available_until,delivery_terms,status) " +
     "SELECT $1,l.id,$3,$4,$5,$6,$7,$8,'published' FROM production_lots l " +
     "JOIN producers p ON p.id=l.producer_id AND p.tenant_id=l.tenant_id " +
-    "WHERE l.id=$2 AND p.verification_status='verified' AND l.available_quantity-l.reserved_quantity >= $3 AND l.status IN ('ready','harvested','stored') RETURNING *",
+    "LEFT JOIN agri_recovered_product_controls rpc ON rpc.tenant_id=l.tenant_id AND rpc.output_lot_id=l.id " +
+    "WHERE l.id=$2 AND p.verification_status='verified' AND l.available_quantity-l.reserved_quantity >= $3 " +
+    "AND l.status IN ('ready','harvested','stored') " +
+    "AND (l.production_kind<>'recovered_material' OR rpc.review_status='approved') RETURNING *",
     [tenantId,input.productionLotId,input.quantity,input.unitPriceMxn,input.minimumQuality ?? null,
      input.availableFrom || null,input.availableUntil || null,input.deliveryTerms || null]
   );

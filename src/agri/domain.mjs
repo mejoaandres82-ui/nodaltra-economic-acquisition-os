@@ -1,5 +1,5 @@
 const validUnits = new Set(["kg","ton","piece","head","liter","box","crate","dozen","hive"]);
-const validKinds = new Set(["crop","livestock","animal_product"]);
+const validKinds = new Set(["crop","livestock","animal_product","recovered_material"]);
 
 export function normalizeText(value, field, { max = 180 } = {}) {
   const text = String(value ?? "").trim();
@@ -15,6 +15,7 @@ export function nonNegative(value, field, { allowNull = false } = {}) {
 export function validateProductionLot(input) {
   const productionKind = normalizeText(input.productionKind, "productionKind", { max: 30 });
   if (!validKinds.has(productionKind)) throw new Error("Unsupported productionKind.");
+  if (productionKind==="recovered_material") throw new Error("Recovered material lots can only be created by an approved material transformation workflow.");
   const unit = normalizeText(input.unit, "unit", { max: 12 });
   if (!validUnits.has(unit)) throw new Error("Unsupported unit.");
   const available = nonNegative(input.availableQuantity ?? 0, "availableQuantity");
