@@ -225,9 +225,9 @@ try {
     [seller.id,lot.rows[0].id]
   );
   const buyerRecord=await client.query(
-    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,verification_status) " +
-    "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified') RETURNING id",
-    [buyer.id]
+    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,verification_status,verification_evidence_url,verified_by,verified_at) " +
+    "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified','https://registry.example/buyer-ci',$2,now()) RETURNING id",
+    [buyer.id,actorUserId]
   );
   const buyerQualification=await client.query(
     "SELECT verification_status,commercial_readiness FROM buyers WHERE id=$1",[buyerRecord.rows[0].id]
