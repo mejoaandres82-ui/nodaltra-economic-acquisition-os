@@ -361,7 +361,7 @@ async function updateBuyerLeadStatus(client,id,input,identity) {
   const next=String(input.status||"");
   const allowed=new Set(["researching","qualified","contacted","negotiating","onboarded","rejected","stale"]);
   if(!allowed.has(next))throw new Error("Unsupported buyer lead status.");
-  const existing=await client.query("SELECT verification_status,commercial_readiness FROM agri_buyer_sourcing_leads WHERE id=$1",[id]);
+  const existing=await client.query("SELECT verification_status,commercial_readiness FROM agri_buyer_sourcing_leads WHERE id=$1 FOR UPDATE",[id]);
   if(!existing.rows[0])return null;
   if(["qualified","contacted","negotiating","onboarded"].includes(next)&&existing.rows[0].verification_status!=="verified") {
     throw new Error("Verify the buyer company's identity before progressing this lead.");
@@ -387,8 +387,9 @@ async function convertBuyerLead(client,id,identity) {
   const lead=found[0];
   if(!lead) return null;
   if(lead.converted_buyer_id)return {alreadyConverted:true,buyerId:lead.converted_buyer_id,lead};
-  if(lead.verification_status!=="verified"||lead.commercial_readiness!=="commercially_qualified") {
-    throw new Error("A lead must pass legal identity verification and commercial qualification before it can become a buyer.");
+  if(lead.verification_status!=="verified"||!lead.verification_evidence_url||
+     lead.commercial_readiness!=="commercially_qualified"||!lead.commercial_evidence_url) {
+    throw new Error("A lead must have separate, reviewed legal-identity and commercial-procurement evidence before it can become a buyer.");
   }
   const locality=lead.city_name||lead.region_name||lead.country_name;
   const buyerResult=await client.query(
