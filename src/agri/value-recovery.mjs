@@ -93,6 +93,20 @@ export function validateMaterialStream(input={}) {
   };
 }
 
+export function validateLossRecoveryAllocation(input={}) {
+  const quantity=positive(input.streamQuantity,"streamQuantity");
+  const lost=positive(input.lossQuantity,"lossQuantity");
+  const allocated=nonNegative(input.allocatedQuantity??0,"allocatedQuantity");
+  const unit=text(input.streamUnit,"streamUnit",12);
+  if(unit!==text(input.lossUnit,"lossUnit",12))throw new Error("Recoverable stream unit must match the loss incident unit.");
+  if(input.inventoryImpact!=="on_hand")throw new Error("Only a physically on-hand loss can become a recoverable material stream.");
+  if(["discarded","composted","animal_feed","processed","donated","discounted_sale","recovered"].includes(input.disposition)) {
+    throw new Error("The loss has already been disposed, sold or recovered and cannot be allocated again.");
+  }
+  if(allocated+quantity>lost)throw new Error("Material streams allocated from this loss cannot exceed the confirmed loss quantity.");
+  return {quantity,allocatedQuantity:allocated,remainingAllocatableQuantity:Math.round((lost-allocated-quantity)*1000)/1000,unit};
+}
+
 export function suggestRecoveryRoutes(stream) {
   const category=stream.material_category||stream.materialCategory;
   const quality=stream.reviewed_quality_class||stream.reviewedQualityClass||stream.quality_class||stream.qualityClass||"unknown";
