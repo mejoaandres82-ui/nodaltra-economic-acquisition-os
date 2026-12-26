@@ -150,7 +150,7 @@ async function reviewAssessment(client,id,input,identity) {
   if(status==="approved"&&!isRouteSafetyGateSatisfied(row.route_code,row)) {
     throw new Error("The stream does not have the required reviewed safety status for this recovery route.");
   }
-  const evidenceUrl=input.evidenceUrl?validateHttpsEvidence(input.evidenceUrl,"evidenceUrl"):null;
+  const evidenceUrl=validateHttpsEvidence(input.evidenceUrl,"evidenceUrl");
   const {rows}=await client.query(
     "UPDATE agri_recovery_assessments SET suitability_status=$1,reviewed_by=$2,reviewed_at=now(),review_note=$3,evidence_url=COALESCE($4,evidence_url) WHERE id=$5 RETURNING *",
     [status,identity.userId,String(input.reviewNote||"").slice(0,1500),evidenceUrl,id]
