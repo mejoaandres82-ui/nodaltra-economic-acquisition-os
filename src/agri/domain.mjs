@@ -1,5 +1,5 @@
 const validUnits = new Set(["kg","ton","piece","head","liter","box","crate","dozen","hive"]);
-const validKinds = new Set(["crop","livestock","animal_product"]);
+const validKinds = new Set(["crop","livestock","animal_product","recovered_material"]);
 
 export function normalizeText(value, field, { max = 180 } = {}) {
   const text = String(value ?? "").trim();
