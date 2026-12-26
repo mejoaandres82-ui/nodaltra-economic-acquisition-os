@@ -210,6 +210,7 @@ CREATE TABLE IF NOT EXISTS agri_recovered_product_controls (
   transformation_id uuid NOT NULL,
   output_lot_id uuid NOT NULL,
   intended_use text NOT NULL CHECK (intended_use IN ('food','feed','industrial')),
+  quality_class text CHECK (quality_class IS NULL OR quality_class IN ('food_grade_candidate','feed_grade_candidate','industrial_candidate','non_food','contaminated')),
   review_status text NOT NULL DEFAULT 'pending_review' CHECK (review_status IN ('pending_review','approved','rejected')),
   evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~* '^https://'),
   test_or_certificate_reference text,
