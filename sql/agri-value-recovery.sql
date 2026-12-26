@@ -284,7 +284,7 @@ CREATE TABLE IF NOT EXISTS agri_trade_signal_cache (
 -- It validates the approved route and quality class, consumes available input exactly once,
 -- creates the pending output-quality control, and appends the traceability/audit records.
 CREATE OR REPLACE FUNCTION nodaltra_guard_recovery_transformation_insert() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $nodaltra$
 DECLARE
   src agri_material_streams%ROWTYPE;
   assessment agri_recovery_assessments%ROWTYPE;
@@ -350,10 +350,10 @@ BEGIN
   END IF;
 
   RETURN NEW;
-END $;
+END $nodaltra$;
 
 CREATE OR REPLACE FUNCTION nodaltra_apply_recovery_transformation() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $nodaltra$
 DECLARE
   src agri_material_streams%ROWTYPE;
   assessment agri_recovery_assessments%ROWTYPE;
@@ -413,7 +413,7 @@ BEGIN
     ));
 
   RETURN NEW;
-END $;
+END $nodaltra$;
 
 DROP TRIGGER IF EXISTS nodaltra_recovery_transformation_guard ON agri_recovery_transformations;
 CREATE TRIGGER nodaltra_recovery_transformation_guard
@@ -426,10 +426,10 @@ CREATE TRIGGER nodaltra_recovery_transformation_apply
   FOR EACH ROW EXECUTE FUNCTION nodaltra_apply_recovery_transformation();
 
 CREATE OR REPLACE FUNCTION nodaltra_reject_recovery_transformation_mutation() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $nodaltra$
 BEGIN
   RAISE EXCEPTION 'Recovery transformation records are immutable; append a corrective event instead.';
-END $;
+END $nodaltra$;
 
 DROP TRIGGER IF EXISTS nodaltra_recovery_transformation_immutable ON agri_recovery_transformations;
 CREATE TRIGGER nodaltra_recovery_transformation_immutable
@@ -451,7 +451,7 @@ CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_review_idx
 -- independent output-quality control has been approved. This also blocks direct/manual
 -- lot state changes that bypass the application API.
 CREATE OR REPLACE FUNCTION nodaltra_guard_recovered_product_inventory() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $nodaltra$
 BEGIN
   IF NEW.production_kind='recovered_material'
      AND (
@@ -469,7 +469,7 @@ BEGIN
     RAISE EXCEPTION 'Recovered product lot % cannot become saleable before independent output-quality approval.',NEW.id;
   END IF;
   RETURN NEW;
-END $;
+END $nodaltra$;
 
 DROP TRIGGER IF EXISTS nodaltra_recovered_product_inventory_guard ON production_lots;
 CREATE TRIGGER nodaltra_recovered_product_inventory_guard
@@ -511,13 +511,13 @@ CREATE POLICY shared_or_tenant ON agri_trade_signal_cache
 -- First output-quality decision is immutable. Later recalls/nonconformities require a
 -- separate hold/recall lifecycle rather than rewriting the evidence behind an offer.
 CREATE OR REPLACE FUNCTION nodaltra_guard_recovered_product_review_immutability() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $nodaltra$
 BEGIN
   IF OLD.review_status <> 'pending_review' THEN
     RAISE EXCEPTION 'Recovered product quality decision is immutable; use the nonconformance/recall workflow for a later issue.';
   END IF;
   RETURN NEW;
-END $;
+END $nodaltra$;
 
 DROP TRIGGER IF EXISTS nodaltra_recovered_product_review_immutable ON agri_recovered_product_controls;
 CREATE TRIGGER nodaltra_recovered_product_review_immutable
