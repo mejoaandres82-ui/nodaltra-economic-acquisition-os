@@ -73,13 +73,17 @@ export function validateMaterialStream(input={}) {
   if(temperatureC!==null&&!Number.isFinite(temperatureC))throw new Error("temperatureC must be finite.");
   const confidenceScore=input.confidenceScore===undefined||input.confidenceScore===""?null:nonNegative(input.confidenceScore,"confidenceScore");
   if(confidenceScore!==null&&(!Number.isInteger(confidenceScore)||confidenceScore>100))throw new Error("confidenceScore must be an integer from 0 to 100.");
+  const producerId=uuid(input.producerId,"producerId");
+  const productionLotId=uuid(input.productionLotId,"productionLotId",{optional:true});
+  const sourceLossIncidentId=uuid(input.sourceLossIncidentId,"sourceLossIncidentId",{optional:true});
+  if(["primary_product","surplus","off_spec_product","rejected_material"].includes(category)&&!sourceLossIncidentId) {
+    throw new Error("Primary, surplus, off-spec and rejected stock must be allocated from a confirmed on-hand loss incident; do not create duplicate inventory.");
+  }
   const observedAt=dateTime(input.observedAt,"observedAt",{optional:true})||new Date().toISOString();
   const generatedAt=dateTime(input.generatedAt,"generatedAt",{optional:true})||new Date().toISOString();
   const availableFrom=dateTime(input.availableFrom,"availableFrom",{optional:true});
   return {
-    producerId:uuid(input.producerId,"producerId"),
-    productionLotId:uuid(input.productionLotId,"productionLotId",{optional:true}),
-    sourceLossIncidentId:uuid(input.sourceLossIncidentId,"sourceLossIncidentId",{optional:true}),
+    producerId,productionLotId,sourceLossIncidentId,
     materialName:text(input.materialName,"materialName",180),
     materialCategory:category,sourceStage,quantity,availableQuantity,unit,
     qualityClass,safetyStatus:requestedSafety,measurementMethod:method,sourceClass,confidenceScore,
