@@ -571,4 +571,23 @@ ALTER TABLE agri_recovered_product_controls
     )
   );
 
+CREATE TABLE IF NOT EXISTS agri_directory_search_cache (
+  cache_key text PRIMARY KEY,
+  tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
+  payload jsonb NOT NULL,
+  fetched_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  stale_until timestamptz NOT NULL,
+  source_url text NOT NULL CHECK (source_url ~* '^https://'),
+  last_error text,
+  CHECK (expires_at >= fetched_at),
+  CHECK (stale_until >= expires_at)
+);
+ALTER TABLE agri_directory_search_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agri_directory_search_cache FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS shared_or_tenant ON agri_directory_search_cache;
+CREATE POLICY shared_or_tenant ON agri_directory_search_cache
+  USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
+  WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
+
 -- Existing buyer identity verification is deliberately not promoted to commercial qualification.
