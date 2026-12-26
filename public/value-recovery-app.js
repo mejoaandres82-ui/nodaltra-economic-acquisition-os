@@ -160,6 +160,10 @@ function bindForms() {
  },{booleanFields:["evidenceConfirmed"]});
  submit("lead-form",body=>{
   body.commodities=(body.commoditiesText||"").split(",").map(x=>x.trim()).filter(Boolean);
+  if(!body.sourceExternalId)delete body.sourceExternalId;
+  if(!body.sourceDataPeriod)delete body.sourceDataPeriod;
+  if(!body.sourcePublishedOn)delete body.sourcePublishedOn;
+  if(!body.sourceLicense)delete body.sourceLicense;
   body.hsCodes=(body.hsCodesText||"").split(",").map(x=>x.trim()).filter(Boolean);
   delete body.commoditiesText;delete body.hsCodesText;
   return api("/api/v1/buyer-sourcing/leads",{method:"POST",body:JSON.stringify(body)});
