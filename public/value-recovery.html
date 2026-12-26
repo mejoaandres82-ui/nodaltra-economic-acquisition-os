@@ -148,7 +148,7 @@
       </section>
 
       <section class="panel">
-        <div class="panel-heading"><div><div class="eyebrow">07 / GLOBAL BUYER SOURCING</div><h2>Registrar empresa compradora potencial</h2><p class="muted">El registro de empresa no equivale a comprador verificado ni a pedido. La fuente debe ser verificable.</p></div></div>
+        <div class="panel-heading"><div><div class="eyebrow">07 / GLOBAL BUYER SOURCING</div><h2>Registrar empresa compradora potencial</h2><p class="muted">El registro de empresa no equivale a comprador verificado ni a pedido. La fuente debe ser verificable. <a href="https://ised-isde.canada.ca/site/ised/en/research-and-business-intelligence/canadian-importers-database" target="_blank" rel="noopener">Directorio oficial de importadores de Canadá (ISED)</a> · <a href="https://open.canada.ca/data/en/dataset/e5eae1d4-687c-4db2-9273-a8d2d711144c" target="_blank" rel="noopener">Dataset 2024</a>.</p></div></div>
         <form id="lead-form" class="form-grid writer-only">
           <label>Nombre legal de empresa<input name="companyName" required></label>
           <label>Segmento<select name="buyerSegment"><option value="importer">Importador</option><option value="processor">Procesador</option><option value="manufacturer">Fabricante</option><option value="wholesaler">Mayorista</option><option value="distributor">Distribuidor</option><option value="retailer">Retail</option><option value="feed_mill">Planta de alimento animal</option><option value="ingredient_buyer">Comprador de ingredientes</option><option value="trader">Trader</option><option value="cooperative">Cooperativa</option><option value="institutional">Institucional</option><option value="other">Otro</option></select></label>
@@ -161,7 +161,7 @@
           <label>HS6 (separados por coma)<input name="hsCodesText" placeholder="080440, 040900"></label>
           <label>Tipo de fuente<select name="sourceType"><option value="company_website">Sitio de empresa</option><option value="public_registry">Registro público</option><option value="trade_association">Asociación comercial</option><option value="licensed_directory">Directorio autorizado</option><option value="referral">Referido</option><option value="trade_statistics_signal">Señal estadística (no prueba compra)</option><option value="other">Otro</option></select></label>
           <label>Nombre de fuente<input name="sourceName" required placeholder="INEGI DENUE / ISED Canadian Importers Database 2024"></label>
-          <label>Periodo de los datos fuente<input name="sourceDataPeriod" placeholder="2024-01-01 a 2024-12-31"></label>
+          <label>Periodo de los datos fuente<input name="sourceDataPeriod" placeholder="2024-01-01 a 2024-12-31"></label><label>ID externo del registro (opcional)<input name="sourceExternalId" placeholder="HS6 + identificador de empresa + ciudad"></label>
           <label>Fecha de publicación<input name="sourcePublishedOn" type="date"></label>
           <label>Licencia / términos de uso<input name="sourceLicense" placeholder="Open Government Licence - Canada / consultar términos"></label>
           <label class="span-two">Fuente HTTPS que identifica a la empresa<input name="sourceUrl" type="url" required></label>
