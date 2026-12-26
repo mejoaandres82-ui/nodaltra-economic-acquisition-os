@@ -124,8 +124,11 @@ Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bea
 | Logística y pagos | POST /api/v1/carriers, POST /api/v1/freight-quotes, POST /api/v1/shipments, POST /api/v1/shipments/:id/events, POST /api/v1/settlements, POST /api/v1/settlement-payments |
 | Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |
 | Recuperación material | GET/POST /api/v1/value-recovery/material-streams, POST /api/v1/value-recovery/material-streams/:id/assessments, PATCH /api/v1/value-recovery/material-streams/:id/safety-review, PATCH /api/v1/value-recovery/assessments/:id/review, POST /api/v1/value-recovery/material-streams/:id/transformations, GET /api/v1/value-recovery/recovered-products, PATCH /api/v1/value-recovery/recovered-products/:id/safety-review |
+| Prospección nacional DENUE | GET /api/v1/buyer-sourcing/denue/search?condition=molinos&stateCode=22&from=1&to=50, POST /api/v1/buyer-sourcing/denue/import (vuelve a consultar la ficha oficial antes de guardar) |
 | Compradores nacionales e internacionales | GET/POST /api/v1/buyer-sourcing/leads, PATCH /api/v1/buyer-sourcing/leads/:id/verify, PATCH /api/v1/buyer-sourcing/leads/:id/status, POST /api/v1/buyer-sourcing/leads/:id/convert |
 | Comercio internacional | GET /api/v1/trade-intelligence/import-demand?country=US&hsCode=080440&year=2025 (señal agregada, no buyer ni orden) |
+
+El adaptador DENUE requiere `DENUE_API_TOKEN` (token emitido por INEGI), configurado como Cloudflare/Worker Secret o variable segura del servidor. El token nunca se guarda en Git ni se expone al navegador. DENUE genera prospectos de establecimientos; éstos permanecen en `identity_only` hasta comprobar identidad y capacidad de compra por separado.
 
 Las rutas de verificación exigen evidenceConfirmed y URL de evidencia; una URL capturada no sustituye la comprobación humana del documento original. Para ver las decisiones de ingeniería, contratos, estados y aceptación, consulta [`docs/engineering-data-contracts-and-architecture.md`](docs/engineering-data-contracts-and-architecture.md).
 
