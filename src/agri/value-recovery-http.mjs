@@ -3,6 +3,7 @@ import {
   validateRecoveryTransformation,validateRecoveredProductReview,
   isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence,validateLossRecoveryAllocation
 } from "./value-recovery.mjs";
+import {searchDenueEstablishments,fetchDenueEstablishment} from "./denue.mjs";
 
 const writers=new Set(["owner","admin","operator"]);
 const admins=new Set(["owner","admin"]);
@@ -264,14 +265,29 @@ async function createBuyerLead(client,input,identity) {
   const sourceType=String(input.sourceType||"company_website");
   if(!["public_registry","trade_association","company_website","trade_statistics_signal","licensed_directory","referral","other"].includes(sourceType))throw new Error("Unsupported sourceType.");
   const segment=leadSegment(input.buyerSegment);
+  const sourceExternalId=String(input.sourceExternalId||"").trim()||null;
+  const denueClee=String(input.denueClee||"").trim()||null;
+  const publicPhone=String(input.publicPhone||"").trim().slice(0,80)||null;
+  const publicEmail=String(input.publicEmail||"").trim().toLowerCase().slice(0,180)||null;
+  const addressText=String(input.addressText||"").trim().slice(0,600)||null;
   const {rows}=await client.query(
-    "INSERT INTO agri_buyer_sourcing_leads(tenant_id,company_name,country_code,country_name,region_name,city_name,buyer_segment,industry,commodities,hs_codes,website_url,source_type,source_name,source_url,source_checked_at,next_review_at,verification_status,commercial_readiness,status,notes,created_by) "+
-    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,$14,now(),now()+interval '90 days','unverified','identity_only','identified',$15,$16) RETURNING *",
+    "INSERT INTO agri_buyer_sourcing_leads(tenant_id,company_name,country_code,country_name,region_name,city_name,buyer_segment,industry,commodities,hs_codes,website_url,source_type,source_name,source_url,source_external_id,denue_clee,public_phone,public_email,address_text,source_checked_at,next_review_at,verification_status,commercial_readiness,status,notes,created_by) "+
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,$14,$15,$16,$17,$18,$19,now(),now()+interval '90 days','unverified','identity_only','identified',$20,$21) "+
+    "ON CONFLICT (tenant_id,source_type,source_external_id) WHERE source_external_id IS NOT NULL DO NOTHING RETURNING *",
     [identity.tenantId,companyName,countryCode,countryName,String(input.regionName||"").trim()||null,
       String(input.cityName||"").trim()||null,segment,String(input.industry||"").trim().slice(0,160)||null,
-      commodities,hsCodes,websiteUrl,sourceType,sourceName,sourceUrl,String(input.notes||"").trim().slice(0,2000)||null,identity.userId]
+      commodities,hsCodes,websiteUrl,sourceType,sourceName,sourceUrl,sourceExternalId,denueClee,publicPhone,publicEmail,addressText,
+      String(input.notes||"").trim().slice(0,2000)||null,identity.userId]
   );
-  await audit(client,identity,"created","agri_buyer_sourcing_lead",rows[0].id,{countryCode,segment,commodities,hsCodes,sourceName,sourceType});
+  if(!rows[0]&&sourceExternalId) {
+    const existing=await client.query(
+      "SELECT * FROM agri_buyer_sourcing_leads WHERE tenant_id=$1 AND source_type=$2 AND source_external_id=$3",
+      [identity.tenantId,sourceType,sourceExternalId]
+    );
+    if(existing.rows[0])return {...existing.rows[0],alreadyImported:true};
+  }
+  if(!rows[0])throw new Error("Buyer lead could not be saved.");
+  await audit(client,identity,"created","agri_buyer_sourcing_lead",rows[0].id,{countryCode,segment,commodities,hsCodes,sourceName,sourceType,sourceExternalId});
   return rows[0];
 }
 async function listBuyerLeads(client,query) {
@@ -350,6 +366,40 @@ async function convertBuyerLead(client,id,identity) {
 }
 
 export async function handleValueRecoveryApi({method,path,url,client,identity,readBody,req,send,res}) {
+  if(path==="/api/v1/buyer-sourcing/denue/search"&&method==="GET") {
+    if(!requireRole(identity,writers,send,res))return true;
+    if(!process.env.DENUE_API_TOKEN)return fail(send,res,503,"DENUE_API_TOKEN is not configured. Add the INEGI-issued token as a secret; it is never stored in Git."),true;
+    const result=await searchDenueEstablishments({
+      condition:url.searchParams.get("condition"),
+      stateCode:url.searchParams.get("stateCode")||"22",
+      from:url.searchParams.get("from")||"1",
+      to:url.searchParams.get("to")||"50"
+    },{token:process.env.DENUE_API_TOKEN});
+    return send(res,200,result);
+  }
+  if(path==="/api/v1/buyer-sourcing/denue/import"&&method==="POST") {
+    if(!requireRole(identity,writers,send,res))return true;
+    if(!process.env.DENUE_API_TOKEN)return fail(send,res,503,"DENUE_API_TOKEN is not configured."),true;
+    const input=await readBody(req);
+    const record=await fetchDenueEstablishment(input.establishmentId,{token:process.env.DENUE_API_TOKEN});
+    const lead=await createBuyerLead(client,{
+      companyName:record.companyName,
+      countryCode:"MX",countryName:"México",
+      regionName:record.regionName,cityName:record.cityName,
+      buyerSegment:"other",industry:record.industry,
+      commodities:[],hsCodes:[],websiteUrl:record.websiteUrl,
+      sourceType:"public_registry",sourceName:"INEGI DENUE",
+      sourceUrl:record.sourceUrl,sourceExternalId:record.sourceExternalId,
+      denueClee:record.denueClee,publicPhone:record.publicPhone,publicEmail:record.publicEmail,
+      addressText:record.addressText,
+      notes:[record.caveat,"Nombre del establecimiento: "+record.establishmentName,
+        "Giro DENUE: "+(record.industry||"No disponible"),
+        "Estrato de personal: "+(record.employeeBand||"No disponible"),
+        "Ubicación DENUE: "+(record.locationText||"No disponible"),
+        record.listedWebsite?"Sitio listado: "+record.listedWebsite:null].filter(Boolean).join("\\n")
+    },identity);
+    return send(res,lead.alreadyImported?200:201,{lead,alreadyImported:Boolean(lead.alreadyImported),commercialStatus:"identity_only",nextStep:"Verificar la identidad legal y comprobar capacidad de compra por separado."});
+  }
   if(path==="/api/v1/value-recovery/material-streams"&&method==="GET") {
     return send(res,200,{streams:await listStreams(client,url.searchParams)});
   }
