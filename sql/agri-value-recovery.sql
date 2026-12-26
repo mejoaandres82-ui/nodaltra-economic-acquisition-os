@@ -389,6 +389,4 @@ ALTER TABLE agri_recovered_product_controls
     )
   );
 
--- Preserve verified historic buyers and default new buyer records to identity-only until qualified.
-UPDATE buyers SET commercial_readiness='commercially_qualified'
-WHERE verification_status='verified' AND commercial_readiness='identity_only';
+-- Existing buyer identity verification is deliberately not promoted to commercial qualification.
