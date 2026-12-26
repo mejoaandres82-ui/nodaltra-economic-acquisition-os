@@ -1,7 +1,8 @@
 import {
   validateMaterialStream,suggestRecoveryRoutes,validateRecoveryAssessment,
   validateRecoveryTransformation,validateRecoveredProductReview,
-  isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence,validateLossRecoveryAllocation
+  isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence,validateLossRecoveryAllocation,
+  validateBuyerIdentityEvidence,validateBuyerCommercialEvidence,buyerLeadCanBeConverted
 } from "./value-recovery.mjs";
 import {searchDenueEstablishments,fetchDenueEstablishment,validateDenueSearchQuery} from "./denue.mjs";
 
@@ -346,8 +347,8 @@ async function listBuyerLeads(client,query) {
   return result.rows;
 }
 async function verifyBuyerLead(client,id,input,identity) {
-  if(input.evidenceConfirmed!==true)throw new Error("Verify the company's legal identity against an independent source before approval.");
-  const url=validateHttpsEvidence(input.evidenceUrl,"evidenceUrl");
+  const review=validateBuyerIdentityEvidence(input);
+  const url=review.evidenceUrl;
   const {rows}=await client.query(
     "UPDATE agri_buyer_sourcing_leads SET verification_status='verified',status='researching',verification_evidence_url=$1,verified_by=$2,verified_at=now(),updated_at=now() "+
     "WHERE id=$3 RETURNING *",
@@ -368,8 +369,8 @@ async function updateBuyerLeadStatus(client,id,input,identity) {
   }
   let commercialEvidenceUrl=null;
   if(next==="qualified") {
-    if(input.evidenceConfirmed!==true)throw new Error("Commercial qualification requires reviewed evidence of procurement capability or a documented buyer requirement.");
-    commercialEvidenceUrl=validateHttpsEvidence(input.commercialEvidenceUrl,"commercialEvidenceUrl");
+    const review=validateBuyerCommercialEvidence(input);
+    commercialEvidenceUrl=review.evidenceUrl;
   }
   if(["contacted","negotiating","onboarded"].includes(next)&&existing.rows[0].commercial_readiness!=="commercially_qualified") {
     throw new Error("Qualify the buyer's commercial procurement capacity before contacting or negotiating.");
@@ -387,8 +388,7 @@ async function convertBuyerLead(client,id,identity) {
   const lead=found[0];
   if(!lead) return null;
   if(lead.converted_buyer_id)return {alreadyConverted:true,buyerId:lead.converted_buyer_id,lead};
-  if(lead.verification_status!=="verified"||!lead.verification_evidence_url||
-     lead.commercial_readiness!=="commercially_qualified"||!lead.commercial_evidence_url) {
+  if(!buyerLeadCanBeConverted(lead)) {
     throw new Error("A lead must have separate, reviewed legal-identity and commercial-procurement evidence before it can become a buyer.");
   }
   const locality=lead.city_name||lead.region_name||lead.country_name;
