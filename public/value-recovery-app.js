@@ -189,7 +189,7 @@ function bindForms() {
    const query=new URLSearchParams({condition:p.condition,stateCode:p.stateCode,from:String(p.from),to:String(p.to)});
    const result=await api("/api/v1/buyer-sourcing/denue/search?"+query.toString());
    S.denueResults=result.results||[];
-   status.textContent=result.resultCount+" establecimientos devueltos por DENUE. Son prospectos no verificados, no compradores confirmados.";
+   status.textContent=result.resultCount+" establecimientos de DENUE · "+(result.cacheStatus==="fresh_cache"?"caché fresca":result.cacheStatus==="stale_fallback"?"respaldo antiguo":result.cacheStatus==="refreshed"?"consulta renovada":"sin caché")+" · consultado "+new Date(result.searchedAt).toLocaleString("es-MX")+". Prospectos no verificados, no compradores confirmados."+(result.upstreamError?" "+result.upstreamError:"");
    render();
   } catch(error) {
    S.denueResults=[];render();status.textContent=error.message;
