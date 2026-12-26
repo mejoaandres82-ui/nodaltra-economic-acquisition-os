@@ -8,6 +8,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS loss_incidents_tenant_id_unique_idx
   ON loss_incidents(tenant_id,id);
 
 ALTER TABLE buyers ADD COLUMN IF NOT EXISTS country_code char(2) NOT NULL DEFAULT 'MX';
+ALTER TABLE buyers ADD COLUMN IF NOT EXISTS commercial_evidence_url text CHECK (commercial_evidence_url IS NULL OR commercial_evidence_url ~* '^https://');
 ALTER TABLE buyers ADD COLUMN IF NOT EXISTS country_name text NOT NULL DEFAULT 'Mexico';
 ALTER TABLE buyers ADD COLUMN IF NOT EXISTS commercial_readiness text NOT NULL DEFAULT 'identity_only';
 ALTER TABLE buyers DROP CONSTRAINT IF EXISTS buyers_buyer_type_check;
