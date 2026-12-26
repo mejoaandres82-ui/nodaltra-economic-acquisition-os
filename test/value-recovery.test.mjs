@@ -5,6 +5,7 @@ import {
   validateRecoveryTransformation,validateRecoveredProductReview,isRouteSafetyGateSatisfied,
   validateLossRecoveryAllocation
 } from "../src/agri/value-recovery.mjs";
+import { validateProductionLot } from "../src/agri/domain.mjs";
 
 const producerId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const stream={material_category:"byproduct",quality_class:"food_grade_candidate",reviewed_quality_class:null,safety_status:"pending_review"};
@@ -136,4 +137,11 @@ test("recovered product review requires evidence and intended-use-matched qualit
     status:"approved",evidenceConfirmed:false,evidenceUrl:"https://lab.example/report/4",
     testOrCertificateReference:"LAB-4",qualityClass:"feed_grade_candidate"
   },control),/confirm the original/i);
+});
+
+test("generic production-lot intake cannot create a recovered-material lot outside a transformation",()=>{
+  assert.throws(()=>validateProductionLot({
+    lotCode:"REC-MANUAL-01",productionKind:"recovered_material",commodity:"Pulpa recuperada",
+    unit:"kg",actualQuantity:10,availableQuantity:10
+  }),/only be created by an approved material transformation/i);
 });
