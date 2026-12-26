@@ -42,7 +42,7 @@ test("laboratory and calibrated measurement evidence is explicit and timestamped
   assert.equal(input.sourceClass,"laboratory");
   assert.equal(input.observedAt,"2026-12-20T16:00:00.000Z");
   assert.throws(()=>validateMaterialStream({
-    producerId,materialName:"Grano",materialCategory:"surplus",sourceStage:"storage",
+    producerId,materialName:"Grano",materialCategory:"byproduct",sourceStage:"storage",
     quantity:100,unit:"kg",measurementMethod:"laboratory_analysis",sourceClass:"laboratory"
   }),/HTTPS evidence/i);
 });
