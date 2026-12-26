@@ -901,7 +901,7 @@ function Invoke-CreatePilotLivestockLot($BootstrapResult, [string]$WorkerUrl) {
   if ($null -ne $averageWeight -and $averageWeight -gt 0) {
     $method = Read-Host "Método de pesaje: platform_scale / portable_scale / certified_scale / tape_estimate / producer_record"
     if ($method -notin @("platform_scale","portable_scale","certified_scale","tape_estimate","producer_record")) { throw "Método de pesaje inválido." }
-    $weightSource = if ($method -eq "producer_record") { "producer_report" } else { "measured" }
+    $weightSource = switch ($method) { "producer_record" { "producer_report" } "tape_estimate" { "estimated" } default { "measured" } }
     $null = Invoke-NodaltraSessionApi -WorkerUrl $WorkerUrl -Session $BootstrapResult.Session -Method "POST" -Path "/api/v1/livestock/weight-observations" -Body @{
       productionLotId = $lotId; subjectType = "batch_average"
       weightKg = $averageWeight; measurementMethod = $method
