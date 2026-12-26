@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1018">
+  <meta name="description" content="NODALTRA Value Recovery — recuperación de materia prima y compradores B2B">
+  <title>NODALTRA — Value Recovery & Buyer Network</title>
+  <link rel="stylesheet" href="/agro.css">
+</head>
+<body>
+  <main class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">NODALTRA / VALUE RECOVERY NETWORK</div>
+        <h1>Recuperación de valor</h1>
+        <p>Materia prima, transformación segura y compradores con evidencia comercial.</p>
+        <div id="workspace-label" class="micro">Validando sesión y workspace...</div>
+      </div>
+      <div class="topbar-right">
+        <a class="button quiet" href="/agro.html">← Volver a Agro OS</a>
+      </div>
+    </header>
+
+    <div id="page-error" class="notice hidden" role="alert"></div>
+    <section id="page-content" class="hidden">
+      <div class="metric-grid">
+        <article class="metric-card"><span>STREAMS MATERIALES</span><strong id="metric-streams">—</strong><small>Registrados en este workspace</small></article>
+        <article class="metric-card"><span>MATERIA DISPONIBLE</span><strong id="metric-available">—</strong><small>Suma de cantidades originales por unidad, no agregable entre unidades</small></article>
+        <article class="metric-card"><span>PRODUCTOS RECUPERADOS</span><strong id="metric-recovered">—</strong><small>Lotes con control independiente</small></article>
+        <article class="metric-card"><span>BUYER LEADS</span><strong id="metric-leads">—</strong><small>Identidad y compra verificadas por separado</small></article>
+      </div>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div><div class="eyebrow">01 / MATERIAL INTAKE</div><h2>Registrar materia prima recuperable</h2><p class="muted">Captura volumen real, unidad, origen, método y evidencia. No declares aptitud alimentaria, de pienso o industrial desde el alta.</p></div>
+        </div>
+        <form id="stream-form" class="form-grid">
+          <label>Productor<select name="producerId" id="stream-producer" required></select></label>
+          <label>Lote de origen (opcional)<select name="productionLotId" id="stream-lot"></select></label>
+          <label>Merma física de origen (opcional)<select name="sourceLossIncidentId" id="stream-loss"></select></label>
+          <label>Nombre del material<input name="materialName" required maxlength="180" placeholder="Pulpa de fruta, rastrojo, gallinaza..."></label>
+          <label>Categoría<select name="materialCategory" required>
+            <option value="byproduct">Subproducto</option><option value="surplus">Excedente</option><option value="off_spec_product">Producto fuera de especificación</option><option value="agricultural_residue">Residuo agrícola</option><option value="livestock_manure">Estiércol / gallinaza</option><option value="processing_side_stream">Corriente de proceso</option><option value="rejected_material">Material rechazado</option><option value="primary_product">Producto principal</option><option value="other">Otro</option>
+          </select></label>
+          <label>Etapa de origen<select name="sourceStage" required><option value="farm">Predio / rancho</option><option value="harvest">Cosecha</option><option value="collection">Acopio</option><option value="packing">Empaque</option><option value="storage">Almacenamiento</option><option value="processing">Procesamiento</option><option value="livestock">Ganadería</option><option value="other">Otra</option></select></label>
+          <label>Cantidad total<input name="quantity" type="number" min="0.001" step="0.001" required></label>
+          <label>Cantidad disponible<input name="availableQuantity" type="number" min="0" step="0.001" required></label>
+          <label>Unidad<select name="unit" required><option value="kg">kg</option><option value="ton">ton</option><option value="liter">litro</option><option value="piece">pieza</option><option value="box">caja</option><option value="crate">huacal</option><option value="head">cabeza</option><option value="dozen">docena</option><option value="hive">colmena</option></select></label>
+          <label>Clasificación reportada<select name="qualityClass"><option value="unknown">No caracterizado</option><option value="food_grade_candidate">Candidato alimentario (no aprobado)</option><option value="feed_grade_candidate">Candidato a pienso (no aprobado)</option><option value="industrial_candidate">Candidato industrial</option><option value="non_food">No alimentario</option><option value="contaminated">Contaminado / sospecha de contaminación</option></select></label>
+          <label>Método de medición<select name="measurementMethod"><option value="producer_report">Declaración del productor</option><option value="operator_weighing">Pesaje por operador</option><option value="calibrated_scale">Báscula calibrada</option><option value="laboratory_analysis">Análisis de laboratorio</option><option value="sensor">Sensor</option><option value="imported_record">Registro externo</option></select></label>
+          <label>Origen del dato<select name="sourceClass"><option value="producer_report">Reportado por productor</option><option value="operator_verified">Verificado por operador (admin)</option><option value="calibrated_instrument">Instrumento calibrado (admin)</option><option value="laboratory">Laboratorio (admin)</option></select></label>
+          <label>Humedad (%), opcional<input name="moisturePct" type="number" min="0" max="100" step="0.001"></label>
+          <label>Temperatura °C, opcional<input name="temperatureC" type="number" step="0.001"></label>
+          <label>Caducidad / uso antes de<input name="expiresAt" type="datetime-local"></label>
+          <label>URL HTTPS de evidencia<input name="evidenceUrl" type="url" placeholder="https://..."></label>
+          <label class="span-two">Ubicación / almacenamiento requerido<input name="locationText" placeholder="Predio, cámara, silo, municipio..."></label>
+          <label class="span-two">Notas<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+          <div class="form-actions"><button class="button primary">Registrar stream</button></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">02 / MATERIAL LEDGER</div><h2>Streams y rutas posibles</h2><p class="muted">Las rutas son candidatas; cada una exige evaluación y evidencia propia.</p></div><button id="refresh-streams" class="button quiet">Actualizar</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Material / origen</th><th>Cantidad</th><th>Disponible</th><th>Seguridad</th><th>Estado</th><th>Rutas propuestas</th></tr></thead><tbody id="stream-rows"></tbody></table></div>
+      </section>
+
+      <div class="grid-two">
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">03 / RECOVERY BUSINESS CASE</div><h2>Evaluar una ruta</h2><p class="muted">El valor neto sólo se calcula con todos los costos informados.</p></div></div>
+          <form id="assessment-form" class="form-grid">
+            <label class="span-two">Stream<select name="streamId" id="assessment-stream" required></select></label>
+            <label>Ruta<select name="routeCode" required><option value="direct_food_sale">Venta directa (alimento aprobado)</option><option value="food_processing">Procesamiento alimentario</option><option value="animal_feed">Alimento animal aprobado</option><option value="industrial_ingredient">Ingrediente industrial</option><option value="compost_soil_amendment">Compost / mejorador de suelo</option><option value="anaerobic_digestion">Digestión anaerobia</option><option value="bioenergy">Bioenergía</option><option value="material_recycling">Reciclaje de material</option><option value="controlled_disposal">Disposición controlada</option></select></label>
+            <label>Volumen esperado<input name="expectedOutputQuantity" type="number" min="0" step="0.001"></label>
+            <label>Unidad de salida<input name="outputUnit" placeholder="kg, ton..."></label>
+            <label>Valor bruto esperado MXN<input name="grossValueMxn" type="number" min="0" step="0.01"></label>
+            <label>Procesamiento MXN<input name="processingCostMxn" type="number" min="0" step="0.01"></label>
+            <label>Empaque MXN<input name="packagingCostMxn" type="number" min="0" step="0.01"></label>
+            <label>Logística MXN<input name="logisticsCostMxn" type="number" min="0" step="0.01"></label>
+            <label>Certificación / laboratorio MXN<input name="certificationCostMxn" type="number" min="0" step="0.01"></label>
+            <label>Otros costos MXN<input name="otherCostMxn" type="number" min="0" step="0.01"></label>
+            <label>Base de costo<select name="costBasis"><option value="incomplete">Incompleta</option><option value="operator_quote">Cotización de operador</option><option value="supplier_quote">Cotización de proveedor</option><option value="historical_actual">Costo histórico real</option><option value="verified_offer">Oferta verificada</option></select></label>
+            <label class="span-two">Justificación técnica y comercial<textarea name="rationale" rows="3" required></textarea></label>
+            <div class="form-actions"><button class="button secondary">Guardar evaluación</button></div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">04 / CONTROLLED REVIEW</div><h2>Revisión de seguridad de insumo</h2><p class="muted">Sólo owner/admin. La clasificación revisada debe corresponder a la evidencia.</p></div></div>
+          <form id="safety-form" class="form-grid">
+            <label class="span-two">Stream<select name="streamId" id="safety-stream" required></select></label>
+            <label>Resultado<select name="status"><option value="approved_food">Aprobado para evaluación alimentaria</option><option value="approved_feed">Aprobado para evaluación como pienso</option><option value="approved_industrial">Aprobado para uso industrial</option><option value="rejected">Rechazado</option></select></label>
+            <label>Clasificación revisada<select name="reviewedQualityClass"><option value="food_grade_candidate">Candidato alimentario</option><option value="feed_grade_candidate">Candidato a pienso</option><option value="industrial_candidate">Industrial</option><option value="non_food">No alimentario</option><option value="contaminated">Contaminado</option><option value="unknown">Desconocido</option></select></label>
+            <label class="span-two">Evidencia original HTTPS<input name="evidenceUrl" type="url" required></label>
+            <label class="span-two">Nota de revisión<input name="reviewNote"></label>
+            <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Confirmo que revisé el documento/informe original.</label>
+            <div class="form-actions"><button class="button secondary">Registrar revisión</button></div>
+          </form>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">05 / EXECUTION</div><h2>Registrar transformación</h2><p class="muted">Sólo evaluaciones aprobadas. Entrada + insumos añadidos = producto + residuo.</p></div></div>
+        <form id="transformation-form" class="form-grid">
+          <label>Stream<select name="streamId" id="transform-stream" required></select></label>
+          <label>Evaluación aprobada<select name="assessmentId" id="transform-assessment" required></select></label>
+          <label>Código de lote de salida<input name="lotCode" required></label>
+          <label>Nombre de producto resultante<input name="productName" required></label>
+          <label>Cantidad de material consumido<input name="inputQuantity" type="number" min="0.001" step="0.001" required></label>
+          <label>Insumos añadidos en misma unidad<input name="addedInputsQuantity" type="number" min="0" step="0.001" value="0"></label>
+          <label>Cantidad de producto resultante<input name="outputQuantity" type="number" min="0.001" step="0.001" required></label>
+          <label>Cantidad residual / pérdida de proceso<input name="residualQuantity" type="number" min="0" step="0.001" value="0"></label>
+          <label>Unidad<input name="unit" required></label>
+          <label>Proceso<select name="processCode"><option value="sorting_grading">Selección y clasificación</option><option value="cleaning">Limpieza</option><option value="drying">Secado</option><option value="milling">Molienda</option><option value="pressing">Prensado</option><option value="fermentation">Fermentación</option><option value="composting">Compostaje</option><option value="anaerobic_digestion">Digestión anaerobia</option><option value="pelletizing">Peletizado</option><option value="packing">Empaque</option><option value="other">Otro</option></select></label>
+          <label>Procesador<input name="processorName"></label>
+          <label class="span-two">Descripción del proceso<textarea name="processDescription" rows="2" required></textarea></label>
+          <label class="span-two">Evidencia del proceso HTTPS<input name="evidenceUrl" type="url"></label>
+          <div class="form-actions"><button class="button primary">Crear lote en cuarentena</button></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">06 / OUTPUT QUALITY GATE</div><h2>Producto recuperado pendiente de revisión</h2><p class="muted">No se publica como inventario vendible hasta aprobar análisis/certificado del producto resultante.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Lote</th><th>Origen</th><th>Uso previsto</th><th>Estado revisión</th><th>Disponible</th></tr></thead><tbody id="recovered-rows"></tbody></table></div>
+        <form id="product-review-form" class="form-grid">
+          <label>Lote recuperado<select name="lotId" id="product-review-lot" required></select></label>
+          <label>Resultado<select name="status"><option value="approved">Aprobar</option><option value="rejected">Rechazar</option></select></label>
+          <label>Calidad revisada<select name="qualityClass"><option value="food_grade_candidate">Apto para uso alimentario</option><option value="feed_grade_candidate">Apto para pienso</option><option value="industrial_candidate">Apto para uso industrial</option><option value="contaminated">Contaminado</option></select></label>
+          <label>Referencia de informe/certificado<input name="testOrCertificateReference" required></label>
+          <label class="span-two">Evidencia original HTTPS<input name="evidenceUrl" type="url" required></label>
+          <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Confirmo que revisé el informe/certificado original del producto resultante.</label>
+          <label class="span-two">Nota de revisión<input name="reviewNote"></label>
+          <div class="form-actions"><button class="button secondary">Revisar producto recuperado</button></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">07 / GLOBAL BUYER SOURCING</div><h2>Registrar empresa compradora potencial</h2><p class="muted">El registro de empresa no equivale a comprador verificado ni a pedido. La fuente debe ser verificable.</p></div></div>
+        <form id="lead-form" class="form-grid">
+          <label>Nombre legal de empresa<input name="companyName" required></label>
+          <label>Segmento<select name="buyerSegment"><option value="importer">Importador</option><option value="processor">Procesador</option><option value="manufacturer">Fabricante</option><option value="wholesaler">Mayorista</option><option value="distributor">Distribuidor</option><option value="retailer">Retail</option><option value="feed_mill">Planta de alimento animal</option><option value="ingredient_buyer">Comprador de ingredientes</option><option value="trader">Trader</option><option value="cooperative">Cooperativa</option><option value="institutional">Institucional</option><option value="other">Otro</option></select></label>
+          <label>País (ISO alpha-2)<input name="countryCode" maxlength="2" minlength="2" required value="US"></label>
+          <label>Nombre de país<input name="countryName" required value="United States"></label>
+          <label>Región / estado<input name="regionName"></label>
+          <label>Ciudad<input name="cityName"></label>
+          <label>Industria<input name="industry"></label>
+          <label>Productos (separados por coma)<input name="commoditiesText" placeholder="avocado, honey, maize"></label>
+          <label>HS6 (separados por coma)<input name="hsCodesText" placeholder="080440, 040900"></label>
+          <label>Tipo de fuente<select name="sourceType"><option value="company_website">Sitio de empresa</option><option value="public_registry">Registro público</option><option value="trade_association">Asociación comercial</option><option value="licensed_directory">Directorio autorizado</option><option value="referral">Referido</option><option value="trade_statistics_signal">Señal estadística (no prueba compra)</option><option value="other">Otro</option></select></label>
+          <label>Nombre de fuente<input name="sourceName" required></label>
+          <label class="span-two">Fuente HTTPS que identifica a la empresa<input name="sourceUrl" type="url" required></label>
+          <label>Sitio web empresa (opcional)<input name="websiteUrl" type="url"></label>
+          <label class="span-two">Notas<input name="notes"></label>
+          <div class="form-actions"><button class="button primary">Crear buyer lead</button></div>
+        </form>
+      </section>
+
+      <div class="grid-two">
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">08 / BUYER REVIEW PIPELINE</div><h2>Verificar y calificar comprador</h2><p class="muted">Identity verification y commercial qualification son aprobaciones diferentes.</p></div></div>
+          <form id="lead-review-form" class="form-grid">
+            <label class="span-two">Buyer lead<select name="leadId" id="lead-review-select" required></select></label>
+            <label class="span-two">Evidencia identidad legal HTTPS<input name="evidenceUrl" type="url" required></label>
+            <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Verifiqué la identidad con una fuente independiente.</label>
+            <div class="form-actions"><button class="button secondary">Verificar identidad</button></div>
+          </form>
+          <form id="lead-qualify-form" class="form-grid">
+            <label class="span-two">Lead con identidad verificada<select name="leadId" id="lead-qualify-select" required></select></label>
+            <label class="span-two">Evidencia capacidad de compra / requerimiento HTTPS<input name="commercialEvidenceUrl" type="url" required></label>
+            <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Verifiqué evidencia de capacidad de compra o requerimiento documentado.</label>
+            <div class="form-actions"><button class="button secondary">Calificar comercialmente</button></div>
+          </form>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">09 / IMPORT DEMAND SIGNAL</div><h2>Consultar demanda por país y HS6</h2><p class="muted">UN Comtrade: señal agregada de importaciones. No identifica compradores ni confirma pedidos.</p></div></div>
+          <form id="trade-form" class="form-grid">
+            <label>Destino<select name="country"><option value="US">Estados Unidos</option><option value="CA">Canadá</option><option value="DE">Alemania</option><option value="NL">Países Bajos</option><option value="ES">España</option><option value="JP">Japón</option><option value="KR">Corea del Sur</option><option value="CN">China</option><option value="GB">Reino Unido</option><option value="FR">Francia</option><option value="IT">Italia</option><option value="BE">Bélgica</option><option value="BR">Brasil</option><option value="AE">Emiratos Árabes</option><option value="AU">Australia</option></select></label>
+            <label>Código HS6 verificado<input name="hsCode" pattern="[0-9]{6}" maxlength="6" required placeholder="080440"></label>
+            <label>Año cerrado<input name="year" type="number" min="2017" max="2025" value="2025" required></label>
+            <div class="form-actions"><button class="button primary">Consultar importaciones</button></div>
+          </form>
+          <div id="trade-result" class="empty-state">Sin consulta en esta sesión.</div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">10 / BUYER DIRECTORY</div><h2>Leads y empresas calificadas</h2></div><button id="refresh-all" class="button quiet">Actualizar datos</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Empresa</th><th>País</th><th>Segmento</th><th>Identidad</th><th>Capacidad comercial</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="lead-rows"></tbody></table></div>
+      </section>
+    </section>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <footer class="app-footer">NODALTRA VALUE RECOVERY NETWORK <span>MATERIAL PROVENANCE · VERIFIED BUYERS · RECOVERED VALUE</span></footer>
+  </main>
+  <script type="module" src="/value-recovery-app.js"></script>
+</body>
+</html>
