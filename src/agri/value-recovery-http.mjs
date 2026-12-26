@@ -49,7 +49,7 @@ async function createStream(client,input,identity) {
     if(!loss.rows[0])throw new Error("Source loss incident not found in this workspace.");
     if(loss.rows[0].producer_id!==v.producerId)throw new Error("The loss incident does not belong to the selected producer.");
     if(loss.rows[0].inventory_impact!=="on_hand")throw new Error("Only a physically on-hand loss incident can be converted into a recoverable material stream.");
-    if(["discarded","unknown"].includes(loss.rows[0].disposition))throw new Error("The loss disposition does not confirm recoverable physical material.");
+    if(["discarded","composted","animal_feed","processed","donated","discounted_sale","recovered"].includes(loss.rows[0].disposition))throw new Error("The loss has already been disposed, sold or recovered and cannot be allocated again.");
     if(loss.rows[0].unit!==v.unit)throw new Error("Material stream unit must match the source loss unit.");
     if(v.quantity>Number(loss.rows[0].quantity_lost))throw new Error("Recovered stream quantity exceeds the source loss quantity.");
     const existingStreams=await client.query(
