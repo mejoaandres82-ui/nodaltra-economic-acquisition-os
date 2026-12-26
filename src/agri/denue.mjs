@@ -58,8 +58,8 @@ export function normalizeDenueRecord(row={}) {
     publicEmail:String(row.Correo_e??"").trim().toLowerCase()||null,
     listedWebsite:String(row.Sitio_internet??"").trim()||null,
     websiteUrl:normalizeWebsite(row.Sitio_internet),
-    latitude:Number.isFinite(Number(row.Latitud))?Number(row.Latitud):null,
-    longitude:Number.isFinite(Number(row.Longitud))?Number(row.Longitud):null,
+    latitude:String(row.Latitud??"").trim()!==""&&Number.isFinite(Number(row.Latitud))?Number(row.Latitud):null,
+    longitude:String(row.Longitud??"").trim()!==""&&Number.isFinite(Number(row.Longitud))?Number(row.Longitud):null,
     sourceName:"INEGI DENUE",
     sourceUrl:"https://www.inegi.org.mx/servicios/api_denue.html",
     sourceType:"public_registry",
@@ -87,9 +87,9 @@ async function requestJson(url,token,fetcher) {
 }
 export async function searchDenueEstablishments(query,{token,fetcher=fetch}={}) {
   const q=validateDenueSearchQuery(query);
-  const url=API_BASE+"/BuscarEntidad/"+encodeURIComponent(q.condition)+"/"+q.stateCode+"/"+q.from+"/"+q.to+"/REDACTED";
-  const safeUrl=API_BASE+"/BuscarEntidad/"+encodeURIComponent(q.condition)+"/"+q.stateCode+"/"+q.from+"/"+q.to+"/";
-  const results=await requestJson(url.replace("REDACTED",encodeURIComponent(token??"")),token,fetcher);
+  if(!token)throw new Error("DENUE_API_TOKEN is not configured. Add the INEGI-issued token as a secret; never commit it to Git.");
+  const url=API_BASE+"/BuscarEntidad/"+encodeURIComponent(q.condition)+"/"+q.stateCode+"/"+q.from+"/"+q.to+"/"+encodeURIComponent(token);
+  const results=await requestJson(url,token,fetcher);
   return {
     source:"INEGI DENUE",
     sourceUrl:"https://www.inegi.org.mx/servicios/api_denue.html",
@@ -103,7 +103,8 @@ export async function searchDenueEstablishments(query,{token,fetcher=fetch}={}) 
 export async function fetchDenueEstablishment(establishmentId,{token,fetcher=fetch}={}) {
   const id=requiredText(establishmentId,"establishmentId",12);
   if(!/^\d{1,12}$/.test(id))throw new Error("establishmentId must be a numeric DENUE identifier.");
-  const payload=await requestJson(API_BASE+"/Ficha/"+id+"/"+encodeURIComponent(token??""),token,fetcher);
+  if(!token)throw new Error("DENUE_API_TOKEN is not configured. Add the INEGI-issued token as a secret; never commit it to Git.");
+  const payload=await requestJson(API_BASE+"/Ficha/"+id+"/"+encodeURIComponent(token),token,fetcher);
   if(!payload.length)throw new Error("DENUE establishment was not found.");
   const row=normalizeDenueRecord(payload[0]);
   if(row.sourceExternalId!==id)throw new Error("DENUE returned a different establishment identifier.");
