@@ -184,32 +184,13 @@ async function createTransformation(client,streamId,input,identity) {
     [identity.tenantId,streamId,assessment.id,lot.rows[0].id,value.inputQuantity,value.addedInputsQuantity,value.outputQuantity,
       value.residualQuantity,value.unit,value.processCode,value.processDescription,value.processorName,value.processedAt,value.evidenceUrl,identity.userId]
   );
-  await client.query(
-    "INSERT INTO agri_recovered_product_controls(tenant_id,transformation_id,output_lot_id,intended_use) VALUES($1,$2,$3,$4)",
-    [identity.tenantId,rows[0].id,lot.rows[0].id,value.intendedUse]
-  );
-  const remaining=Math.round((Number(stream.available_quantity)-value.inputQuantity)*1000)/1000;
-  await client.query(
-    "UPDATE agri_material_streams SET available_quantity=$1,status=$2,updated_by=$3,updated_at=now() WHERE id=$4",
-    [remaining,remaining===0?"processed":"partially_processed",identity.userId,streamId]
-  );
+  // PostgreSQL AFTER INSERT trigger atomically debits the source stream, creates the
+  // pending output-quality control, writes traceability and audit events.
+  // Never duplicate those effects in the API handler.
   await client.query(
     "UPDATE agri_recovery_assessments SET suitability_status='executed' WHERE id=$1 AND tenant_id=$2",
     [assessment.id,identity.tenantId]
   );
-  await client.query(
-    "INSERT INTO traceability_events(tenant_id,production_lot_id,event_type,payload,actor_user_id) VALUES($1,$2,'material_recovered',$3::jsonb,$4)",
-    [identity.tenantId,lot.rows[0].id,JSON.stringify({
-      sourceMaterialStreamId:streamId,sourceProductionLotId:stream.production_lot_id,
-      sourceLossIncidentId:stream.source_loss_incident_id,transformationId:rows[0].id,
-      inputQuantity:value.inputQuantity,outputQuantity:value.outputQuantity,residualQuantity:value.residualQuantity,unit:value.unit,
-      intendedUse:value.intendedUse,outputSafetyStatus:"pending_review"
-    }),identity.userId]
-  );
-  await audit(client,identity,"transformed","agri_material_stream",streamId,{
-    transformationId:rows[0].id,outputLotId:lot.rows[0].id,inputQuantity:value.inputQuantity,
-    outputQuantity:value.outputQuantity,residualQuantity:value.residualQuantity,unit:value.unit
-  });
   return {transformation:rows[0],outputLot:lot.rows[0],productControlStatus:"pending_review",nextAction:"Independent product testing/review is required before inventory can be offered."};
 }
 async function reviewRecoveredProduct(client,lotId,input,identity) {
