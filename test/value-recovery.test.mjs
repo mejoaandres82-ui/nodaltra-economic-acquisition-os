@@ -24,6 +24,15 @@ test("material intake rejects invalid units, UUIDs and quantities",()=>{
   assert.throws(()=>validateMaterialStream({producerId,materialName:"Pulpa",materialCategory:"byproduct",sourceStage:"processing",quantity:5,unit:"kg",confidenceScore:101}),/0 to 100/i);
 });
 
+test("primary stock and rejected inventory cannot be re-entered as a second material stream",()=>{
+  for(const materialCategory of ["primary_product","surplus","off_spec_product","rejected_material"]) {
+    assert.throws(()=>validateMaterialStream({
+      producerId,materialName:"Inventario",materialCategory,sourceStage:"storage",
+      quantity:10,unit:"kg",productionLotId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    }),/confirmed on-hand loss incident/i);
+  }
+});
+
 test("laboratory and calibrated measurement evidence is explicit and timestamped",()=>{
   const input=validateMaterialStream({
     producerId,materialName:"Grano",materialCategory:"surplus",sourceStage:"storage",
