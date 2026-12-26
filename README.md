@@ -125,6 +125,7 @@ Todas las rutas /api/v1 privadas exigen autenticación por cookie HttpOnly o Bea
 | Inteligencia | GET /api/v1/data-sources, GET /api/v1/market-intelligence, GET /api/v1/market-intelligence/official-production, GET /api/v1/market-intelligence/inegi |
 | Recuperación material | GET/POST /api/v1/value-recovery/material-streams, POST /api/v1/value-recovery/material-streams/:id/assessments, PATCH /api/v1/value-recovery/material-streams/:id/safety-review, PATCH /api/v1/value-recovery/assessments/:id/review, POST /api/v1/value-recovery/material-streams/:id/transformations, GET /api/v1/value-recovery/recovered-products, PATCH /api/v1/value-recovery/recovered-products/:id/safety-review |
 | Prospección nacional DENUE | GET /api/v1/buyer-sourcing/denue/search?condition=molinos&stateCode=22&from=1&to=50, POST /api/v1/buyer-sourcing/denue/import (vuelve a consultar la ficha oficial antes de guardar) |
+| Prospección exterior ISED Canadá | Captura de prospectos desde Canadian Importers Database 2024 con HS6, país, periodo de datos, fecha de publicación, licencia y fuente. La lista incluye brokers y clientes; requiere verificar quién compra directamente. |
 | Compradores nacionales e internacionales | GET/POST /api/v1/buyer-sourcing/leads, PATCH /api/v1/buyer-sourcing/leads/:id/verify, PATCH /api/v1/buyer-sourcing/leads/:id/status, POST /api/v1/buyer-sourcing/leads/:id/convert |
 | Comercio internacional | GET /api/v1/trade-intelligence/import-demand?country=US&hsCode=080440&year=2025 (señal agregada, no buyer ni orden) |
 
