@@ -127,10 +127,19 @@ export function suggestRecoveryRoutes(stream) {
   return routesOut;
 }
 
-function routeSafetyGate(routeCode,safetyStatus) {
-  if(routeCode==="direct_food_sale"||routeCode==="food_processing")return safetyStatus==="approved_food";
-  if(routeCode==="animal_feed")return safetyStatus==="approved_feed";
-  if(["industrial_ingredient","compost_soil_amendment","anaerobic_digestion","bioenergy","material_recycling"].includes(routeCode))return safetyStatus==="approved_industrial";
+function routeSafetyGate(routeCode,streamOrSafetyStatus,reportedQualityClass) {
+  const stream=streamOrSafetyStatus&&typeof streamOrSafetyStatus==="object"?streamOrSafetyStatus:null;
+  const safetyStatus=stream?(stream.safety_status||stream.safetyStatus):streamOrSafetyStatus;
+  const reviewedQuality=stream?(stream.reviewed_quality_class||stream.reviewedQualityClass):reportedQualityClass;
+  if(routeCode==="direct_food_sale"||routeCode==="food_processing") {
+    return safetyStatus==="approved_food"&&reviewedQuality==="food_grade_candidate";
+  }
+  if(routeCode==="animal_feed") {
+    return safetyStatus==="approved_feed"&&reviewedQuality==="feed_grade_candidate";
+  }
+  if(["industrial_ingredient","compost_soil_amendment","anaerobic_digestion","bioenergy","material_recycling"].includes(routeCode)) {
+    return safetyStatus==="approved_industrial"&&["industrial_candidate","non_food"].includes(reviewedQuality);
+  }
   return false;
 }
 export function intendedUseForRoute(routeCode) {
@@ -157,7 +166,7 @@ export function validateRecoveryAssessment(input={},stream) {
   };
   const completeCosts=Object.values(costs).every(v=>v!==null);
   const netValueMxn=gross!==null&&completeCosts?Math.round((gross-Object.values(costs).reduce((a,b)=>a+b,0))*100)/100:null;
-  const ready=routeSafetyGate(routeCode,stream.safety_status||stream.safetyStatus);
+  const ready=routeSafetyGate(routeCode,stream);
   return {
     routeCode,rationale,
     suitabilityStatus:ready?"candidate":"requires_review",
@@ -177,7 +186,7 @@ export function validateRecoveryAssessment(input={},stream) {
 export function validateRecoveryTransformation(input={},stream,assessment) {
   if(!stream)throw new Error("Material stream not found.");
   if(!assessment||assessment.suitability_status!=="approved")throw new Error("A recovery route must be approved before transforming material.");
-  if(!routeSafetyGate(assessment.route_code,stream.safety_status))throw new Error("The input material does not have a compatible reviewed safety status.");
+  if(!routeSafetyGate(assessment.route_code,stream))throw new Error("The input material does not have a compatible reviewed safety status and quality classification.");
   const intendedUse=intendedUseForRoute(assessment.route_code);
   if(!intendedUse)throw new Error("Controlled disposal cannot generate a saleable recovered product.");
   const unit=text(input.unit||stream.unit,"unit",12);
@@ -211,8 +220,14 @@ export function validateRecoveredProductReview(input={},control) {
   if(input.evidenceConfirmed!==true)throw new Error("The reviewer must confirm the original product test or certificate.");
   const evidenceUrl=httpsUrl(input.evidenceUrl,"evidenceUrl");
   const testOrCertificateReference=text(input.testOrCertificateReference,"testOrCertificateReference",180);
+  const qualityClass=text(input.qualityClass,"qualityClass",40);
+  if(!qualityClasses.has(qualityClass))throw new Error("Unsupported recovered product qualityClass.");
+  if(status==="approved") {
+    const expected=control.intended_use==="food"?"food_grade_candidate":control.intended_use==="feed"?"feed_grade_candidate":"industrial_candidate";
+    if(qualityClass!==expected)throw new Error("Recovered product qualityClass does not match its intended use.");
+  }
   return {
-    status,evidenceUrl,testOrCertificateReference,
+    status,evidenceUrl,testOrCertificateReference,qualityClass,
     reviewNote:text(input.reviewNote,"reviewNote",1500,{optional:true})
   };
 }
