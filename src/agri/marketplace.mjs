@@ -163,7 +163,10 @@ export async function publishMarketplaceOffer(client, offerId, tenantId, userId,
     "JOIN producers p ON p.id=l.producer_id AND p.tenant_id=l.tenant_id " +
     "LEFT JOIN production_sites ps ON ps.id=l.site_id AND ps.tenant_id=l.tenant_id " +
     "WHERE o.id=$1 AND o.tenant_id=$2 AND o.status IN ('published','reserved') " +
-    "AND p.verification_status='verified' FOR UPDATE OF o,l",
+    "AND p.verification_status='verified' " +
+    "AND (l.production_kind<>'recovered_material' OR EXISTS (SELECT 1 FROM agri_recovered_product_controls rpc " +
+    "WHERE rpc.tenant_id=l.tenant_id AND rpc.output_lot_id=l.id AND rpc.review_status='approved')) " +
+    "FOR UPDATE OF o,l",
     [id, tenantId]
   );
   const row = result.rows[0];
