@@ -1,5 +1,5 @@
 const COUNTRY_REPORTER_CODES=Object.freeze({
-  US:842,CA:124,DE:276,NL:528,ES:724,JP:392,KR:410,CN:156,GB:826,FR:250,IT:380,
+  MX:484,US:842,CA:124,DE:276,NL:528,ES:724,JP:392,KR:410,CN:156,GB:826,FR:250,IT:380,
   BE:56,BR:76,AE:784,SA:682,AU:36,CH:756,SE:752,NO:578,DK:208,PL:616
 });
 const COMTRADE_BASE="https://comtradeapi.un.org/public/v1";
@@ -58,14 +58,14 @@ async function fetchPreview(url,fetcher) {
 }
 export async function fetchImportDemandSignal(query,{fetcher=fetch,now=new Date()}={}) {
   const q=validateTradeSignalQuery(query);
-  const [worldRows,mexicoRows]=await Promise.all([
-    fetchPreview(buildComtradePreviewUrl({...q,partnerCode:0}),fetcher),
-    fetchPreview(buildComtradePreviewUrl({...q,partnerCode:484}),fetcher)
-  ]);
+  const worldRows=await fetchPreview(buildComtradePreviewUrl({...q,partnerCode:0}),fetcher);
+  const mexicoRows=q.destinationCountryCode==="MX"
+    ? []
+    : await fetchPreview(buildComtradePreviewUrl({...q,partnerCode:484}),fetcher);
   const worldValue=sumMetric(worldRows,"primaryValue");
-  const mexicoValue=sumMetric(mexicoRows,"primaryValue");
+  const mexicoValue=q.destinationCountryCode==="MX"?null:sumMetric(mexicoRows,"primaryValue");
   const worldWeight=sumMetric(worldRows,"netWgt");
-  const mexicoWeight=sumMetric(mexicoRows,"netWgt");
+  const mexicoWeight=q.destinationCountryCode==="MX"?null:sumMetric(mexicoRows,"netWgt");
   const share=worldValue>0&&mexicoValue!==null?Math.round((mexicoValue/worldValue)*10000)/100:null;
   const productDescription=description([...worldRows,...mexicoRows]);
   return {
@@ -73,6 +73,7 @@ export async function fetchImportDemandSignal(query,{fetcher=fetch,now=new Date(
     source:"UN Comtrade public preview API",
     sourceUrl:"https://comtrade.un.org/en/api-docs",
     destinationCountryCode:q.destinationCountryCode,
+    marketIntent:q.destinationCountryCode==="MX"?"domestic_import_substitution_signal":"foreign_export_market_import_signal",
     reporterCode:q.reporterCode,
     partnerMexicoCode:484,
     hsCode:q.hsCode,
@@ -88,8 +89,8 @@ export async function fetchImportDemandSignal(query,{fetcher=fetch,now=new Date(
     dataAvailable:worldRows.length>0||mexicoRows.length>0,
     observations:{worldRows:worldRows.length,mexicoRows:mexicoRows.length},
     retrievedAt:now.toISOString(),
-    scope:"Annual reporter-side import declarations for one HS6 commodity code and one completed year. Public preview only (maximum 500 rows per request).",
-    caveat:"This is a country-level import signal, not a list of companies, a confirmed buyer, a current offer or a purchase commitment. Trade values and weights are historical customs statistics; they do not confirm that a Mexican producer meets a buyer's quality, sanitary, tariff, origin, logistics or contract requirements. An empty result means no preview rows were returned, not zero demand."
+    scope:q.destinationCountryCode==="MX"?"Annual total Mexican imports for one HS6 commodity code and one completed year; domestic import-substitution screening only.":"Annual reporter-side imports and imports with Mexico as partner for one HS6 commodity code and one completed year. Public preview only (maximum 500 rows per request).",
+    caveat:q.destinationCountryCode==="MX"?"This is a country-level Mexican import signal for domestic import-substitution screening. It is not a named buyer, local procurement requirement, buyer contact, confirmed offer or purchase commitment. Imported products may not be technically or economically replaceable with local supply. An empty result means no preview rows were returned, not zero demand.":"This is a country-level import signal, not a list of companies, a confirmed buyer, a current offer or a purchase commitment. Trade values and weights are historical customs statistics; they do not confirm that a Mexican producer meets a buyer's quality, sanitary, tariff, origin, logistics or contract requirements. An empty result means no preview rows were returned, not zero demand."
   };
 }
 
