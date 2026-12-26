@@ -347,7 +347,7 @@ async function listBuyerLeads(client,query) {
 }
 async function verifyBuyerLead(client,id,input,identity) {
   if(input.evidenceConfirmed!==true)throw new Error("Verify the company's legal identity against an independent source before approval.");
-  const url=validateHttpsEvidence(input.evidenceUrl||input.sourceUrl,"evidenceUrl");
+  const url=validateHttpsEvidence(input.evidenceUrl,"evidenceUrl");
   const {rows}=await client.query(
     "UPDATE agri_buyer_sourcing_leads SET verification_status='verified',status='researching',verification_evidence_url=$1,verified_by=$2,verified_at=now(),updated_at=now() "+
     "WHERE id=$3 RETURNING *",
@@ -392,11 +392,11 @@ async function convertBuyerLead(client,id,identity) {
   }
   const locality=lead.city_name||lead.region_name||lead.country_name;
   const buyerResult=await client.query(
-    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,email,phone,state,municipality,destination_notes,country_code,country_name,verification_status,verification_evidence_url,verified_by,verified_at,commercial_readiness) "+
-    "VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,'verified',$11,$12,now(),'commercially_qualified') RETURNING *",
+    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,email,phone,state,municipality,destination_notes,country_code,country_name,verification_status,verification_evidence_url,verified_by,verified_at,commercial_readiness,commercial_evidence_url) "+
+    "VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,'verified',$11,$12,now(),'commercially_qualified',$13) RETURNING *",
     [identity.tenantId,lead.company_name,buyerTypeForSegment(lead.buyer_segment),lead.public_email||null,lead.public_phone||null,
       lead.region_name||lead.country_name,locality,[lead.address_text,lead.website_url,lead.source_url].filter(Boolean).join(" · "),
-      lead.country_code,lead.country_name,lead.verification_evidence_url||lead.source_url,identity.userId]
+      lead.country_code,lead.country_name,lead.verification_evidence_url,identity.userId,lead.commercial_evidence_url]
   );
   const buyer=buyerResult.rows[0];
   const updated=await client.query(
@@ -510,9 +510,12 @@ export async function handleValueRecoveryApi({method,path,url,client,identity,re
   }
   const leadStatus=path.match(/^\/api\/v1\/buyer-sourcing\/leads\/([0-9a-f-]+)\/status$/);
   if(leadStatus&&method==="PATCH") {
-    if(!requireRole(identity,writers,send,res))return true;
     if(!uuid.test(leadStatus[1]))return fail(send,res,400,"Invalid buyer lead ID."),true;
-    const lead=await updateBuyerLeadStatus(client,leadStatus[1],await readBody(req),identity);
+    const input=await readBody(req);
+    if(input.status==="qualified") {
+      if(!requireRole(identity,admins,send,res))return true;
+    } else if(!requireRole(identity,writers,send,res))return true;
+    const lead=await updateBuyerLeadStatus(client,leadStatus[1],input,identity);
     if(!lead)return fail(send,res,404,"Buyer lead not found."),true;
     return send(res,200,{lead});
   }
