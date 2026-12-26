@@ -12,7 +12,7 @@ async function walk(path) {
   for (const entry of entries) {
     const full=resolve(path,entry.name);
     if (entry.isDirectory()) await walk(full);
-    else if (entry.isFile()&&(entry.name.endsWith(".mjs") || full===resolve("public/network-app.js") || full===resolve("public/agro-app.js"))) files.push(full);
+    else if (entry.isFile()&&(entry.name.endsWith(".mjs") || full===resolve("public/network-app.js") || full===resolve("public/agro-app.js") || full===resolve("public/value-recovery-app.js"))) files.push(full);
   }
 }
 for (const root of roots) await walk(resolve(root));
