@@ -350,11 +350,11 @@ async function convertBuyerLead(client,id,identity) {
   }
   const locality=lead.city_name||lead.region_name||lead.country_name;
   const buyerResult=await client.query(
-    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,state,municipality,destination_notes,country_code,country_name,verification_status,verification_evidence_url,verified_by,verified_at,commercial_readiness) "+
-    "VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,'verified',$9,$10,now(),'commercially_qualified') RETURNING *",
-    [identity.tenantId,lead.company_name,buyerTypeForSegment(lead.buyer_segment),lead.region_name||lead.country_name,
-      locality,lead.website_url||lead.source_url,lead.country_code,lead.country_name,
-      lead.verification_evidence_url||lead.source_url,identity.userId]
+    "INSERT INTO buyers(tenant_id,legal_name,display_name,buyer_type,email,phone,state,municipality,destination_notes,country_code,country_name,verification_status,verification_evidence_url,verified_by,verified_at,commercial_readiness) "+
+    "VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,'verified',$11,$12,now(),'commercially_qualified') RETURNING *",
+    [identity.tenantId,lead.company_name,buyerTypeForSegment(lead.buyer_segment),lead.public_email||null,lead.public_phone||null,
+      lead.region_name||lead.country_name,locality,[lead.address_text,lead.website_url,lead.source_url].filter(Boolean).join(" · "),
+      lead.country_code,lead.country_name,lead.verification_evidence_url||lead.source_url,identity.userId]
   );
   const buyer=buyerResult.rows[0];
   const updated=await client.query(
