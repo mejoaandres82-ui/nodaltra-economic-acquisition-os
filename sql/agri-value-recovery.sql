@@ -267,6 +267,16 @@ CREATE TABLE IF NOT EXISTS agri_buyer_sourcing_leads (
   FOREIGN KEY (tenant_id,converted_buyer_id) REFERENCES buyers(tenant_id,id) ON DELETE RESTRICT
 );
 
+-- Public business-directory evidence is kept as a sourcing lead, never as a verified buyer.
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS source_external_id text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS denue_clee text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS public_phone text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS public_email text;
+ALTER TABLE agri_buyer_sourcing_leads ADD COLUMN IF NOT EXISTS address_text text;
+CREATE UNIQUE INDEX IF NOT EXISTS agri_buyer_sourcing_external_identity_idx
+  ON agri_buyer_sourcing_leads(tenant_id,source_type,source_external_id)
+  WHERE source_external_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS agri_trade_signal_cache (
   cache_key text PRIMARY KEY,
   tenant_id uuid REFERENCES saas_tenants(id) ON DELETE CASCADE,
