@@ -291,6 +291,36 @@ CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_hs_idx
 CREATE INDEX IF NOT EXISTS agri_buyer_sourcing_review_idx
   ON agri_buyer_sourcing_leads(tenant_id,next_review_at,status);
 
+-- Database-level guard: recovered output cannot become saleable inventory until its
+-- independent output-quality control has been approved. This also blocks direct/manual
+-- lot state changes that bypass the application API.
+CREATE OR REPLACE FUNCTION nodaltra_guard_recovered_product_inventory() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.production_kind='recovered_material'
+     AND (
+       NEW.available_quantity > 0
+       OR NEW.status IN ('ready','harvested','stored','partially_reserved','sold')
+     )
+     AND NOT EXISTS (
+       SELECT 1
+       FROM agri_recovered_product_controls c
+       WHERE c.tenant_id=NEW.tenant_id
+         AND c.output_lot_id=NEW.id
+         AND c.review_status='approved'
+     )
+  THEN
+    RAISE EXCEPTION 'Recovered product lot % cannot become saleable before independent output-quality approval.',NEW.id;
+  END IF;
+  RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS nodaltra_recovered_product_inventory_guard ON production_lots;
+CREATE TRIGGER nodaltra_recovered_product_inventory_guard
+  BEFORE INSERT OR UPDATE OF production_kind,status,available_quantity
+  ON production_lots
+  FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_recovered_product_inventory();
+
 -- Material events extend the existing lot traceability ledger.
 ALTER TABLE traceability_events DROP CONSTRAINT IF EXISTS traceability_events_event_type_check;
 ALTER TABLE traceability_events ADD CONSTRAINT traceability_events_event_type_check CHECK (event_type IN (
