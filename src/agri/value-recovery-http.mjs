@@ -1,7 +1,7 @@
 import {
   validateMaterialStream,suggestRecoveryRoutes,validateRecoveryAssessment,
   validateRecoveryTransformation,validateRecoveredProductReview,
-  isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence
+  isRouteSafetyGateSatisfied,intendedUseForRoute,validateHttpsEvidence,validateLossRecoveryAllocation
 } from "./value-recovery.mjs";
 
 const writers=new Set(["owner","admin","operator"]);
@@ -48,18 +48,16 @@ async function createStream(client,input,identity) {
     );
     if(!loss.rows[0])throw new Error("Source loss incident not found in this workspace.");
     if(loss.rows[0].producer_id!==v.producerId)throw new Error("The loss incident does not belong to the selected producer.");
-    if(loss.rows[0].inventory_impact!=="on_hand")throw new Error("Only a physically on-hand loss incident can be converted into a recoverable material stream.");
-    if(["discarded","composted","animal_feed","processed","donated","discounted_sale","recovered"].includes(loss.rows[0].disposition))throw new Error("The loss has already been disposed, sold or recovered and cannot be allocated again.");
-    if(loss.rows[0].unit!==v.unit)throw new Error("Material stream unit must match the source loss unit.");
-    if(v.quantity>Number(loss.rows[0].quantity_lost))throw new Error("Recovered stream quantity exceeds the source loss quantity.");
     const existingStreams=await client.query(
       "SELECT COALESCE(SUM(quantity),0)::numeric AS allocated_quantity FROM agri_material_streams "+
       "WHERE source_loss_incident_id=$1 AND tenant_id=$2",
       [v.sourceLossIncidentId,identity.tenantId]
     );
-    if(Number(existingStreams.rows[0].allocated_quantity)+v.quantity>Number(loss.rows[0].quantity_lost)) {
-      throw new Error("Material streams already allocated from this loss incident exceed its confirmed quantity.");
-    }
+    validateLossRecoveryAllocation({
+      streamQuantity:v.quantity,lossQuantity:loss.rows[0].quantity_lost,
+      allocatedQuantity:existingStreams.rows[0].allocated_quantity,streamUnit:v.unit,lossUnit:loss.rows[0].unit,
+      inventoryImpact:loss.rows[0].inventory_impact,disposition:loss.rows[0].disposition
+    });
     if(sourceLotId&&sourceLotId!==loss.rows[0].production_lot_id)throw new Error("The selected production lot does not match the source loss incident.");
     sourceLotId=loss.rows[0].production_lot_id;
   }
