@@ -74,6 +74,7 @@ test("route approvals require independently reviewed quality class compatible wi
   assert.equal(isRouteSafetyGateSatisfied("animal_feed",{safety_status:"approved_feed",reviewed_quality_class:"food_grade_candidate"}),false);
   assert.equal(isRouteSafetyGateSatisfied("animal_feed",{safety_status:"approved_feed",reviewed_quality_class:"feed_grade_candidate"}),true);
   assert.equal(isRouteSafetyGateSatisfied("industrial_ingredient",{safety_status:"approved_industrial",reviewed_quality_class:"non_food"}),true);
+  assert.equal(isRouteSafetyGateSatisfied("controlled_disposal",{safety_status:"rejected"}),true);
 });
 
 test("net recovery value is calculated only when gross value and every cost bucket exist",()=>{
