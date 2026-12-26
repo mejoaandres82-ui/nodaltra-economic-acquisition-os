@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const S={me:null,producers:[],lots:[],losses:[],streams:[],assessments:[],products:[],leads:[]};
+const S={me:null,producers:[],lots:[],losses:[],streams:[],assessments:[],products:[],leads:[],denueResults:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?new Intl.NumberFormat("es-MX",{maximumFractionDigits:d}).format(Number(v)):esc(v);
 const label=v=>({
@@ -77,6 +77,7 @@ function render() {
  table("stream-rows",S.streams,s=>'<tr><td><strong>'+esc(s.material_name)+"</strong><br><small>"+esc(s.producer_name||"")+(s.source_lot_commodity?" · "+esc(s.source_lot_commodity):"")+"</small><br>"+chip(s.material_category)+"</td><td>"+unitSummary(s.quantity,s.unit)+"</td><td>"+unitSummary(s.available_quantity,s.unit)+"</td><td>"+chip(s.safety_status)+"<br><small>"+esc(label(s.reviewed_quality_class||s.quality_class||"unknown"))+"</small></td><td>"+chip(s.status)+"</td><td>"+(s.suggestedRoutes||[]).slice(0,4).map(x=>chip(x.routeCode)).join(" ")+"</td></tr>");
  table("assessment-rows",S.assessments,a=>'<tr><td>'+esc(a.material_name||"—")+"</td><td>"+esc(label(a.route_code))+"</td><td>"+(a.net_value_mxn===null||a.net_value_mxn===undefined?"—":fmt(a.net_value_mxn)+" MXN")+"</td><td>"+chip(a.suitability_status)+"</td><td>"+esc(a.rationale||"")+"</td></tr>");
  table("recovered-rows",S.products,p=>'<tr><td><strong>'+esc(p.lot_code)+" · "+esc(p.commodity)+"</strong><br><small>"+unitSummary(p.actual_quantity,p.unit)+"</small></td><td>"+esc(p.source_material||"—")+"</td><td>"+esc(label(p.intended_use))+"</td><td>"+chip(p.review_status)+(p.quality_class?" · "+esc(label(p.quality_class)):"")+"</td><td>"+unitSummary(p.available_quantity,p.unit)+"</td></tr>");
+ table("denue-rows",S.denueResults,d=>'<tr><td><strong>'+esc(d.companyName)+"</strong><br><small>"+esc(d.establishmentName)+" · ID "+esc(d.sourceExternalId)+"</small></td><td>"+esc(d.industry||"—")+"<br><small>"+esc(d.employeeBand||"—")+"</small></td><td>"+esc([d.regionName,d.cityName,d.locationText].filter(Boolean).join(" · ")||"—")+"</td><td>"+esc(d.publicEmail||"—")+"<br><small>"+esc(d.publicPhone||"—")+"</small></td><td><button class="button quiet" data-import-denue="'+esc(d.sourceExternalId)+'">Guardar prospecto</button></td></tr>');
  const canConvert=["owner","admin"].includes(S.me?.role);
  table("lead-rows",S.leads,l=>'<tr><td><strong>'+esc(l.company_name)+"</strong><br><small>"+esc(l.website_url||l.source_url||"")+"</small></td><td>"+esc(l.country_name)+" ("+esc(l.country_code)+")</td><td>"+esc(label(l.buyer_segment))+"</td><td>"+chip(l.verification_status)+"</td><td>"+chip(l.commercial_readiness)+"</td><td>"+chip(l.effective_status||l.status)+"</td><td>"+(canConvert&&l.commercial_readiness==="commercially_qualified"&&!l.converted_buyer_id?'<button class="button quiet" data-convert-lead="'+esc(l.id)+'">Convertir a buyer</button>':l.converted_buyer_id?"Buyer "+esc(l.converted_buyer_id.slice(0,8)):"—")+"</td></tr>");
  options();
@@ -176,6 +177,20 @@ function bindForms() {
   });
  },{booleanFields:["evidenceConfirmed"]});
 
+ $("denue-form").addEventListener("submit",async event=>{
+  event.preventDefault();const p=payload(event.currentTarget,["from","to"]);
+  const status=$("denue-status");status.textContent="Consultando el directorio oficial de INEGI...";
+  $("denue-rows").innerHTML="";
+  try {
+   const query=new URLSearchParams({condition:p.condition,stateCode:p.stateCode,from:String(p.from),to:String(p.to)});
+   const result=await api("/api/v1/buyer-sourcing/denue/search?"+query.toString());
+   S.denueResults=result.results||[];
+   status.textContent=result.resultCount+" establecimientos devueltos por DENUE. Son prospectos no verificados, no compradores confirmados.";
+   render();
+  } catch(error) {
+   S.denueResults=[];render();status.textContent=error.message;
+  }
+ });
  const yearInput=$("trade-form").elements.year;
  const latestCompletedYear=new Date().getUTCFullYear()-1;
  yearInput.max=String(latestCompletedYear);yearInput.value=String(latestCompletedYear);
@@ -215,6 +230,16 @@ function bindForms() {
  });
  $("stream-form").elements.availableQuantity.addEventListener("input",e=>e.currentTarget.dataset.touched="true");
  document.addEventListener("click",async event=>{
+  const importButton=event.target.closest("[data-import-denue]");
+  if(importButton) {
+   importButton.disabled=true;
+   try {
+    const result=await api("/api/v1/buyer-sourcing/denue/import",{method:"POST",body:JSON.stringify({establishmentId:importButton.dataset.importDenue})});
+    notify(result.alreadyImported?"Establecimiento ya registrado como prospecto.":"Prospecto DENUE guardado; permanece pendiente de verificación.");
+    await loadAll();
+   } catch(error){notify(error.message,"error");importButton.disabled=false;}
+   return;
+  }
   const button=event.target.closest("[data-convert-lead]");
   if(!button)return;
   button.disabled=true;
