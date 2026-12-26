@@ -301,8 +301,13 @@ async function createBuyerLead(client,input,identity) {
   const sourceType=String(input.sourceType||"company_website");
   if(!["public_registry","trade_association","company_website","trade_statistics_signal","licensed_directory","referral","other"].includes(sourceType))throw new Error("Unsupported sourceType.");
   const segment=leadSegment(input.buyerSegment);
-  const sourceExternalId=String(input.sourceExternalId||"").trim()||null;
-  const denueClee=String(input.denueClee||"").trim()||null;
+  const sourceExternalId=String(input.sourceExternalId||"").trim().slice(0,180)||null;
+  const sourceDataPeriod=String(input.sourceDataPeriod||"").trim().slice(0,80)||null;
+  const sourcePublishedOn=String(input.sourcePublishedOn||"").trim()||null;
+  if(sourcePublishedOn&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(sourcePublishedOn))throw new Error("sourcePublishedOn must use YYYY-MM-DD.");
+  if(sourcePublishedOn&&new Date(sourcePublishedOn+"T00:00:00Z").toISOString().slice(0,10)!==sourcePublishedOn)throw new Error("sourcePublishedOn is not a valid calendar date.");
+  const sourceLicense=String(input.sourceLicense||"").trim().slice(0,180)||null;
+  const denueClee=String(input.denueClee||"").trim().slice(0,80)||null;
   const publicPhone=String(input.publicPhone||"").trim().slice(0,80)||null;
   const publicEmail=String(input.publicEmail||"").trim().toLowerCase().slice(0,180)||null;
   const addressText=String(input.addressText||"").trim().slice(0,600)||null;
@@ -313,8 +318,7 @@ async function createBuyerLead(client,input,identity) {
     [identity.tenantId,companyName,countryCode,countryName,String(input.regionName||"").trim()||null,
       String(input.cityName||"").trim()||null,segment,String(input.industry||"").trim().slice(0,160)||null,
       commodities,hsCodes,websiteUrl,sourceType,sourceName,sourceUrl,sourceExternalId,
-      String(input.sourceDataPeriod||"").trim().slice(0,80)||null,input.sourcePublishedOn||null,
-      String(input.sourceLicense||"").trim().slice(0,180)||null,denueClee,publicPhone,publicEmail,addressText,
+      sourceDataPeriod,sourcePublishedOn,sourceLicense,denueClee,publicPhone,publicEmail,addressText,
       String(input.notes||"").trim().slice(0,2000)||null,identity.userId]
   );
   if(!rows[0]&&sourceExternalId) {
