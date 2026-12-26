@@ -280,6 +280,162 @@ CREATE TABLE IF NOT EXISTS agri_trade_signal_cache (
   CHECK (stale_until >= expires_at)
 );
 
+-- A transformation is a database-enforced inventory transaction.
+-- It validates the approved route and quality class, consumes available input exactly once,
+-- creates the pending output-quality control, and appends the traceability/audit records.
+CREATE OR REPLACE FUNCTION nodaltra_guard_recovery_transformation_insert() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE
+  src agri_material_streams%ROWTYPE;
+  assessment agri_recovery_assessments%ROWTYPE;
+  output_lot production_lots%ROWTYPE;
+  intended text;
+  remaining numeric(16,3);
+BEGIN
+  SELECT * INTO src
+  FROM agri_material_streams
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.material_stream_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Material stream % was not found in tenant %.',NEW.material_stream_id,NEW.tenant_id;
+  END IF;
+
+  SELECT * INTO assessment
+  FROM agri_recovery_assessments
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.assessment_id AND material_stream_id=NEW.material_stream_id
+  FOR UPDATE;
+  IF NOT FOUND OR assessment.suitability_status<>'approved' THEN
+    RAISE EXCEPTION 'An approved recovery assessment for this material stream is required.';
+  END IF;
+
+  IF NEW.unit<>src.unit THEN
+    RAISE EXCEPTION 'Transformation unit must match the source material stream unit.';
+  END IF;
+  IF NEW.input_quantity>src.available_quantity THEN
+    RAISE EXCEPTION 'Transformation input quantity exceeds the unreserved material stream balance.';
+  END IF;
+
+  IF assessment.route_code IN ('direct_food_sale','food_processing') THEN
+    IF src.safety_status<>'approved_food' OR src.reviewed_quality_class<>'food_grade_candidate' THEN
+      RAISE EXCEPTION 'Food recovery requires reviewed food safety and quality approval.';
+    END IF;
+    intended:='food';
+  ELSIF assessment.route_code='animal_feed' THEN
+    IF src.safety_status<>'approved_feed' OR src.reviewed_quality_class<>'feed_grade_candidate' THEN
+      RAISE EXCEPTION 'Feed recovery requires reviewed feed safety and quality approval.';
+    END IF;
+    intended:='feed';
+  ELSIF assessment.route_code IN ('industrial_ingredient','compost_soil_amendment','anaerobic_digestion','bioenergy','material_recycling') THEN
+    IF src.safety_status<>'approved_industrial' OR src.reviewed_quality_class NOT IN ('industrial_candidate','non_food') THEN
+      RAISE EXCEPTION 'Industrial recovery requires reviewed industrial suitability and quality approval.';
+    END IF;
+    intended:='industrial';
+  ELSE
+    RAISE EXCEPTION 'This recovery route does not produce a saleable recovered material.';
+  END IF;
+
+  SELECT * INTO output_lot
+  FROM production_lots
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.output_lot_id
+  FOR UPDATE;
+  IF NOT FOUND
+     OR output_lot.production_kind<>'recovered_material'
+     OR output_lot.recovered_from_material_stream_id<>NEW.material_stream_id
+     OR output_lot.status<>'in_production'
+     OR output_lot.available_quantity<>0
+     OR output_lot.actual_quantity<>NEW.output_quantity
+     OR output_lot.unit<>NEW.unit
+  THEN
+    RAISE EXCEPTION 'Transformation output lot must be a quarantined recovered-material lot linked to the same stream and output quantity.';
+  END IF;
+
+  RETURN NEW;
+END $;
+
+CREATE OR REPLACE FUNCTION nodaltra_apply_recovery_transformation() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE
+  src agri_material_streams%ROWTYPE;
+  assessment agri_recovery_assessments%ROWTYPE;
+  intended text;
+  remaining numeric(16,3);
+BEGIN
+  UPDATE agri_material_streams
+  SET available_quantity=available_quantity-NEW.input_quantity,
+      status=CASE WHEN available_quantity-NEW.input_quantity=0 THEN 'processed' ELSE 'partially_processed' END,
+      updated_by=NEW.created_by,
+      updated_at=now()
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.material_stream_id
+    AND available_quantity>=NEW.input_quantity
+  RETURNING * INTO src;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Material stream balance changed before transformation could be committed.';
+  END IF;
+
+  SELECT * INTO assessment
+  FROM agri_recovery_assessments
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.assessment_id;
+
+  intended:=CASE
+    WHEN assessment.route_code IN ('direct_food_sale','food_processing') THEN 'food'
+    WHEN assessment.route_code='animal_feed' THEN 'feed'
+    ELSE 'industrial'
+  END;
+
+  INSERT INTO agri_recovered_product_controls(tenant_id,transformation_id,output_lot_id,intended_use)
+  VALUES(NEW.tenant_id,NEW.id,NEW.output_lot_id,intended);
+
+  INSERT INTO traceability_events(tenant_id,production_lot_id,event_type,payload,actor_user_id)
+  VALUES(NEW.tenant_id,NEW.output_lot_id,'material_recovered',
+    jsonb_build_object(
+      'sourceMaterialStreamId',NEW.material_stream_id,
+      'sourceProductionLotId',src.production_lot_id,
+      'sourceLossIncidentId',src.source_loss_incident_id,
+      'transformationId',NEW.id,
+      'inputQuantity',NEW.input_quantity,
+      'outputQuantity',NEW.output_quantity,
+      'residualQuantity',NEW.residual_quantity,
+      'unit',NEW.unit,
+      'intendedUse',intended,
+      'outputSafetyStatus','pending_review'
+    ),NEW.created_by);
+
+  INSERT INTO audit_log(tenant_id,actor_user_id,action,entity_type,entity_id,details)
+  VALUES(NEW.tenant_id,NEW.created_by,'recovery_transformation','production_lot',NEW.output_lot_id,
+    jsonb_build_object(
+      'transformationId',NEW.id,
+      'materialStreamId',NEW.material_stream_id,
+      'assessmentId',NEW.assessment_id,
+      'inputQuantity',NEW.input_quantity,
+      'outputQuantity',NEW.output_quantity,
+      'residualQuantity',NEW.residual_quantity,
+      'unit',NEW.unit
+    ));
+
+  RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS nodaltra_recovery_transformation_guard ON agri_recovery_transformations;
+CREATE TRIGGER nodaltra_recovery_transformation_guard
+  BEFORE INSERT ON agri_recovery_transformations
+  FOR EACH ROW EXECUTE FUNCTION nodaltra_guard_recovery_transformation_insert();
+
+DROP TRIGGER IF EXISTS nodaltra_recovery_transformation_apply ON agri_recovery_transformations;
+CREATE TRIGGER nodaltra_recovery_transformation_apply
+  AFTER INSERT ON agri_recovery_transformations
+  FOR EACH ROW EXECUTE FUNCTION nodaltra_apply_recovery_transformation();
+
+CREATE OR REPLACE FUNCTION nodaltra_reject_recovery_transformation_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+  RAISE EXCEPTION 'Recovery transformation records are immutable; append a corrective event instead.';
+END $;
+
+DROP TRIGGER IF EXISTS nodaltra_recovery_transformation_immutable ON agri_recovery_transformations;
+CREATE TRIGGER nodaltra_recovery_transformation_immutable
+  BEFORE UPDATE OR DELETE ON agri_recovery_transformations
+  FOR EACH ROW EXECUTE FUNCTION nodaltra_reject_recovery_transformation_mutation();
+
 CREATE INDEX IF NOT EXISTS agri_recovery_assessments_stream_idx
   ON agri_recovery_assessments(tenant_id,material_stream_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS agri_recovery_transformations_stream_idx
