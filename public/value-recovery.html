@@ -87,7 +87,7 @@
 
         <section class="panel">
           <div class="panel-heading"><div><div class="eyebrow">04 / CONTROLLED REVIEW</div><h2>Revisión de seguridad de insumo</h2><p class="muted">Sólo owner/admin. La clasificación revisada debe corresponder a la evidencia.</p></div></div>
-          <form id="safety-form" class="form-grid">
+          <form id="safety-form" class="form-grid admin-only">
             <label class="span-two">Stream<select name="streamId" id="safety-stream" required></select></label>
             <label>Resultado<select name="status"><option value="approved_food">Aprobado para evaluación alimentaria</option><option value="approved_feed">Aprobado para evaluación como pienso</option><option value="approved_industrial">Aprobado para uso industrial</option><option value="rejected">Rechazado</option></select></label>
             <label>Clasificación revisada<select name="reviewedQualityClass"><option value="food_grade_candidate">Candidato alimentario</option><option value="feed_grade_candidate">Candidato a pienso</option><option value="industrial_candidate">Industrial</option><option value="non_food">No alimentario</option><option value="contaminated">Contaminado</option><option value="unknown">Desconocido</option></select></label>
@@ -105,7 +105,7 @@
         <form id="route-review-form" class="form-grid admin-only">
           <label class="span-two">Evaluación<select name="assessmentId" id="route-review-select" required></select></label>
           <label>Decisión<select name="status"><option value="approved">Aprobar ruta</option><option value="rejected">Rechazar ruta</option></select></label>
-          <label>Evidencia HTTPS<input name="evidenceUrl" type="url"></label>
+          <label>Evidencia HTTPS<input name="evidenceUrl" type="url" required></label>
           <label class="span-two">Nota de revisión<input name="reviewNote"></label>
           <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Confirmo que revisé la evidencia original de idoneidad y costos.</label>
           <div class="form-actions"><button class="button secondary">Guardar decisión de ruta</button></div>
@@ -135,7 +135,7 @@
       <section class="panel">
         <div class="panel-heading"><div><div class="eyebrow">06 / OUTPUT QUALITY GATE</div><h2>Producto recuperado pendiente de revisión</h2><p class="muted">No se publica como inventario vendible hasta aprobar análisis/certificado del producto resultante.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Lote</th><th>Origen</th><th>Uso previsto</th><th>Estado revisión</th><th>Disponible</th></tr></thead><tbody id="recovered-rows"></tbody></table></div>
-        <form id="product-review-form" class="form-grid">
+        <form id="product-review-form" class="form-grid admin-only">
           <label>Lote recuperado<select name="lotId" id="product-review-lot" required></select></label>
           <label>Resultado<select name="status"><option value="approved">Aprobar</option><option value="rejected">Rechazar</option></select></label>
           <label>Calidad revisada<select name="qualityClass"><option value="food_grade_candidate">Apto para uso alimentario</option><option value="feed_grade_candidate">Apto para pienso</option><option value="industrial_candidate">Apto para uso industrial</option><option value="contaminated">Contaminado</option></select></label>
@@ -171,7 +171,7 @@
       <div class="grid-two">
         <section class="panel">
           <div class="panel-heading"><div><div class="eyebrow">08 / BUYER REVIEW PIPELINE</div><h2>Verificar y calificar comprador</h2><p class="muted">Identity verification y commercial qualification son aprobaciones diferentes.</p></div></div>
-          <form id="lead-review-form" class="form-grid">
+          <form id="lead-review-form" class="form-grid admin-only">
             <label class="span-two">Buyer lead<select name="leadId" id="lead-review-select" required></select></label>
             <label class="span-two">Evidencia identidad legal HTTPS<input name="evidenceUrl" type="url" required></label>
             <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Verifiqué la identidad con una fuente independiente.</label>
