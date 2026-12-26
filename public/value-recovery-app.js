@@ -77,7 +77,7 @@ function render() {
  table("stream-rows",S.streams,s=>'<tr><td><strong>'+esc(s.material_name)+"</strong><br><small>"+esc(s.producer_name||"")+(s.source_lot_commodity?" · "+esc(s.source_lot_commodity):"")+"</small><br>"+chip(s.material_category)+"</td><td>"+unitSummary(s.quantity,s.unit)+"</td><td>"+unitSummary(s.available_quantity,s.unit)+"</td><td>"+chip(s.safety_status)+"<br><small>"+esc(label(s.reviewed_quality_class||s.quality_class||"unknown"))+"</small></td><td>"+chip(s.status)+"</td><td>"+(s.suggestedRoutes||[]).slice(0,4).map(x=>chip(x.routeCode)).join(" ")+"</td></tr>");
  table("assessment-rows",S.assessments,a=>'<tr><td>'+esc(a.material_name||"—")+"</td><td>"+esc(label(a.route_code))+"</td><td>"+(a.net_value_mxn===null||a.net_value_mxn===undefined?"—":fmt(a.net_value_mxn)+" MXN")+"</td><td>"+chip(a.suitability_status)+"</td><td>"+esc(a.rationale||"")+"</td></tr>");
  table("recovered-rows",S.products,p=>'<tr><td><strong>'+esc(p.lot_code)+" · "+esc(p.commodity)+"</strong><br><small>"+unitSummary(p.actual_quantity,p.unit)+"</small></td><td>"+esc(p.source_material||"—")+"</td><td>"+esc(label(p.intended_use))+"</td><td>"+chip(p.review_status)+(p.quality_class?" · "+esc(label(p.quality_class)):"")+"</td><td>"+unitSummary(p.available_quantity,p.unit)+"</td></tr>");
- table("lead-rows",S.leads,l=>'<tr><td><strong>'+esc(l.company_name)+"</strong><br><small>"+esc(l.website_url||l.source_url||"")+"</small></td><td>"+esc(l.country_name)+" ("+esc(l.country_code)+")</td><td>"+esc(label(l.buyer_segment))+"</td><td>"+chip(l.verification_status)+"</td><td>"+chip(l.commercial_readiness)+"</td><td>"+chip(l.effective_status||l.status)+"</td><td>"+(l.commercial_readiness==="commercially_qualified"&&!l.converted_buyer_id?'<button class="button quiet" data-convert-lead="'+esc(l.id)+'">Convertir a buyer</button>':l.converted_buyer_id?"Buyer "+esc(l.converted_buyer_id.slice(0,8)):"—")+"</td></tr>");
+ const canConvert=["owner","admin"].includes(S.me?.role);\n table("lead-rows",S.leads,l=>'<tr><td><strong>'+esc(l.company_name)+"</strong><br><small>"+esc(l.website_url||l.source_url||"")+"</small></td><td>"+esc(l.country_name)+" ("+esc(l.country_code)+")</td><td>"+esc(label(l.buyer_segment))+"</td><td>"+chip(l.verification_status)+"</td><td>"+chip(l.commercial_readiness)+"</td><td>"+chip(l.effective_status||l.status)+"</td><td>"+(canConvert&&l.commercial_readiness==="commercially_qualified"&&!l.converted_buyer_id?'<button class="button quiet" data-convert-lead="'+esc(l.id)+'">Convertir a buyer</button>':l.converted_buyer_id?"Buyer "+esc(l.converted_buyer_id.slice(0,8)):"—")+"</td></tr>");
  options();
 }
 async function loadAll() {
@@ -110,7 +110,7 @@ async function submit(formId,request,{numberFields=[],booleanFields=[]}={}) {
 }
 function ensureAdminPanels() {
  const admin=["owner","admin"].includes(S.me?.role);
- document.querySelectorAll(".admin-only").forEach(el=>el.classList.toggle("hidden",!admin));
+ document.querySelectorAll(".admin-only").forEach(el=>el.classList.toggle("hidden",!admin));\n const source=$("stream-form").elements.sourceClass;\n if(!admin){source.innerHTML='<option value="producer_report">Reportado por productor</option>';}
  const writer=["owner","admin","operator"].includes(S.me?.role);
  $("lead-qualify-form")?.classList.toggle("hidden",!writer);
 }
