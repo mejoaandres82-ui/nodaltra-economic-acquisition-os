@@ -64,6 +64,16 @@ export function validateMaterialStream(input={}) {
   if(!measurementMethods.has(method))throw new Error("Unsupported measurementMethod.");
   const sourceClass=text(input.sourceClass||"producer_report","sourceClass",40);
   if(!sourceClasses.has(sourceClass))throw new Error("Unsupported sourceClass.");
+  const evidenceUrl=httpsUrl(input.evidenceUrl,"evidenceUrl",{optional:true});
+  if(["laboratory","calibrated_instrument"].includes(sourceClass)&&!evidenceUrl) {
+    throw new Error("Laboratory or calibrated-instrument measurements require an HTTPS evidence reference.");
+  }
+  if(sourceClass==="laboratory"&&method!=="laboratory_analysis") {
+    throw new Error("Laboratory source class requires the laboratory_analysis measurement method.");
+  }
+  if(sourceClass==="calibrated_instrument"&&!["calibrated_scale","sensor"].includes(method)) {
+    throw new Error("Calibrated-instrument source class requires a calibrated_scale or sensor measurement method.");
+  }
   const quantity=positive(input.quantity,"quantity");
   const availableQuantity=input.availableQuantity===undefined||input.availableQuantity===""?quantity:nonNegative(input.availableQuantity,"availableQuantity");
   if(availableQuantity>quantity)throw new Error("availableQuantity cannot exceed quantity.");
@@ -92,7 +102,7 @@ export function validateMaterialStream(input={}) {
     generatedAt,availableFrom,
     locationText:text(input.locationText,"locationText",300,{optional:true}),
     storageRequirements:text(input.storageRequirements,"storageRequirements",1000,{optional:true}),
-    evidenceUrl:httpsUrl(input.evidenceUrl,"evidenceUrl",{optional:true}),
+    evidenceUrl,
     notes:text(input.notes,"notes",2000,{optional:true})
   };
 }
