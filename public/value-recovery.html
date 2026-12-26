@@ -100,6 +100,19 @@
       </div>
 
       <section class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">04 / ROUTE APPROVAL</div><h2>Evaluaciones de recuperación</h2><p class="muted">La evaluación debe ser revisada con evidencia antes de iniciar la transformación.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Material</th><th>Ruta</th><th>Valor neto estimado</th><th>Estado</th><th>Recomendación</th></tr></thead><tbody id="assessment-rows"></tbody></table></div>
+        <form id="route-review-form" class="form-grid admin-only">
+          <label class="span-two">Evaluación<select name="assessmentId" id="route-review-select" required></select></label>
+          <label>Decisión<select name="status"><option value="approved">Aprobar ruta</option><option value="rejected">Rechazar ruta</option></select></label>
+          <label>Evidencia HTTPS<input name="evidenceUrl" type="url"></label>
+          <label class="span-two">Nota de revisión<input name="reviewNote"></label>
+          <label class="span-two"><input name="evidenceConfirmed" type="checkbox" required> Confirmo que revisé la evidencia original de idoneidad y costos.</label>
+          <div class="form-actions"><button class="button secondary">Guardar decisión de ruta</button></div>
+        </form>
+      </section>
+
+      <section class="panel">
         <div class="panel-heading"><div><div class="eyebrow">05 / EXECUTION</div><h2>Registrar transformación</h2><p class="muted">Sólo evaluaciones aprobadas. Entrada + insumos añadidos = producto + residuo.</p></div></div>
         <form id="transformation-form" class="form-grid">
           <label>Stream<select name="streamId" id="transform-stream" required></select></label>
