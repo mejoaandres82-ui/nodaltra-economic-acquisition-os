@@ -594,4 +594,36 @@ CREATE POLICY shared_or_tenant ON agri_directory_search_cache
   USING (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id())
   WITH CHECK (tenant_id IS NULL OR tenant_id = nodaltra_current_tenant_id());
 
+-- New buyer records cannot be verified or commercially qualified without the corresponding evidence.
+-- NOT VALID preserves historical rows while enforcing the rule for new writes and updates.
+ALTER TABLE agri_buyer_sourcing_leads
+  DROP CONSTRAINT IF EXISTS agri_buyer_lead_identity_evidence_check;
+ALTER TABLE agri_buyer_sourcing_leads
+  ADD CONSTRAINT agri_buyer_lead_identity_evidence_check CHECK (
+    verification_status<>'verified'
+    OR (verification_evidence_url IS NOT NULL AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+  ) NOT VALID;
+ALTER TABLE agri_buyer_sourcing_leads
+  DROP CONSTRAINT IF EXISTS agri_buyer_lead_commercial_evidence_check;
+ALTER TABLE agri_buyer_sourcing_leads
+  ADD CONSTRAINT agri_buyer_lead_commercial_evidence_check CHECK (
+    commercial_readiness<>'commercially_qualified'
+    OR commercial_evidence_url IS NOT NULL
+  ) NOT VALID;
+
+ALTER TABLE buyers
+  DROP CONSTRAINT IF EXISTS buyers_identity_evidence_check;
+ALTER TABLE buyers
+  ADD CONSTRAINT buyers_identity_evidence_check CHECK (
+    verification_status<>'verified'
+    OR (verification_evidence_url IS NOT NULL AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+  ) NOT VALID;
+ALTER TABLE buyers
+  DROP CONSTRAINT IF EXISTS buyers_commercial_evidence_check;
+ALTER TABLE buyers
+  ADD CONSTRAINT buyers_commercial_evidence_check CHECK (
+    commercial_readiness<>'commercially_qualified'
+    OR commercial_evidence_url IS NOT NULL
+  ) NOT VALID;
+
 -- Existing buyer identity verification is deliberately not promoted to commercial qualification.
