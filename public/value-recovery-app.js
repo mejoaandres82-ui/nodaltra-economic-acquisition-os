@@ -112,10 +112,11 @@ async function submit(formId,request,{numberFields=[],booleanFields=[]}={}) {
 function ensureAdminPanels() {
  const admin=["owner","admin"].includes(S.me?.role);
  document.querySelectorAll(".admin-only").forEach(el=>el.classList.toggle("hidden",!admin));
+ const writer=["owner","admin","operator"].includes(S.me?.role);
+ document.querySelectorAll(".writer-only").forEach(el=>el.classList.toggle("hidden",!writer));
  const source=$("stream-form").elements.sourceClass;
  if(!admin){source.innerHTML='<option value="producer_report">Reportado por productor</option>';}
- const writer=["owner","admin","operator"].includes(S.me?.role);
- $("lead-qualify-form")?.classList.toggle("hidden",!writer);
+
 }
 function bindForms() {
  submit("stream-form",body=>{
