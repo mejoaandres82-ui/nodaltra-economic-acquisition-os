@@ -160,7 +160,10 @@
           <label>Productos (separados por coma)<input name="commoditiesText" placeholder="avocado, honey, maize"></label>
           <label>HS6 (separados por coma)<input name="hsCodesText" placeholder="080440, 040900"></label>
           <label>Tipo de fuente<select name="sourceType"><option value="company_website">Sitio de empresa</option><option value="public_registry">Registro público</option><option value="trade_association">Asociación comercial</option><option value="licensed_directory">Directorio autorizado</option><option value="referral">Referido</option><option value="trade_statistics_signal">Señal estadística (no prueba compra)</option><option value="other">Otro</option></select></label>
-          <label>Nombre de fuente<input name="sourceName" required></label>
+          <label>Nombre de fuente<input name="sourceName" required placeholder="INEGI DENUE / ISED Canadian Importers Database 2024"></label>
+          <label>Periodo de los datos fuente<input name="sourceDataPeriod" placeholder="2024-01-01 a 2024-12-31"></label>
+          <label>Fecha de publicación<input name="sourcePublishedOn" type="date"></label>
+          <label>Licencia / términos de uso<input name="sourceLicense" placeholder="Open Government Licence - Canada / consultar términos"></label>
           <label class="span-two">Fuente HTTPS que identifica a la empresa<input name="sourceUrl" type="url" required></label>
           <label>Sitio web empresa (opcional)<input name="websiteUrl" type="url"></label>
           <label class="span-two">Notas<input name="notes"></label>
