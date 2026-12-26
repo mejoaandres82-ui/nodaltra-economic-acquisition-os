@@ -27,7 +27,8 @@ const sourceRegistry = [
   { code:"INEGI_INPC", label:"INEGI — INPC and components", publisher:"INEGI", class:"official_statistical", url:"https://www.inegi.org.mx/temas/inpc/", cadence:"monthly_and_biweekly", caveat:"Consumer-price context, not a farmgate quote." },
   { code:"NASA_POWER_DAILY", label:"NASA POWER — Daily agroclimate", publisher:"NASA / POWER", class:"open_scientific_data", url:"https://power.larc.nasa.gov/docs/services/api/temporal/daily/", cadence:"daily_with_processing_lag", caveat:"Regional gridded/reanalysis variables; not parcel-level sensor observations." },
   { code:"PRODUCER_QUOTE", label:"Producer commercial quote", publisher:"Producer / verified operator", class:"producer_quote", url:null, cadence:"per_quote", caveat:"Requires evidence, observation date, unit, quantity and validity window." },
-  { code:"BUYER_QUOTE", label:"Buyer demand / target quote", publisher:"Buyer / verified operator", class:"buyer_quote", url:null, cadence:"per_quote", caveat:"Requires verified buyer, quantity, unit, destination and delivery window." }
+  { code:"BUYER_QUOTE", label:"Buyer demand / target quote", publisher:"Buyer / verified operator", class:"buyer_quote", url:null, cadence:"per_quote", caveat:"Requires verified buyer, quantity, unit, destination and delivery window." },
+  { code:"INEGI_DENUE_DIRECTORY", label:"INEGI — DENUE establishment directory", publisher:"INEGI", class:"public_business_directory", url:"https://www.inegi.org.mx/servicios/api_denue.html", cadence:"live_api_with_registered_token", caveat:"Identifies establishments and economic activity, not verified buyers or procurement demand. Save as a prospect; independently verify identity and purchasing capacity." }
 ];
 const writeRoles = new Set(["owner","admin","operator"]);
 const adminRoles = new Set(["owner","admin"]);
@@ -101,7 +102,7 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
   }
 
   if (method==="GET" && path==="/api/v1/data-sources") {
-    return send(res,200,{sources:sourceRegistry});
+    return send(res,200,{sources:sourceRegistry.map(source=>source.code==="INEGI_DENUE_DIRECTORY"?{...source,status:process.env.DENUE_API_TOKEN?"configured":"not_configured"}:source)});
   }
 
   if (method==="POST" && path==="/api/v1/auth/bootstrap") {
