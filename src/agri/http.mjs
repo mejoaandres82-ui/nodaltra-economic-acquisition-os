@@ -17,6 +17,8 @@ import { handleNetworkApi } from "./network-http.mjs";
 import { handleAgriOperationsApi } from "./operations-http.mjs";
 import { handlePredictiveApi } from "./predictive/http.mjs";
 import { listOfficialProductionStatistics } from "./operations-repository.mjs";
+import { handleValueRecoveryApi } from "./value-recovery-http.mjs";
+import { getCachedImportDemandSignal, validateTradeSignalQuery } from "./trade-intelligence.mjs";
 
 const sourceRegistry = [
   { code:"SIAP_AGRICULTURE_CLOSE", label:"SIAP — Cierre agrícola anual", publisher:"Secretaría de Agricultura / SIAP", class:"official_statistical", url:"https://nube.agricultura.gob.mx/datosAbiertos/Agricola.php", cadence:"annual", caveat:"Historical production, area, yield, PMR and value. Not live farm inventory." },
@@ -129,6 +131,33 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     return send(res,403,invalid("Cross-origin mutation rejected."));
   }
 
+  // Public country-level trade data is not tenant data. Validate membership, then query/cache
+  // outside the tenant transaction so a slow external provider never holds a tenant DB transaction.
+  if (method==="GET" && path==="/api/v1/trade-intelligence/import-demand") {
+    const client=getPool();
+    const membership=await client.query(
+      "SELECT m.role,t.status FROM saas_memberships m JOIN saas_tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
+      [identity.tenantId,identity.userId]
+    );
+    if (!membership.rows[0] || membership.rows[0].status!=="active") return sendAuthError(send,res);
+    identity.role=membership.rows[0].role;
+    const query={
+      country:url.searchParams.get("country"),
+      hsCode:url.searchParams.get("hsCode"),
+      year:url.searchParams.get("year")
+    };
+    try {
+      validateTradeSignalQuery(query);
+    } catch(error) {
+      return send(res,400,invalid(error.message));
+    }
+    try {
+      return send(res,200,{signal:await getCachedImportDemandSignal(client,query)});
+    } catch(error) {
+      return send(res,503,invalid("UN Comtrade is temporarily unavailable and no valid cached observation exists. Retry later."));
+    }
+  }
+
   return withTenant(identity,async client=>{
     const membership=await client.query(
       "SELECT m.role,t.status FROM saas_memberships m JOIN saas_tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
@@ -145,6 +174,8 @@ export async function handleAgriApi({req,res,url,readBody,send}) {
     if (networkHandled || res.writableEnded) return;
     const predictiveHandled=await handlePredictiveApi({method,path,url,client,identity,readBody,send,res,req});
     if (predictiveHandled || res.writableEnded) return;
+    const valueRecoveryHandled=await handleValueRecoveryApi({method,path,url,client,identity,readBody,req,send,res});
+    if (valueRecoveryHandled || res.writableEnded) return;
     const operationsHandled=await handleAgriOperationsApi({method,path,client,identity,readBody,req,send,res});
     if (operationsHandled || res.writableEnded) return;
 
