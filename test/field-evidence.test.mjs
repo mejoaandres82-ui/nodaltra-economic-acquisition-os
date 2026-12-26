@@ -262,6 +262,8 @@ test("Authenticated field-evidence GET returns GeoJSON only for the caller's own
     if(sql.includes("SELECT id,site_id,season_id,geometry_geojson"))return {rows:[{id:boundaryId,season_id:seasonId,review_status:"verified",geometry_geojson:polygon}]};
     if(sql.includes("FROM nodaltra_field_soil_profiles"))return {rows:[]};
     if(sql.includes("FROM nodaltra_satellite_observations"))return {rows:[]};
+    if(sql.includes("FROM harvest_events"))return {rows:[{id:"harvest-1",gross_quantity:100,saleable_quantity:90,rejected_quantity:5,lost_quantity:5,unit:"kg"}]};
+    if(sql.includes("FROM field_observations"))return {rows:[{id:"field-observation-1",observation_type:"soil",source_class:"producer_sensor"}]};
     throw new Error("Unexpected query: "+sql);
   }};
   await handleFieldEvidenceApi({
@@ -272,6 +274,9 @@ test("Authenticated field-evidence GET returns GeoJSON only for the caller's own
   });
   assert.equal(sender.get().status,200);
   assert.deepEqual(sender.get().body.boundaries[0].geometry_geojson,polygon);
+  assert.equal(sender.get().body.harvestOutcomes.length,1);
+  assert.equal(sender.get().body.fieldObservations.length,1);
+  assert.equal(sender.get().body.captureReadiness.harvestOutcomeCount,1);
   assert.equal(calls[0].includes("tenant_id=$2"),true);
 });
 
