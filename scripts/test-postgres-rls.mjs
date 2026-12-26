@@ -125,6 +125,12 @@ try {
     "VALUES($1,'Comprador CI SA','Comprador CI','wholesaler','Querétaro','Querétaro','verified') RETURNING id",
     [buyer.id]
   );
+  const buyerQualification=await client.query(
+    "SELECT verification_status,commercial_readiness FROM buyers WHERE id=$1",[buyerRecord.rows[0].id]
+  );
+  assert.equal(buyerQualification.rows[0].verification_status,"verified");
+  assert.equal(buyerQualification.rows[0].commercial_readiness,"identity_only",
+    "Legacy buyer identity verification must not silently become commercial procurement qualification.");
   const requirement=await client.query(
     "INSERT INTO buyer_requirements(tenant_id,buyer_id,commodity,production_kind,quantity,unit,minimum_quality," +
     "target_price_mxn,needed_from,needed_until,destination_state,destination_municipality,status) " +
